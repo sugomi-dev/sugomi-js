@@ -8,6 +8,12 @@
       "description": "The JSON Schema of this file, for editors.",
       "type": "string"
     },
+    "decisions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Decision"
+      }
+    },
     "dead": {
       "$ref": "#/$defs/Config"
     },
@@ -247,14 +253,35 @@
           "items": {
             "$ref": "#/$defs/Paths"
           },
-          "description": "The layers from the top down: a file imports the layers below its own, never one above.\nA layer is a folder or a file (`service`, `utils/logger.js`) or a glob; a list puts\nlayers side by side, free to import each other. A file is in the most specific layer\nthat holds it, and a file in none is not checked."
+          "description": "The layers from the top down: a file imports the layers below its own, never one above.\nA layer is a folder or a file (`service`, `utils/logger.js`) or a glob; a list puts\nlayers side by side, free to import each other. A file is in the most specific layer\nthat holds it, and a file in none is not checked against the order."
         },
         "forbid": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/Forbid"
           },
-          "description": "Imports the order allows that the project forbids, each with its reason."
+          "description": "Imports the project forbids: of files (`to`) or of packages (`packages`)."
+        },
+        "allow": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Allow"
+          },
+          "description": "What alone some files may import: anything else is forbidden, even what does not\nexist yet."
+        },
+        "reaching": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Reaching"
+          },
+          "description": "Files that may not reach others even through files in between."
+        },
+        "cycles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Cycles"
+          },
+          "description": "Folders where no file may sit on an import loop."
         },
         "ignore": {
           "type": "array",
@@ -265,9 +292,6 @@
           "default": []
         }
       },
-      "required": [
-        "order"
-      ],
       "description": "The configuration of `sugomi layers`."
     },
     "Paths": {
@@ -288,30 +312,359 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "How the report names it; `forbid[0]` and so on when it has none.",
+          "default": null
+        },
+        "level": {
+          "$ref": "#/$defs/Level",
+          "default": "error"
+        },
+        "why": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why the rule exists, as the report shows it.",
+          "default": null
+        },
+        "decision": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The decision of `decisions` the rule keeps.",
+          "default": null
+        },
         "from": {
           "$ref": "#/$defs/Paths"
         },
         "to": {
           "$ref": "#/$defs/Paths"
         },
-        "except": {
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Packages (`axios`, which holds `axios/lib/x`) and builtins (`fs` or `node:fs`).",
+          "default": []
+        },
+        "exceptFrom": {
           "type": "array",
           "items": {
             "type": "string"
           },
           "default": []
         },
-        "reason": {
-          "type": "string",
-          "description": "Why, as the report shows it: `the domain does not log`."
+        "exceptTo": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "includeTypeOnly": {
+          "type": "boolean",
+          "description": "Whether an import of types only counts.",
+          "default": true
+        }
+      },
+      "required": [
+        "from"
+      ],
+      "description": "Imports from the files of `from` to the files of `to`, or of the packages of `packages`,\nare forbidden; but in the files of `exceptFrom`, and of the files of `exceptTo`."
+    },
+    "Level": {
+      "type": "string",
+      "enum": [
+        "error",
+        "warn",
+        "off"
+      ],
+      "description": "How much a broken rule matters: an error fails the check, a warning is only shown, and a\nrule that is off is not checked."
+    },
+    "Allow": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "How the report names it; `forbid[0]` and so on when it has none.",
+          "default": null
+        },
+        "level": {
+          "$ref": "#/$defs/Level",
+          "default": "error"
+        },
+        "why": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why the rule exists, as the report shows it.",
+          "default": null
+        },
+        "decision": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The decision of `decisions` the rule keeps.",
+          "default": null
+        },
+        "from": {
+          "$ref": "#/$defs/Paths"
+        },
+        "only": {
+          "$ref": "#/$defs/Paths"
+        },
+        "packages": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "default": null
+        },
+        "exceptFrom": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "includeTypeOnly": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "required": [
+        "from"
+      ],
+      "description": "The files of `from` import only the files of `only` (and the files of `from` itself), and,\nwhen `packages` is given, only those packages."
+    },
+    "Reaching": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "How the report names it; `forbid[0]` and so on when it has none.",
+          "default": null
+        },
+        "level": {
+          "$ref": "#/$defs/Level",
+          "default": "error"
+        },
+        "why": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why the rule exists, as the report shows it.",
+          "default": null
+        },
+        "decision": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The decision of `decisions` the rule keeps.",
+          "default": null
+        },
+        "from": {
+          "$ref": "#/$defs/Paths"
+        },
+        "to": {
+          "$ref": "#/$defs/Paths"
+        },
+        "exceptFrom": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "exceptTo": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "includeTypeOnly": {
+          "type": "boolean",
+          "default": true
         }
       },
       "required": [
         "from",
-        "to",
-        "reason"
+        "to"
       ],
-      "description": "Imports from the files of `from` to the files of `to` are forbidden, but in the files of\n`except`."
+      "description": "The files of `from` may not reach the files of `to` through other files; a direct import\nis the job of `forbid`."
+    },
+    "Cycles": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "How the report names it; `forbid[0]` and so on when it has none.",
+          "default": null
+        },
+        "level": {
+          "$ref": "#/$defs/Level",
+          "default": "error"
+        },
+        "why": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why the rule exists, as the report shows it.",
+          "default": null
+        },
+        "decision": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The decision of `decisions` the rule keeps.",
+          "default": null
+        },
+        "roots": {
+          "$ref": "#/$defs/Paths"
+        },
+        "includeTypeOnly": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "required": [
+        "roots"
+      ],
+      "description": "No file of `roots` sits on an import loop."
+    },
+    "Decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "How the rules name it: `ADR-014`."
+        },
+        "title": {
+          "type": "string"
+        },
+        "why": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The reason for the choice."
+        },
+        "link": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Where it is written in full; carried as is, never checked."
+        },
+        "status": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`proposed`, `accepted`, `deprecated`..."
+        },
+        "supersedes": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The decision it replaces."
+        },
+        "alternatives": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Alternative"
+          },
+          "description": "The options weighed and rejected, so that nobody proposes them again."
+        },
+        "enforcement": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "How it is kept: by the rules that name it, or `none` when no rule can keep it."
+        },
+        "whyNotEnforceable": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why no rule keeps it, when `enforcement` is `none`."
+        },
+        "scope": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The paths it applies to."
+        },
+        "notYet": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why its scope holds nothing yet, when it is written before the code."
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "description": "An architecture decision."
+    },
+    "Alternative": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "option": {
+          "type": "string"
+        },
+        "whyNot": {
+          "type": "string"
+        },
+        "refusedBy": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The rule that refuses it, when one does."
+        }
+      },
+      "required": [
+        "option",
+        "whyNot"
+      ],
+      "description": "An option a decision rejected."
     }
   }
 }

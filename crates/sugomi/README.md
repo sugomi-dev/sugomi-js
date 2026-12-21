@@ -17,6 +17,7 @@ and TypeScript do: `tsconfig` `paths`, `package.json` `imports` and `exports`, `
 | `dead`     | the files, exports, types and dependencies nothing uses ([prunr](../../README.md)) |
 | `affected` | the files and tests a change reaches through the imports                         |
 | `env`      | the environment variables the code reads and `.env.example` does not document ([envdrift](../envdrift/README.md)) |
+| `decisions`| the architecture decisions of `sugomi.json`, and the rules that keep them        |
 | `layers`   | the imports that go against the layers the project declares ([layers](../layers/README.md)) |
 | `map`      | the module graph as a Mermaid diagram, kept up to date in your docs ([modmap](../modmap/README.md)) |
 | `mcp`      | the commands above for an AI agent, as an MCP server                             |

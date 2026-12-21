@@ -25,7 +25,16 @@ fn help_lists_the_commands() {
     let dir = tempfile::tempdir().unwrap();
     let (code, out, err) = run(dir.path(), &["--help"]);
     assert_eq!((code, err.as_str()), (0, ""));
-    for command in ["affected", "dead", "env", "layers", "map", "mcp", "schema"] {
+    for command in [
+        "affected",
+        "dead",
+        "decisions",
+        "env",
+        "layers",
+        "map",
+        "mcp",
+        "schema",
+    ] {
         assert!(out.contains(&format!("\n  {command} ")), "{command}: {out}");
     }
     assert!(out.ends_with(&format!("{}\n", sugomi::cli::USAGE)), "{out}");
@@ -182,7 +191,7 @@ fn schema_prints_the_published_schema_of_sugomi_json() {
     let schema: serde_json::Value = serde_json::from_str(&out).unwrap();
     assert_eq!(schema["title"], "sugomi.json");
     let sections: Vec<&String> = schema["properties"].as_object().unwrap().keys().collect();
-    assert_eq!(sections, ["$schema", "dead", "layers"]);
+    assert_eq!(sections, ["$schema", "decisions", "dead", "layers"]);
     assert_eq!(schema["additionalProperties"], false);
     assert_eq!(
         schema.get("required"),
@@ -220,5 +229,120 @@ fn layers_checks_the_imports_against_the_layers() {
     write("domain/b.js", "require('../service/a');");
     let (code, out, err) = run(dir.path(), &["layers", "--json"]);
     assert_eq!((code, err.as_str()), (1, ""));
-    assert!(out.contains("\"imports\":\"service/a.js\""), "{out}");
+    assert!(
+        out.contains("\"message\":\"imports service/a.js, above it"),
+        "{out}"
+    );
+}
+
+fn decided() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("sugomi.json"),
+        r#"{
+            "decisions": [
+                {
+                    "id": "ADR-1", "title": "The domain is pure", "status": "accepted",
+                    "why": "it is published", "link": "docs/adr/1.md", "supersedes": "ADR-0",
+                    "enforcement": "layers", "notYet": "later", "scope": ["domain", "lib"],
+                    "alternatives": [
+                        { "option": "axios in the domain", "whyNot": "consumers inherit it", "refusedBy": "pure" },
+                        { "option": "a shared kernel", "whyNot": "everything goes there" }
+                    ]
+                },
+                { "id": "ADR-2", "title": "Reviews keep naming", "whyNotEnforceable": "taste" },
+                { "id": "ADR-3", "title": "Nothing yet" }
+            ],
+            "layers": { "forbid": [
+                { "id": "pure", "from": "domain", "packages": ["axios"], "decision": "ADR-1" },
+                { "id": "pure-fs", "from": "domain", "packages": ["fs"], "decision": "ADR-1" },
+                { "id": "loose", "from": "domain", "packages": ["got"] }
+            ] }
+        }"#,
+    )
+    .unwrap();
+    std::fs::create_dir(dir.path().join("domain")).unwrap();
+    std::fs::write(dir.path().join("domain/a.js"), "").unwrap();
+    dir
+}
+
+#[test]
+fn decisions_lists_each_decision_with_the_rules_that_keep_it() {
+    assert_eq!(
+        run(decided().path(), &["decisions"]),
+        (
+            0,
+            "ADR-1  The domain is pure [accepted]\n  kept by pure, pure-fs\n\
+             ADR-2  Reviews keep naming\n  no rule can keep it: taste\n\
+             ADR-3  Nothing yet\n  no rule keeps it\n"
+                .into(),
+            String::new()
+        )
+    );
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(
+        run(dir.path(), &["decisions"]),
+        (0, "No decisions.\n".into(), String::new())
+    );
+}
+
+#[test]
+fn decisions_shows_one_in_full() {
+    assert_eq!(
+        run(decided().path(), &["decisions", "ADR-1"]).1,
+        "ADR-1  The domain is pure [accepted]\n  kept by pure, pure-fs\n\
+         \x20 why: it is published\n  link: docs/adr/1.md\n  supersedes: ADR-0\n\
+         \x20 enforcement: layers\n  not yet: later\n  scope: domain, lib\n\
+         \x20 rejected: axios in the domain: consumers inherit it (refused by pure)\n\
+         \x20 rejected: a shared kernel: everything goes there\n"
+    );
+    assert_eq!(
+        run(decided().path(), &["decisions", "ADR-3"]).1,
+        "ADR-3  Nothing yet\n  no rule keeps it\n"
+    );
+    assert_eq!(
+        run(decided().path(), &["decisions", "ADR-9"]),
+        (
+            2,
+            String::new(),
+            "error: sugomi.json declares no decision `ADR-9`\n".into()
+        )
+    );
+}
+
+#[test]
+fn decisions_as_json() {
+    let (code, out, _) = run(decided().path(), &["decisions", "--json"]);
+    assert_eq!(code, 0);
+    let json: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(
+        json["decisions"][0]["keptBy"],
+        serde_json::json!(["pure", "pure-fs"])
+    );
+    assert_eq!(json["decisions"][1]["whyNotEnforceable"], "taste");
+    assert_eq!(json["decisions"][2]["keptBy"], serde_json::json!([]));
+    let (_, out, _) = run(decided().path(), &["decisions", "ADR-2", "--json"]);
+    let json: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(json["title"], "Reviews keep naming");
+}
+
+#[test]
+fn decisions_errors_and_help() {
+    let dir = tempfile::tempdir().unwrap();
+    for args in [&["decisions", "a", "b"][..], &["decisions", "--nope"]] {
+        assert_eq!(
+            run(dir.path(), args),
+            (2, String::new(), format!("{}\n", sugomi::decisions::USAGE))
+        );
+    }
+    std::fs::write(dir.path().join("sugomi.json"), r#"{ "decisions": {} }"#).unwrap();
+    let (code, _, err) = run(dir.path(), &["decisions"]);
+    assert_eq!(code, 2);
+    assert!(
+        err.starts_with("error: invalid sugomi.json: decisions: "),
+        "{err}"
+    );
+    let (code, out, _) = run(dir.path(), &["decisions", "--help"]);
+    assert_eq!(code, 0);
+    assert!(out.contains("\"refusedBy\""), "{out}");
 }

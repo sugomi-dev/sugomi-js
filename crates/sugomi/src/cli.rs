@@ -11,6 +11,7 @@ require() and import, CommonJS and ESM alike, resolved as Node.js and TypeScript
 Commands:
   affected  the files and tests a change reaches through the imports
   dead      the files, exports, types and dependencies nothing uses (prunr)
+  decisions the architecture decisions of sugomi.json, and the rules that keep them
   env       the environment variables the code reads and .env.example does not document
   layers    the imports that go against the layers the project declares
   map       the module graph, as a Mermaid diagram kept in the docs
@@ -38,6 +39,9 @@ pub fn run(
         }
         [command, args @ ..] if command == "affected" => crate::affected::run(args, root, out, err),
         [command, args @ ..] if command == "dead" => prunr::cli::run(&dead(args), root, out, err),
+        [command, args @ ..] if command == "decisions" => {
+            crate::decisions::run(args, root, out, err)
+        }
         [command, args @ ..] if command == "env" => envdrift::cli::run(args, root, color, out, err),
         [command, args @ ..] if command == "layers" => layers::cli::run(args, root, out, err),
         [command, args @ ..] if command == "map" => modmap::cli::run(args, root, out, err),
