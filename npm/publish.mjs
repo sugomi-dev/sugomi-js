@@ -39,6 +39,15 @@ const tools = {
     ],
     files: ["crates/modmap/README.md", "LICENSE"],
   },
+  sugomi: {
+    names: [
+      {
+        main: "sugomi",
+        platformPackage: (platform) => `@sugomi-js/sugomi-${platform}`,
+      },
+    ],
+    files: ["crates/sugomi/README.md", "LICENSE"],
+  },
 };
 
 const [tool, version, artifacts] = process.argv.slice(2);

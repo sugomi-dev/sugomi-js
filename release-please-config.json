@@ -57,6 +57,18 @@
           "jsonpath": "$.package[?(@.name.value=='modmap')].version"
         }
       ]
+    },
+    "crates/sugomi": {
+      "release-type": "rust",
+      "package-name": "sugomi",
+      "component": "sugomi",
+      "extra-files": [
+        {
+          "type": "toml",
+          "path": "/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='sugomi')].version"
+        }
+      ]
     }
   }
 }

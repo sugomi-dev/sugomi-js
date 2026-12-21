@@ -34,6 +34,9 @@ jobs:
       modmap-created: ${{ steps.release.outputs['crates/modmap--release_created'] }}
       modmap-tag: ${{ steps.release.outputs['crates/modmap--tag_name'] }}
       modmap-version: ${{ steps.release.outputs['crates/modmap--version'] }}
+      sugomi-created: ${{ steps.release.outputs['crates/sugomi--release_created'] }}
+      sugomi-tag: ${{ steps.release.outputs['crates/sugomi--tag_name'] }}
+      sugomi-version: ${{ steps.release.outputs['crates/sugomi--version'] }}
     steps:
       # A token of its own, so the release PR runs the required checks: GitHub runs no
       # workflow for a PR opened with GITHUB_TOKEN. Until the secret exists, there is no
@@ -75,6 +78,7 @@ jobs:
             ${{ needs.release-please.outputs.tag }} ${{ needs.release-please.outputs.version }}
             ${{ needs.release-please.outputs.envdrift-tag }} ${{ needs.release-please.outputs.envdrift-version }}
             ${{ needs.release-please.outputs.modmap-tag }} ${{ needs.release-please.outputs.modmap-version }}
+            ${{ needs.release-please.outputs.sugomi-tag }} ${{ needs.release-please.outputs.sugomi-version }}
         run: |
           set -- $RELEASES
           while [ "$#" -ge 2 ]; do
@@ -102,11 +106,11 @@ jobs:
       - if: contains(matrix.target, 'musl')
         run: sudo apt-get update && sudo apt-get install -y musl-tools
       - run: rustup target add ${{ matrix.target }}
-      - run: cargo build --release --locked --target ${{ matrix.target }} -p prunr -p envdrift -p modmap
+      - run: cargo build --release --locked --target ${{ matrix.target }} -p prunr -p envdrift -p modmap -p sugomi
       - name: Collect the binaries
         shell: bash
         run: |
-          for tool in prunr envdrift modmap; do
+          for tool in prunr envdrift modmap sugomi; do
             mkdir -p "dist/$tool"
             executable=$tool
             if [[ "${{ matrix.platform }}" == win32-* ]]; then executable=$tool.exe; fi
@@ -126,6 +130,11 @@ jobs:
         with:
           name: modmap-${{ matrix.platform }}
           path: dist/modmap/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sugomi-${{ matrix.platform }}
+          path: dist/sugomi/
           if-no-files-found: error
 
   static:
@@ -151,11 +160,15 @@ jobs:
         with:
           name: modmap-${{ matrix.platform }}
           path: bin
-      - run: chmod +x bin/prunr bin/envdrift bin/modmap
+      - uses: actions/download-artifact@v8
+        with:
+          name: sugomi-${{ matrix.platform }}
+          path: bin
+      - run: chmod +x bin/prunr bin/envdrift bin/modmap bin/sugomi
       - name: Run on Alpine (musl) and Debian 11 (old glibc)
         run: |
           for image in alpine:3 debian:11; do
-            for tool in prunr envdrift modmap; do
+            for tool in prunr envdrift modmap sugomi; do
               docker run --rm -v "$PWD/bin:/opt/bin:ro" "$image" "/opt/bin/$tool" --version
             done
           done
@@ -179,6 +192,7 @@ jobs:
           PRUNR_TAG: ${{ needs.release-please.outputs.created == 'true' && needs.release-please.outputs.tag || '' }}
           ENVDRIFT_TAG: ${{ needs.release-please.outputs.envdrift-created == 'true' && needs.release-please.outputs.envdrift-tag || '' }}
           MODMAP_TAG: ${{ needs.release-please.outputs.modmap-created == 'true' && needs.release-please.outputs.modmap-tag || '' }}
+          SUGOMI_TAG: ${{ needs.release-please.outputs.sugomi-created == 'true' && needs.release-please.outputs.sugomi-tag || '' }}
         run: |
           upload() {
             local tool=$1 tag=$2
@@ -195,6 +209,7 @@ jobs:
           upload prunr "$PRUNR_TAG"
           upload envdrift "$ENVDRIFT_TAG"
           upload modmap "$MODMAP_TAG"
+          upload sugomi "$SUGOMI_TAG"
 
   npm:
     name: npm packages
@@ -232,6 +247,12 @@ jobs:
           DRY_RUN: ${{ github.event_name == 'pull_request' && '1' || '' }}
           VERSION: ${{ needs.release-please.outputs.modmap-version || '0.0.0-dry-run' }}
         run: node npm/publish.mjs modmap "$VERSION" artifacts
+      - name: sugomi (pack only on a pull request)
+        if: needs.release-please.outputs.sugomi-created == 'true' || github.event_name == 'pull_request'
+        env:
+          DRY_RUN: ${{ github.event_name == 'pull_request' && '1' || '' }}
+          VERSION: ${{ needs.release-please.outputs.sugomi-version || '0.0.0-dry-run' }}
+        run: node npm/publish.mjs sugomi "$VERSION" artifacts
 
   vscode:
     name: VS Code extension
@@ -277,7 +298,7 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        package: ["@prunr/prunr", "@sugomi-js/prunr", "@sugomi-js/envdrift", "@sugomi-js/modmap"]
+        package: ["@prunr/prunr", "@sugomi-js/prunr", "@sugomi-js/envdrift", "@sugomi-js/modmap", "sugomi"]
         include:
           - package: "@prunr/prunr"
             tool: prunr
@@ -287,6 +308,8 @@ jobs:
             tool: envdrift
           - package: "@sugomi-js/modmap"
             tool: modmap
+          - package: "sugomi"
+            tool: sugomi
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/setup-node@v7
@@ -299,6 +322,7 @@ jobs:
           PRUNR_VERSION: ${{ needs.release-please.outputs.created == 'true' && needs.release-please.outputs.version || '' }}
           ENVDRIFT_VERSION: ${{ needs.release-please.outputs.envdrift-created == 'true' && needs.release-please.outputs.envdrift-version || '' }}
           MODMAP_VERSION: ${{ needs.release-please.outputs.modmap-created == 'true' && needs.release-please.outputs.modmap-version || '' }}
+          SUGOMI_VERSION: ${{ needs.release-please.outputs.sugomi-created == 'true' && needs.release-please.outputs.sugomi-version || '' }}
           TOOL: ${{ matrix.tool }}
           PACKAGE: ${{ matrix.package }}
         # npm takes a few minutes to serve a new version, so this retries for up to ten minutes.
@@ -307,6 +331,7 @@ jobs:
             prunr) VERSION=$PRUNR_VERSION ;;
             envdrift) VERSION=$ENVDRIFT_VERSION ;;
             modmap) VERSION=$MODMAP_VERSION ;;
+            sugomi) VERSION=$SUGOMI_VERSION ;;
           esac
           if [ -z "$VERSION" ]; then
             echo "$TOOL was not released"

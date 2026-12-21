@@ -1,0 +1,38 @@
+{
+  "name": "sugomi",
+  "version": "0.0.0",
+  "description": "Tools that read the module graph of a JavaScript or TypeScript project: which files and tests a change affects",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sugomi-dev/sugomi-js.git",
+    "directory": "crates/sugomi"
+  },
+  "homepage": "https://github.com/sugomi-dev/sugomi-js/tree/main/crates/sugomi#readme",
+  "keywords": [
+    "module-graph",
+    "dependency-graph",
+    "impact-analysis",
+    "test-selection",
+    "monorepo",
+    "commonjs",
+    "typescript",
+    "cli"
+  ],
+  "bin": {
+    "sugomi": "bin/sugomi.js"
+  },
+  "files": [
+    "bin/sugomi.js"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "optionalDependencies": {
+    "@sugomi-js/sugomi-darwin-arm64": "0.0.0",
+    "@sugomi-js/sugomi-darwin-x64": "0.0.0",
+    "@sugomi-js/sugomi-linux-arm64": "0.0.0",
+    "@sugomi-js/sugomi-linux-x64": "0.0.0",
+    "@sugomi-js/sugomi-win32-x64": "0.0.0"
+  }
+}
