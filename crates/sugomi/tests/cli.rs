@@ -141,3 +141,29 @@ fn map_is_modmap_and_env_is_envdrift() {
     let (_, colored, _) = run_colored(&fixture("envdrift", "commonjs-api"), &["env"], true);
     assert!(colored.contains('\x1b'), "{colored}");
 }
+
+#[test]
+fn the_binary_runs_env_and_map_in_the_current_directory() {
+    let output = Command::new(env!("CARGO_BIN_EXE_sugomi"))
+        .current_dir(fixture("envdrift", "commonjs-api"))
+        .args(["env"])
+        .env("NO_COLOR", "1")
+        .output()
+        .unwrap();
+    let out = String::from_utf8(output.stdout).unwrap();
+    assert!(out.starts_with("Missing from .env.example"), "{out}");
+    assert!(!out.contains('\x1b'), "{out}");
+    assert_eq!(output.status.code(), Some(1));
+
+    let dir = fixture("modmap", "commonjs-api");
+    let output = Command::new(env!("CARGO_BIN_EXE_sugomi"))
+        .current_dir(&dir)
+        .args(["map", "--print"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        run(&dir, &["map", "--print"]).1
+    );
+}

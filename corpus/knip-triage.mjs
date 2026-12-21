@@ -5,7 +5,7 @@
 //
 //   node corpus/knip-triage.mjs [--jobs 32] > knip-triage.md
 //
-// Reads $PRUNR_CORPUS_DIR (default: ~/.cache/prunr-corpus) and runs target/release/prunr.
+// Reads $PRUNR_CORPUS_DIR (default: ~/.cache/prunr-corpus) and runs target/release/sugomi (prunr is `sugomi dead`).
 
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const cache = process.env.PRUNR_CORPUS_DIR ?? join(homedir(), ".cache", "prunr-corpus");
-const prunr = join(here, "..", "target", "release", "prunr");
+const sugomi = join(here, "..", "target", "release", "sugomi");
 const jobsAt = process.argv.indexOf("--jobs");
 const jobs = jobsAt > 0 ? Number(process.argv[jobsAt + 1]) : availableParallelism();
 
@@ -30,7 +30,7 @@ function inTestFixture(file) {
 
 function why(repo, target) {
   return new Promise((resolve) => {
-    const child = spawn(prunr, ["why", target], { cwd: join(cache, "repos", repo) });
+    const child = spawn(sugomi, ["dead", "why", target], { cwd: join(cache, "repos", repo) });
     let output = "";
     child.stdout.on("data", (data) => (output += data));
     child.stderr.on("data", (data) => (output += data));

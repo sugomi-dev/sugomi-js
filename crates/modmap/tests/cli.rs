@@ -1,7 +1,6 @@
 //! `modmap` run against the projects in `tests/fixtures/`, one per kind of project.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -385,15 +384,4 @@ fn help() {
     assert!(out.contains(modmap::cli::USAGE));
     assert!(modmap::cli::USAGE.starts_with("usage: sugomi map "));
     assert_eq!(code, 0);
-}
-
-#[test]
-fn the_binary_runs_in_the_current_directory() {
-    let output = Command::new(env!("CARGO_BIN_EXE_modmap"))
-        .current_dir(fixture("commonjs-api"))
-        .args(["--print"])
-        .output()
-        .unwrap();
-    assert_eq!(String::from_utf8(output.stdout).unwrap(), COMMONJS_API);
-    assert_eq!(output.status.code(), Some(0));
 }
