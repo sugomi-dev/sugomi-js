@@ -491,8 +491,8 @@ mod tests {
                 "{\n  \"dependencies\": {\n    \"left-pad\": \"1\"\n  }\n}\n",
             ),
             (
-                "prunr.json",
-                r#"{ "entries": { "production": ["index.js"] }, "rules": { "unused-dependency": "warn" } }"#,
+                "sugomi.json",
+                r#"{ "dead": { "entries": { "production": ["index.js"] }, "rules": { "unused-dependency": "warn" } } }"#,
             ),
             ("index.js", "console.log(require(\"./a\").used);\n"),
             ("a.js", "exports.used = 1;\n\nexports.unused = 2;\n"),
@@ -576,8 +576,8 @@ mod tests {
                 "{\n  \"dependencies\": { \"left-pad\": \"1\" }\n}\n",
             ),
             (
-                "prunr.json",
-                r#"{ "entries": { "production": ["index.js"], "test": ["test.js"] } }"#,
+                "sugomi.json",
+                r#"{ "dead": { "entries": { "production": ["index.js"], "test": ["test.js"] } } }"#,
             ),
             (
                 "index.js",
@@ -699,8 +699,8 @@ mod tests {
         let dir = project(&[
             ("package.json", "{}"),
             (
-                "prunr.json",
-                r#"{ "entries": { "production": ["index.js"] } }"#,
+                "sugomi.json",
+                r#"{ "dead": { "entries": { "production": ["index.js"] } } }"#,
             ),
             ("index.js", ""),
             ("dead.js", ""),
@@ -710,7 +710,7 @@ mod tests {
         let diagnostics = published(&client, &root, 1);
         assert_eq!(diagnostics[0].0, "dead.js");
         assert_eq!(diagnostics[0].1[0]["range"]["start"]["line"], 0);
-        std::fs::write(root.join("prunr.json"), "{").unwrap();
+        std::fs::write(root.join("sugomi.json"), "{").unwrap();
         notify(&client, "textDocument/didSave", json!({}));
         let message = next(&client);
         assert_eq!(message["method"], "window/showMessage");
@@ -719,7 +719,7 @@ mod tests {
             message["params"]["message"]
                 .as_str()
                 .unwrap()
-                .starts_with("prunr: invalid prunr.json"),
+                .starts_with("prunr: invalid sugomi.json"),
             "{message:?}"
         );
         let params =
@@ -741,7 +741,10 @@ mod tests {
     fn the_project_is_the_root_uri_else_the_first_workspace_folder_else_the_cwd() {
         let dir = project(&[
             ("package.json", "{}"),
-            ("prunr.json", r#"{ "entries": { "production": [] } }"#),
+            (
+                "sugomi.json",
+                r#"{ "dead": { "entries": { "production": [] } } }"#,
+            ),
             ("a b.js", ""),
         ]);
         let root = sugomi_core::resolve::canonical(dir.path());
@@ -759,7 +762,10 @@ mod tests {
         assert!(serve(&server, Path::new("/")).is_err());
         let dir = project(&[
             ("package.json", "{}"),
-            ("prunr.json", r#"{ "entries": { "production": [] } }"#),
+            (
+                "sugomi.json",
+                r#"{ "dead": { "entries": { "production": [] } } }"#,
+            ),
         ]);
         let (client, handle) = start(dir.path(), json!({}));
         drop(client);

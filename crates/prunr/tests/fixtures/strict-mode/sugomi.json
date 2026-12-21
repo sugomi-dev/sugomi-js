@@ -1,0 +1,9 @@
+{
+  "dead": {
+    "entries": {
+      "production": [
+        "packages/app/src/index.js"
+      ]
+    }
+  }
+}

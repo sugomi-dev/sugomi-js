@@ -1,4 +1,0 @@
-{
-  "entries": { "production": ["index.js"] },
-  "dependencies": { "ignore": ["jest", "husky", "dotenv"] }
-}

@@ -1,6 +1,0 @@
-{
-  "entries": { "production": ["src/index.js"] },
-  "plugins": {
-    "jest": { "config": ["config/jest.config.json"], "entry": ["test/**/*.it.js", "src/worker.js!"] }
-  }
-}

@@ -59,10 +59,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_change_is_a_file_added_removed_or_written_and_prunr_json_gone_ends_them() {
+    fn a_change_is_a_file_added_removed_or_written_and_sugomi_json_gone_ends_them() {
         let dir = tempfile::tempdir().unwrap();
         let file = |name: &str| dir.path().join(name);
-        std::fs::write(file("prunr.json"), "{}").unwrap();
+        std::fs::write(file("sugomi.json"), "{}").unwrap();
         std::fs::write(file("a.js"), "a").unwrap();
         let mut changes = Changes::new(dir.path(), Duration::from_millis(10));
         let before = snapshot(dir.path());
@@ -77,7 +77,7 @@ mod tests {
         });
         assert_eq!(changes.next(), Some(()));
         writer.join().unwrap();
-        std::fs::remove_file(file("prunr.json")).unwrap();
+        std::fs::remove_file(file("sugomi.json")).unwrap();
         assert_eq!(changes.next(), None);
     }
 }

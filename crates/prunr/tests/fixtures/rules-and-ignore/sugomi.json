@@ -1,0 +1,17 @@
+{
+  "dead": {
+    "entries": {
+      "production": [
+        "src/index.js"
+      ]
+    },
+    "ignore": [
+      "src/generated/**"
+    ],
+    "rules": {
+      "unused-dependency": "off",
+      "circular-import": "warn",
+      "unresolved-require": "error"
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "dead": {
+    "entries": {
+      "production": [
+        "src/**/*.js",
+        "!src/gen/**"
+      ]
+    },
+    "ignore": [
+      "src/gen/**",
+      "!src/gen/schema.js"
+    ]
+  }
+}

@@ -67,7 +67,7 @@ fn lsp_serves_an_editor_on_stdio_until_it_exits() {
 }
 
 #[test]
-fn watch_checks_again_after_each_change_until_prunr_json_is_gone() {
+fn watch_checks_again_after_each_change_until_sugomi_json_is_gone() {
     let dir = copy("clean");
     let mut child = dead(dir.path(), &["--watch"])
         .stdout(Stdio::piped())
@@ -81,10 +81,10 @@ fn watch_checks_again_after_each_change_until_prunr_json_is_gone() {
     assert_eq!(next_line(), "unused-file           orphan.js");
     assert_eq!(next_line(), "");
     assert_eq!(next_line(), "errors: 1, warnings: 0");
-    std::fs::write(dir.path().join("prunr.json"), "{").unwrap();
+    std::fs::write(dir.path().join("sugomi.json"), "{").unwrap();
     assert_eq!(next_line(), "");
-    assert!(next_line().starts_with("error: invalid prunr.json"));
-    std::fs::remove_file(dir.path().join("prunr.json")).unwrap();
+    assert!(next_line().starts_with("error: invalid sugomi.json"));
+    std::fs::remove_file(dir.path().join("sugomi.json")).unwrap();
     assert!(child.wait().unwrap().success());
 }
 

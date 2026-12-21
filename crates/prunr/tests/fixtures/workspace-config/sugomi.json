@@ -1,0 +1,25 @@
+{
+  "dead": {
+    "entries": {
+      "production": []
+    },
+    "workspaces": {
+      "packages/a": {
+        "entries": {
+          "production": [
+            "src/cli.js"
+          ]
+        },
+        "ignore": [
+          "src/gen/**"
+        ],
+        "dependencies": {
+          "ignore": [
+            "left-pad",
+            "undeclared-thing"
+          ]
+        }
+      }
+    }
+  }
+}

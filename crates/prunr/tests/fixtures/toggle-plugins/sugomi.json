@@ -1,0 +1,13 @@
+{
+  "dead": {
+    "entries": {
+      "production": [
+        "index.js"
+      ]
+    },
+    "plugins": {
+      "jest": false,
+      "mocha": true
+    }
+  }
+}

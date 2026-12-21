@@ -47,7 +47,7 @@ fn call(root: &Path, name: &str, arguments: Value) -> (String, bool) {
     )
 }
 
-/// A small CommonJS and TypeScript project, with a config of prunr and a .env.example.
+/// A small CommonJS and TypeScript project, with a sugomi.json and a .env.example.
 fn project() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     for (path, source) in [
@@ -56,8 +56,8 @@ fn project() -> tempfile::TempDir {
             r#"{ "name": "app", "dependencies": { "lodash": "1" }, "devDependencies": { "chai": "1" } }"#,
         ),
         (
-            "prunr.json",
-            r#"{ "entries": { "production": ["src/index.js"] } }"#,
+            "sugomi.json",
+            r#"{ "dead": { "entries": { "production": ["src/index.js"] } } }"#,
         ),
         (".env.example", "DATABASE_URL=\nLEGACY_KEY=\n"),
         (
