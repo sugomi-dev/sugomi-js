@@ -218,7 +218,10 @@ fn verify_plants_a_violation_of_each_rule_of_conventions() {
             { "type": "chokepoint", "id": "nothing", "roots": "pkg/*", "onlyIn": [] },
             { "type": "presence", "id": "nowhere", "roots": "nowhere", "require": ["a"] }
         ] } }"#,
-        &[("pkg/one/index.ts", ""), ("pkg/_hidden/x.ts", "")],
+        &[
+            ("pkg/one/index.ts", ""),
+            ("pkg/_hidden/x.ts", "export const x = 1;\nf();"),
+        ],
     );
     let (code, out, err) = run(dir.path(), &["doctor", "--verify"]);
     assert_eq!((code, err.as_str()), (2, ""));

@@ -1,8 +1,9 @@
 //! The findings of the conventions in a project.
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use regex::Regex;
 use sugomi_core::findings::{Finding, Level};
@@ -18,8 +19,11 @@ pub struct Project {
     root: PathBuf,
     files: BTreeSet<String>,
     dirs: BTreeSet<String>,
-    facts: std::cell::RefCell<BTreeMap<String, Option<std::rc::Rc<Facts>>>>,
-    graph: OnceCell<Graph>,
+    /// The facts read from disk, shared by the forks of a project.
+    facts: Rc<RefCell<BTreeMap<String, Option<Rc<Facts>>>>>,
+    graph: Rc<OnceCell<Graph>>,
+    /// The facts of the files planted in this project alone.
+    planted: BTreeMap<String, Rc<Facts>>,
 }
 
 /// The folder of `path`: `.` at the root.
@@ -75,7 +79,8 @@ impl Project {
             files,
             dirs,
             facts: Default::default(),
-            graph: OnceCell::new(),
+            graph: Default::default(),
+            planted: BTreeMap::new(),
         }
     }
 
@@ -90,14 +95,17 @@ impl Project {
     }
 
     /// The facts of `file`; none when it cannot be read or parsed.
-    fn facts(&self, file: &str) -> Option<std::rc::Rc<Facts>> {
+    fn facts(&self, file: &str) -> Option<Rc<Facts>> {
+        if let Some(facts) = self.planted.get(file) {
+            return Some(facts.clone());
+        }
         let mut cache = self.facts.borrow_mut();
         cache
             .entry(file.to_string())
             .or_insert_with(|| {
                 let path = self.root.join(file);
                 let source = std::fs::read_to_string(&path).ok()?;
-                analyze(&source, &path).ok().map(std::rc::Rc::new)
+                analyze(&source, &path).ok().map(Rc::new)
             })
             .clone()
     }
@@ -500,6 +508,19 @@ impl Project {
         self.child_files_owned(dir)
     }
 
+    /// A copy to plant in, which shares what this one read from disk: the facts of its files,
+    /// and its graph.
+    pub fn fork(&self) -> Self {
+        Self {
+            root: self.root.clone(),
+            files: self.files.clone(),
+            dirs: self.dirs.clone(),
+            facts: self.facts.clone(),
+            graph: self.graph.clone(),
+            planted: self.planted.clone(),
+        }
+    }
+
     /// Adds `file`, whose facts are `facts`, as if it were written.
     pub fn plant(&mut self, file: &str, facts: Facts) {
         self.files.insert(file.to_string());
@@ -507,7 +528,7 @@ impl Project {
         while dir != "." && self.dirs.insert(dir.to_string()) {
             dir = parent(dir);
         }
-        (self.facts.get_mut()).insert(file.to_string(), Some(std::rc::Rc::new(facts)));
+        self.planted.insert(file.to_string(), Rc::new(facts));
     }
 
     /// Takes `file` away, as if it were deleted.

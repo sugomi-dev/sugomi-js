@@ -161,7 +161,7 @@ fn yes() -> bool {
 
 /// A glob, or else a name that holds itself and what is under it (`service` holds
 /// `service/user.js`, `axios` holds `axios/lib/x`).
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Pattern {
     /// As written, without a leading `./` or a trailing `/`.
     pub text: String,
@@ -221,7 +221,7 @@ pub struct Rule {
 }
 
 /// A rule of `forbid`, compiled.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct ForbidRule {
     pub rule: Rule,
     pub from: Vec<Pattern>,
@@ -233,7 +233,7 @@ pub struct ForbidRule {
 }
 
 /// A rule of `allow`, compiled.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct AllowRule {
     pub rule: Rule,
     pub from: Vec<Pattern>,
@@ -244,7 +244,7 @@ pub struct AllowRule {
 }
 
 /// A rule of `reaching`, compiled.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct ReachingRule {
     pub rule: Rule,
     pub from: Vec<Pattern>,
@@ -255,7 +255,7 @@ pub struct ReachingRule {
 }
 
 /// A rule of `cycles`, compiled.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct CyclesRule {
     pub rule: Rule,
     pub roots: Vec<Pattern>,
@@ -263,7 +263,7 @@ pub struct CyclesRule {
 }
 
 /// The `layers` section, compiled.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Layers {
     /// The layers from the top down, those side by side together.
     pub order: Vec<Vec<Pattern>>,
@@ -275,6 +275,38 @@ pub struct Layers {
 }
 
 impl Layers {
+    /// These layers with the rule `id` alone, and no order: what checking that rule needs.
+    pub fn only(&self, id: &str) -> Self {
+        Self {
+            order: Vec::new(),
+            forbid: self
+                .forbid
+                .iter()
+                .filter(|r| r.rule.id == id)
+                .cloned()
+                .collect(),
+            allow: self
+                .allow
+                .iter()
+                .filter(|r| r.rule.id == id)
+                .cloned()
+                .collect(),
+            reaching: self
+                .reaching
+                .iter()
+                .filter(|r| r.rule.id == id)
+                .cloned()
+                .collect(),
+            cycles: self
+                .cycles
+                .iter()
+                .filter(|r| r.rule.id == id)
+                .cloned()
+                .collect(),
+            ignore: self.ignore.clone(),
+        }
+    }
+
     /// Reads the `layers` section of the `sugomi.json` at `root`, and checks that its rules
     /// keep decisions it declares.
     pub fn load(root: &Path) -> Result<Self, String> {
