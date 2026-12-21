@@ -21,7 +21,7 @@ pub fn diagram(graph: &Graph, options: &Options) -> Result<String, String> {
         .keys()
         .map(String::as_str)
         .filter(|file| {
-            (options.tests || !is_test(file))
+            (options.tests || !sugomi_core::source::is_test(file))
                 && (options.include.is_empty() || include.is_match(file))
                 && !exclude.is_match(file)
         })
@@ -213,16 +213,6 @@ fn readable(files: &BTreeSet<&str>) -> Option<Level> {
             nodes.len() <= MOST_NODES
         });
     Some(level.unwrap_or(Level { base, depth: 1 }))
-}
-
-/// A test, a mock or a fixture of one: under `test/`, `tests/`, `__tests__/` or `__mocks__/`,
-/// or named `*.test.*` or `*.spec.*`.
-fn is_test(file: &str) -> bool {
-    let mut parts = file.split('/').rev();
-    let name = parts.next().expect("a file has a name");
-    name.contains(".test.")
-        || name.contains(".spec.")
-        || parts.any(|folder| matches!(folder, "test" | "tests" | "__tests__" | "__mocks__"))
 }
 
 /// The globs of an option, where `*` stops at a `/`. They are checked when read.

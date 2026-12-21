@@ -14,6 +14,16 @@ pub fn is_declaration(path: &Path) -> bool {
         .any(|suffix| name.ends_with(suffix))
 }
 
+/// A test, a mock or a fixture of one: under `test/`, `tests/`, `__tests__/` or `__mocks__/`,
+/// or named `*.test.*` or `*.spec.*`. `file` is relative, with `/` separators.
+pub fn is_test(file: &str) -> bool {
+    let mut parts = file.split('/').rev();
+    let name = parts.next().expect("a file has a name");
+    name.contains(".test.")
+        || name.contains(".spec.")
+        || parts.any(|folder| matches!(folder, "test" | "tests" | "__tests__" | "__mocks__"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -25,6 +35,29 @@ mod tests {
         }
         for source in ["index.ts", "d.ts", "lib/types.d.js", "types.mts"] {
             assert!(!is_declaration(Path::new(source)), "{source}");
+        }
+    }
+
+    #[test]
+    fn tests_are_told_apart_by_their_name_or_their_folder() {
+        for test in [
+            "users.test.js",
+            "src/users.spec.ts",
+            "src/http/users.intg.spec.ts",
+            "test/helpers.js",
+            "packages/a/tests/setup.ts",
+            "__tests__/users.js",
+            "src/__mocks__/db.js",
+        ] {
+            assert!(is_test(test), "{test}");
+        }
+        for source in [
+            "src/users.js",
+            "src/testing.js",
+            "latest/users.js",
+            "src/spec.ts",
+        ] {
+            assert!(!is_test(source), "{source}");
         }
     }
 }
