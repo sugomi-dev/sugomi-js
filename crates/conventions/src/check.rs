@@ -47,7 +47,8 @@ pub fn is_source(file: &str) -> bool {
     extension.is_some_and(|ext| SOURCES.contains(&ext)) && !file.contains(".d.")
 }
 
-fn is_barrel(file: &str) -> bool {
+/// Whether `file` is an `index` that gathers a folder.
+pub fn is_barrel(file: &str) -> bool {
     name(file)
         .split_once('.')
         .is_some_and(|(stem, _)| stem == "index")
@@ -159,13 +160,25 @@ impl Report<'_> {
 
 /// The findings of `conventions` in `project`, by file.
 pub fn check(conventions: &Conventions, project: &Project) -> Vec<Finding> {
-    let skipped = |dir: &str| {
-        let name = name(dir);
-        (conventions.skip_prefixes.iter()).any(|prefix| name.starts_with(prefix.as_str()))
-            || conventions.skip_globs.holds(dir)
-    };
-    let mut findings = Vec::new();
-    for rule in conventions.rules.iter().filter(|r| r.level != Level::Off) {
+    let mut findings: Vec<Finding> = (conventions.rules.iter())
+        .filter(|rule| rule.level != Level::Off)
+        .flat_map(|rule| check_rule(conventions, rule, project))
+        .collect();
+    findings.sort_by(|a, b| (&a.file, a.line, &a.rule).cmp(&(&b.file, b.line, &b.rule)));
+    findings
+}
+
+/// Whether the structure rules of `conventions` leave the directory `dir` out.
+pub fn skipped(conventions: &Conventions, dir: &str) -> bool {
+    let name = name(dir);
+    (conventions.skip_prefixes.iter()).any(|prefix| name.starts_with(prefix.as_str()))
+        || conventions.skip_globs.holds(dir)
+}
+
+/// The findings of one rule of `conventions` in `project`.
+pub fn check_rule(conventions: &Conventions, rule: &Rule, project: &Project) -> Vec<Finding> {
+    let skipped = |dir: &str| skipped(conventions, dir);
+    {
         let mut report = Report {
             rule,
             findings: Vec::new(),
@@ -463,13 +476,41 @@ pub fn check(conventions: &Conventions, project: &Project) -> Vec<Finding> {
                 }
             }
         }
-        findings.extend(report.findings);
+        report.findings
     }
-    findings.sort_by(|a, b| (&a.file, a.line, &a.rule).cmp(&(&b.file, b.line, &b.rule)));
-    findings
 }
 
 impl Project {
+    /// The directories of the project, `.` first.
+    pub fn dirs(&self) -> &BTreeSet<String> {
+        &self.dirs
+    }
+
+    /// The files of the project.
+    pub fn files(&self) -> &BTreeSet<String> {
+        &self.files
+    }
+
+    /// The files directly in `dir`.
+    pub fn files_in(&self, dir: &str) -> Vec<String> {
+        self.child_files_owned(dir)
+    }
+
+    /// Adds `file`, whose facts are `facts`, as if it were written.
+    pub fn plant(&mut self, file: &str, facts: Facts) {
+        self.files.insert(file.to_string());
+        let mut dir = parent(file);
+        while dir != "." && self.dirs.insert(dir.to_string()) {
+            dir = parent(dir);
+        }
+        (self.facts.get_mut()).insert(file.to_string(), Some(std::rc::Rc::new(facts)));
+    }
+
+    /// Takes `file` away, as if it were deleted.
+    pub fn remove(&mut self, file: &str) {
+        self.files.remove(file);
+    }
+
     fn child_files_owned(&self, dir: &str) -> Vec<String> {
         self.child_files(dir).cloned().collect()
     }

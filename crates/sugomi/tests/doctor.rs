@@ -1,0 +1,356 @@
+//! `sugomi doctor` and `sugomi explain`: whether the config means what its author thinks, whether
+//! each rule bites, and what a rule or a decision is for.
+
+use std::path::Path;
+
+fn project(config: &str, files: &[(&str, &str)]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    for (path, text) in std::iter::once(&("sugomi.json", config)).chain(files) {
+        let path = dir.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    dir
+}
+
+fn run(root: &Path, args: &[&str]) -> (u8, String, String) {
+    let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = sugomi::cli::run(&args, root, false, &mut out, &mut err);
+    (
+        code,
+        String::from_utf8(out).unwrap(),
+        String::from_utf8(err).unwrap(),
+    )
+}
+
+const FILES: &[(&str, &str)] = &[
+    ("controller/a.ts", "import '../service/b';"),
+    ("service/b.ts", ""),
+    ("domain/c.ts", ""),
+    ("pkg/one/index.ts", ""),
+];
+
+#[test]
+fn a_healthy_config_says_so() {
+    let dir = project(
+        r#"{
+            "decisions": [{ "id": "ADR-1", "title": "Layers", "scope": ["domain"] }],
+            "layers": { "order": ["controller", "service", "domain"],
+                        "forbid": [{ "id": "pure", "from": "domain", "to": "service", "why": "pure", "decision": "ADR-1" }] }
+        }"#,
+        FILES,
+    );
+    assert_eq!(
+        run(dir.path(), &["doctor"]),
+        (0, "The config is healthy.\n".into(), String::new())
+    );
+    assert_eq!(run(dir.path(), &["doctor", "--strict"]).0, 0);
+}
+
+#[test]
+fn doctor_reports_what_the_config_does_not_mean() {
+    let dir = project(
+        r#"{
+            "decisions": [
+                { "id": "ADR-1", "title": "Kept", "scope": ["nowhere/**"],
+                  "alternatives": [{ "option": "x", "whyNot": "y", "refusedBy": "ghost" }, { "option": "z", "whyNot": "w" }],
+                  "supersedes": "ADR-0" },
+                { "id": "ADR-2", "title": "Kept by nothing" },
+                { "id": "ADR-3", "title": "Unenforceable", "whyNotEnforceable": "taste" },
+                { "id": "ADR-4", "title": "Not yet", "scope": ["domain"], "notYet": "later", "enforcement": "none" },
+                { "id": "ADR-5", "title": "Planned", "scope": ["plugins/**"], "notYet": "soon", "supersedes": "ADR-1" },
+                { "id": "ADR-6", "title": "Bad scope", "scope": ["a["], "enforcement": "none" }
+            ],
+            "layers": {
+                "forbid": [
+                    { "id": "ghost-from", "from": "nowhere", "to": "service", "exceptFrom": ["x"], "exceptTo": ["service"], "why": "w", "decision": "ADR-1" },
+                    { "id": "fine", "from": "controller", "to": "domain" }
+                ],
+                "allow": [{ "id": "allow", "from": "nowhere", "exceptFrom": ["y"] }],
+                "reaching": [{ "id": "reach", "from": "controller", "to": "domain", "exceptFrom": ["z"], "exceptTo": ["domain"] }],
+                "cycles": [{ "id": "loops", "roots": "nowhere" }],
+                "ignore": ["**/__mocks__/**"]
+            },
+            "conventions": { "rules": [
+                { "type": "presence", "id": "no-dir", "roots": "nowhere", "require": [] },
+                { "type": "call-obligation", "id": "calls", "roots": "pkg/*", "except": ["pkg/gone/**"], "mustCall": { "symbol": "f" } },
+                { "type": "no-passthrough", "id": "forward", "roots": "pkg/*", "except": ["pkg/one/index.ts"] },
+                { "type": "structure", "id": "shape", "roots": "pkg" }
+            ] }
+        }"#,
+        FILES,
+    );
+    let (code, out, err) = run(dir.path(), &["doctor"]);
+    assert_eq!((code, err.as_str()), (2, ""));
+    assert_eq!(
+        out,
+        "warning ghost-from [scope-matches-nothing] from matches no source file\n\
+         warning allow [scope-matches-nothing] from matches no source file\n\
+         warning loops [scope-matches-nothing] roots matches no source file\n\
+         warning ghost-from [except-matches-nothing] `x` matches no source file\n\
+         warning allow [except-matches-nothing] `y` matches no source file\n\
+         warning reach [except-matches-nothing] `z` matches no source file\n\
+         warning no-dir [scope-matches-nothing] roots select no directory\n\
+         warning calls [except-matches-nothing] `pkg/gone/**` matches no file\n\
+         warning rules [rules-without-a-reason] 8 rules have no why: fine, allow, reach, loops, \
+         no-dir, calls, forward, shape\n\
+         warning ADR-1 [decision-scope-matches-nothing] scope matches no file\n\
+         warning ADR-2 [decision-kept-by-nothing] no rule keeps it, and whyNotEnforceable does \
+         not say why\n\
+         warning ADR-4 [scope-no-longer-empty] scope matches files now, and notYet still says: later\n\
+         warning ADR-5 [decision-kept-by-nothing] no rule keeps it, and whyNotEnforceable does \
+         not say why\n\
+         warning ADR-6 [decision-scope-matches-nothing] scope matches no file\n\
+         error ADR-1 [unknown-refused-by] `x` is refused by `ghost`, which is no rule\n\
+         error ADR-1 [unknown-supersedes] supersedes `ADR-0`, which decisions does not declare\n\
+         \n16 problems\n"
+    );
+}
+
+#[test]
+fn warnings_fail_only_under_strict() {
+    let dir = project(
+        r#"{ "decisions": [{ "id": "ADR-2", "title": "Kept by nothing" }] }"#,
+        FILES,
+    );
+    let (code, out, _) = run(dir.path(), &["doctor"]);
+    assert_eq!(code, 0);
+    assert!(out.ends_with("\n1 problem\n"), "{out}");
+    assert_eq!(run(dir.path(), &["doctor", "--strict"]).0, 1);
+}
+
+#[test]
+fn doctor_usage_help_and_config_errors() {
+    let dir = project("{ \"layers\": { \"order\": [1] } }", FILES);
+    assert_eq!(
+        run(dir.path(), &["doctor", "--nope"]),
+        (2, String::new(), format!("{}\n", sugomi::doctor::USAGE))
+    );
+    assert_eq!(run(dir.path(), &["doctor", "--help", "--strict"]).0, 2);
+    let (code, out, _) = run(dir.path(), &["doctor", "--help"]);
+    assert_eq!(code, 0);
+    assert!(out.contains("--verify"), "{out}");
+    let (code, _, err) = run(dir.path(), &["doctor"]);
+    assert_eq!(code, 2);
+    assert!(
+        err.starts_with("error: invalid sugomi.json: layers"),
+        "{err}"
+    );
+}
+
+#[test]
+fn verify_plants_a_violation_of_each_rule_of_layers() {
+    let dir = project(
+        r#"{ "layers": {
+            "order": ["controller", "service", "domain"],
+            "forbid": [
+                { "id": "files", "from": "domain", "to": "service" },
+                { "id": "glob", "from": "lib/**/*.ts", "to": "core/*" },
+                { "id": "packages", "from": "domain", "packages": ["axios", "@aws-sdk/*"] },
+                { "id": "excepted", "from": "domain", "to": "service", "exceptTo": ["service"] },
+                { "id": "nothing", "from": "domain" },
+                { "id": "no-from", "from": "lib/{a,b}", "to": "service" },
+                { "id": "no-to", "from": "domain", "to": "x/{a,b}" },
+                { "id": "off", "from": "domain", "to": "service", "level": "off" }
+            ],
+            "allow": [
+                { "id": "only", "from": "domain", "only": [] },
+                { "id": "no-only-from", "from": "{a,b}" }
+            ],
+            "reaching": [
+                { "id": "chain", "from": "controller", "to": "domain" },
+                { "id": "no-chain", "from": "controller", "to": "{a,b}" }
+            ],
+            "cycles": [
+                { "id": "loops", "roots": "service" },
+                { "id": "no-loops", "roots": "{a,b}" }
+            ]
+        } }"#,
+        FILES,
+    );
+    let (code, out, err) = run(dir.path(), &["doctor", "--verify"]);
+    assert_eq!((code, err.as_str()), (2, ""));
+    assert_eq!(
+        out,
+        "✓ files: fires on `domain/c.ts` importing `service/b.ts`\n\
+         ✓ glob: fires on `lib/sugomi-planted.ts` importing `core/sugomi-planted/sugomi-planted.ts`\n\
+         ✓ packages: fires on `domain/c.ts` importing `axios`\n\
+         ? excepted: not verified: to holds no file to import\n\
+         ? nothing: not verified: it names nothing to forbid\n\
+         ? no-from: not verified: from holds no file to plant an import in\n\
+         ? no-to: not verified: to holds no file to import\n\
+         ✗ off: silent on `domain/c.ts` importing `service/b.ts`\n\
+         ✓ only: fires on `domain/c.ts` importing `sugomi-planted/outside.ts`\n\
+         ? no-only-from: not verified: from holds no file to plant an import in\n\
+         ✓ chain: fires on `controller/a.ts → sugomi-planted/middle.ts → domain/c.ts`\n\
+         ? no-chain: not verified: from or to holds no file to plant a chain in\n\
+         ✓ loops: fires on `service/sugomi-planted-a.ts → service/sugomi-planted-b.ts → \
+         service/sugomi-planted-a.ts`\n\
+         ? no-loops: not verified: roots hold no folder to plant a loop in\n\
+         \n6 enforce something, 1 enforce nothing, 7 not verified\n"
+    );
+}
+
+#[test]
+fn verify_plants_a_violation_of_each_rule_of_conventions() {
+    let dir = project(
+        r#"{ "conventions": { "rules": [
+            { "type": "structure", "id": "folders", "roots": "pkg", "allowedSubfolders": ["one"] },
+            { "type": "structure", "id": "files", "roots": "pkg", "filenamePatterns": ["^x$"] },
+            { "type": "structure", "id": "free", "roots": "pkg" },
+            { "type": "structure", "id": "skipped", "roots": "pkg/_hidden", "allowedSubfolders": [], "filenamePatterns": [] },
+            { "type": "presence", "id": "require", "roots": "pkg/one", "require": ["index.ts"] },
+            { "type": "presence", "id": "forbid", "roots": "pkg/one", "forbid": ["yarn.lock"] },
+            { "type": "presence", "id": "any", "roots": "pkg/one", "requireAny": ["\\.ts$"] },
+            { "type": "spec-pair", "id": "specs", "roots": "pkg/*" },
+            { "type": "spec-pair", "id": "calcs", "roots": "pkg/*", "subfolders": ["calcs"] },
+            { "type": "naming", "id": "names", "roots": "pkg/*", "filePattern": "^(?<n>x|index)\\.ts$", "mustExport": { "name": "{{n}}" } },
+            { "type": "naming", "id": "no-names", "roots": "pkg/*", "filePattern": "^zzz$", "mustExport": { "name": "a" } },
+            { "type": "call-obligation", "id": "calls", "roots": "pkg/*", "mustCall": { "symbol": "f" } },
+            { "type": "call-obligation", "id": "no-calls", "roots": "pkg/*", "filePattern": "^zzz$", "mustCall": { "symbol": "f" } },
+            { "type": "no-passthrough", "id": "forward", "roots": "pkg/*", "forms": ["wrapper"] },
+            { "type": "no-passthrough", "id": "excepted", "roots": "pkg/*", "except": ["**/sugomi-planted.ts"] },
+            { "type": "chokepoint", "id": "env", "roots": "pkg/*", "callee": ["process.env"], "onlyIn": [] },
+            { "type": "chokepoint", "id": "markup", "roots": "pkg/*", "filePattern": "\\.tsx$", "renders": ["div"], "onlyIn": [] },
+            { "type": "chokepoint", "id": "everywhere", "roots": "pkg/*", "callee": ["x"], "onlyIn": "pkg/*" },
+            { "type": "chokepoint", "id": "no-name", "roots": "pkg/*", "filePattern": "\\.vue$", "callee": ["x"], "onlyIn": [] },
+            { "type": "chokepoint", "id": "nothing", "roots": "pkg/*", "onlyIn": [] },
+            { "type": "presence", "id": "nowhere", "roots": "nowhere", "require": ["a"] }
+        ] } }"#,
+        &[("pkg/one/index.ts", ""), ("pkg/_hidden/x.ts", "")],
+    );
+    let (code, out, err) = run(dir.path(), &["doctor", "--verify"]);
+    assert_eq!((code, err.as_str()), (2, ""));
+    assert_eq!(
+        out,
+        "✓ folders: fires on the folder `pkg/sugomi-planted-folder`\n\
+         ✓ files: fires on the file `pkg/sugomi-planted.planted`\n\
+         ? free: not verified: it constrains nothing\n\
+         ✗ skipped: silent on the file `pkg/_hidden/sugomi-planted.planted`\n\
+         ✓ require: fires on `pkg/one` without `index.ts`\n\
+         ✓ forbid: fires on `pkg/one/yarn.lock`\n\
+         ✓ any: fires on `pkg/one` emptied\n\
+         ✓ specs: fires on `pkg/_hidden/sugomi-planted.ts` with no spec\n\
+         ✓ calcs: fires on `pkg/_hidden/calcs/sugomi-planted.ts` with no spec\n\
+         ✓ names: fires on `pkg/_hidden/x.ts` exporting nothing\n\
+         ? no-names: not verified: no file of its roots matches filePattern\n\
+         ✓ calls: fires on `pkg/_hidden/x.ts` calling nothing\n\
+         ? no-calls: not verified: no file of its roots matches filePattern\n\
+         ✓ forward: fires on `pkg/_hidden/sugomi-planted.ts` only forwarding\n\
+         ✗ excepted: silent on `pkg/_hidden/sugomi-planted.ts` only forwarding\n\
+         ✓ env: fires on `pkg/_hidden/sugomi-planted.ts` using it\n\
+         ✓ markup: fires on `pkg/_hidden/sugomi-planted.tsx` using it\n\
+         ? everywhere: not verified: every directory of its roots is in onlyIn\n\
+         ? no-name: not verified: filePattern matches no name it can plant\n\
+         ? nothing: not verified: it guards nothing\n\
+         ? nowhere: not verified: roots select no directory to plant in\n\
+         \n12 enforce something, 2 enforce nothing, 7 not verified\n"
+    );
+    let dir = project(r#"{ "conventions": { "rules": [] } }"#, &[]);
+    assert_eq!(
+        run(dir.path(), &["doctor", "--verify"]),
+        (
+            0,
+            "\n0 enforce something, 0 enforce nothing, 0 not verified\n".into(),
+            String::new()
+        )
+    );
+}
+
+#[test]
+fn explain_says_what_a_rule_is_for_and_what_it_finds() {
+    let dir = project(
+        r#"{
+            "decisions": [
+                { "id": "ADR-1", "title": "The domain is pure", "why": "it is published",
+                  "alternatives": [{ "option": "axios", "whyNot": "consumers inherit it" }] },
+                { "id": "ADR-2", "title": "Taste", "whyNotEnforceable": "reviews keep it" },
+                { "id": "ADR-3", "title": "Nothing" }
+            ],
+            "layers": { "order": ["controller", "service", "domain"],
+                        "forbid": [{ "id": "pure", "from": "domain", "to": "service", "why": "no I/O", "decision": "ADR-1" }] },
+            "conventions": { "rules": [{ "type": "presence", "id": "readme", "roots": "pkg/*", "require": ["README.md"], "decision": "ADR-1" }] }
+        }"#,
+        &[
+            ("domain/c.ts", "\nimport '../service/b';"),
+            ("service/b.ts", ""),
+            ("controller/a.ts", ""),
+            ("pkg/one/index.ts", ""),
+        ],
+    );
+    assert_eq!(
+        run(dir.path(), &["explain", "pure"]).1,
+        "pure (layers forbid), error\n  why: no I/O\n  keeps ADR-1: The domain is pure\n  governs: domain\n\
+         \x20 finds 1:\n    domain/c.ts:2 imports service/b.ts\n"
+    );
+    assert_eq!(
+        run(dir.path(), &["explain", "readme"]).1,
+        "readme (conventions presence), error\n  keeps ADR-1: The domain is pure\n  governs: pkg/*\n\
+         \x20 finds 1:\n    pkg/one misses README.md\n"
+    );
+    assert_eq!(
+        run(dir.path(), &["explain", "ADR-1"]).1,
+        "ADR-1  The domain is pure\n  why: it is published\n  rejected: axios: consumers inherit it\n\
+         \x20 kept by pure (layers forbid): 1 findings\n  kept by readme (conventions presence): 1 findings\n"
+    );
+    assert_eq!(
+        run(dir.path(), &["explain", "ADR-2"]).1,
+        "ADR-2  Taste\n  no rule keeps it: reviews keep it\n"
+    );
+    assert_eq!(
+        run(dir.path(), &["explain", "ADR-3"]).1,
+        "ADR-3  Nothing\n  no rule keeps it: nothing says why\n"
+    );
+    assert_eq!(
+        run(dir.path(), &["explain", "ghost"]),
+        (
+            2,
+            String::new(),
+            "error: sugomi.json has no rule or decision `ghost`\n".into()
+        )
+    );
+    assert_eq!(
+        run(dir.path(), &["explain"]),
+        (2, String::new(), format!("{}\n", sugomi::explain::USAGE))
+    );
+    let (code, out, _) = run(dir.path(), &["explain", "--help"]);
+    assert_eq!(code, 0);
+    assert!(out.ends_with(&format!("{}\n", sugomi::explain::USAGE)));
+}
+
+#[test]
+fn explain_of_a_rule_with_a_decision_that_is_gone() {
+    // A rule of a config whose layers fail is an error, not an explanation.
+    let dir = project(r#"{ "layers": { "order": ["ghost"] } }"#, FILES);
+    let (code, _, err) = run(dir.path(), &["explain", "x"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("ghost holds no source file"), "{err}");
+}
+
+#[test]
+fn explain_with_one_command_configured_and_a_rule_that_says_nothing_of_itself() {
+    let dir = project(
+        r#"{ "layers": { "forbid": [{ "id": "bare", "from": "domain", "to": "service" }] } }"#,
+        FILES,
+    );
+    assert_eq!(
+        run(dir.path(), &["explain", "bare"]).1,
+        "bare (layers forbid), error\n  governs: domain\n  finds 0:\n"
+    );
+    let dir = project(
+        r#"{ "conventions": { "rules": [{ "type": "presence", "id": "bare", "roots": "pkg", "level": "warn" }] } }"#,
+        FILES,
+    );
+    assert_eq!(
+        run(dir.path(), &["explain", "bare"]).1,
+        "bare (conventions presence), warn\n  governs: pkg\n  finds 0:\n"
+    );
+    let dir = project(
+        r#"{ "conventions": { "rules": [{ "type": "nope" }] } }"#,
+        FILES,
+    );
+    let (code, _, err) = run(dir.path(), &["explain", "bare"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("invalid sugomi.json: conventions"), "{err}");
+}

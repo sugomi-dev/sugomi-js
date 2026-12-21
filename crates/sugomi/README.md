@@ -16,9 +16,11 @@ and TypeScript do: `tsconfig` `paths`, `package.json` `imports` and `exports`, `
 | ---------- | -------------------------------------------------------------------------------- |
 | `dead`     | the files, exports, types and dependencies nothing uses ([prunr](../../README.md)) |
 | `affected` | the files and tests a change reaches through the imports                         |
+| `doctor`   | whether `sugomi.json` means what you think (`--strict`), and whether each rule fires on a planted violation (`--verify`) |
 | `env`      | the environment variables the code reads and `.env.example` does not document ([envdrift](../envdrift/README.md)) |
 | `conventions` | the folders, files, specs, export names and calls the project's conventions ask for ([conventions](../conventions/README.md)) |
 | `decisions`| the architecture decisions of `sugomi.json`, and the rules that keep them        |
+| `explain`  | what a rule or a decision is for, what it governs and what it finds now |
 | `layers`   | the imports that go against the layers the project declares ([layers](../layers/README.md)) |
 | `map`      | the module graph as a Mermaid diagram, kept up to date in your docs ([modmap](../modmap/README.md)) |
 | `mcp`      | the commands above for an AI agent, as an MCP server                             |

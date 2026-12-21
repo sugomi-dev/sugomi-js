@@ -1,0 +1,584 @@
+//! `sugomi doctor [--strict] [--verify]`: whether the config of the project means what its
+//! author thinks; and with `--verify`, whether each rule fires on a violation planted for it.
+
+use std::collections::BTreeSet;
+use std::io::Write;
+use std::path::Path;
+
+use conventions::check::{Project, check_rule, parent};
+use conventions::config::{Check, Conventions, Files, Scope};
+use conventions::facts::{Export, Facts};
+use layers::config::{Layers, Pattern};
+use sugomi_core::findings::Level;
+use sugomi_core::graph::{Graph, Module};
+
+use crate::rules::Rules;
+
+pub const USAGE: &str = "usage: sugomi doctor [--strict] [--verify] | sugomi doctor --help";
+
+const HELP: &str =
+    "sugomi doctor checks that the config of sugomi.json means what you think: rules \
+whose scope matches nothing, exceptions that except nothing, decisions no rule keeps, and the \
+rules without a why once some have one.
+
+  --strict  fail on warnings too
+  --verify  plant a violation of each rule, in memory, and say whether the rule fires on it
+
+Exit code: 2 with an error (or a rule that fires on nothing, with --verify), 1 with a warning \
+under --strict, 0 otherwise.";
+
+/// A problem of the config.
+struct Problem {
+    level: Level,
+    subject: String,
+    code: &'static str,
+    message: String,
+}
+
+/// Runs `sugomi doctor <args>` in `root` and returns its exit code.
+pub fn run(args: &[String], root: &Path, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    let (mut strict, mut verify) = (false, false);
+    for arg in args {
+        match arg.as_str() {
+            "--strict" => strict = true,
+            "--verify" => verify = true,
+            "--help" if args.len() == 1 => {
+                let _ = writeln!(out, "{HELP}\n\n{USAGE}");
+                return 0;
+            }
+            _ => {
+                let _ = writeln!(err, "{USAGE}");
+                return 2;
+            }
+        }
+    }
+    let rules = match Rules::load(root) {
+        Ok(rules) => rules,
+        Err(error) => {
+            let _ = writeln!(err, "error: {error}");
+            return 2;
+        }
+    };
+    if verify {
+        return verified(&rules, root, out);
+    }
+    let problems = diagnose(&rules, root);
+    for problem in &problems {
+        let level = if problem.level == Level::Error {
+            "error"
+        } else {
+            "warning"
+        };
+        let _ = writeln!(
+            out,
+            "{level} {} [{}] {}",
+            problem.subject, problem.code, problem.message
+        );
+    }
+    let errors = problems.iter().any(|p| p.level == Level::Error);
+    match problems.len() {
+        0 => {
+            let _ = writeln!(out, "The config is healthy.");
+        }
+        1 => {
+            let _ = writeln!(out, "\n1 problem");
+        }
+        n => {
+            let _ = writeln!(out, "\n{n} problems");
+        }
+    }
+    match (errors, strict && !problems.is_empty()) {
+        (true, _) => 2,
+        (false, true) => 1,
+        (false, false) => 0,
+    }
+}
+
+fn sources(graph: &Graph, layers: &Layers) -> Vec<String> {
+    let ignored = |file: &String| layers.ignore.iter().any(|p| p.holds(file));
+    graph
+        .modules
+        .keys()
+        .filter(|f| !ignored(f))
+        .cloned()
+        .collect()
+}
+
+fn unheld<'a>(patterns: &'a [Pattern], files: &[String]) -> Vec<&'a str> {
+    (patterns.iter())
+        .filter(|p| !files.iter().any(|file| p.holds(file)))
+        .map(|p| p.text.as_str())
+        .collect()
+}
+
+fn diagnose(rules: &Rules, root: &Path) -> Vec<Problem> {
+    let mut problems = Vec::new();
+    let mut warn = |subject: &str, code, message: String| {
+        problems.push(Problem {
+            level: Level::Warn,
+            subject: subject.to_string(),
+            code,
+            message,
+        })
+    };
+    if let Some(layers) = &rules.layers {
+        let files = sources(&Graph::load(root), layers);
+        let scopes = (layers.forbid.iter().map(|r| (&r.rule, &r.from, "from")))
+            .chain(layers.allow.iter().map(|r| (&r.rule, &r.from, "from")))
+            .chain(layers.reaching.iter().map(|r| (&r.rule, &r.from, "from")))
+            .chain(layers.cycles.iter().map(|r| (&r.rule, &r.roots, "roots")));
+        for (rule, scope, field) in scopes {
+            if unheld(scope, &files).len() == scope.len() {
+                let message = format!("{field} matches no source file");
+                warn(&rule.id, "scope-matches-nothing", message);
+            }
+        }
+        let excepts = (layers.forbid.iter())
+            .flat_map(|r| [(&r.rule, &r.except_from), (&r.rule, &r.except_to)])
+            .chain(layers.allow.iter().map(|r| (&r.rule, &r.except_from)))
+            .chain(
+                layers
+                    .reaching
+                    .iter()
+                    .flat_map(|r| [(&r.rule, &r.except_from), (&r.rule, &r.except_to)]),
+            );
+        for (rule, except) in excepts {
+            for text in unheld(except, &files) {
+                warn(
+                    &rule.id,
+                    "except-matches-nothing",
+                    format!("`{text}` matches no source file"),
+                );
+            }
+        }
+    }
+    if let Some(conventions) = &rules.conventions {
+        let project = Project::load(root, &conventions.ignore);
+        for rule in &conventions.rules {
+            if !project.dirs().iter().any(|dir| rule.roots.holds(dir)) {
+                warn(
+                    &rule.id,
+                    "scope-matches-nothing",
+                    "roots select no directory".into(),
+                );
+            }
+            let except = match &rule.check {
+                Check::CallObligation { except, .. } | Check::NoPassthrough { except, .. } => {
+                    except
+                }
+                _ => continue,
+            };
+            for text in except.unmatched(project.files().iter()) {
+                warn(
+                    &rule.id,
+                    "except-matches-nothing",
+                    format!("`{text}` matches no file"),
+                );
+            }
+        }
+    }
+    let about = rules.about();
+    let without: Vec<&str> = about
+        .iter()
+        .filter(|r| r.why.is_none())
+        .map(|r| r.id)
+        .collect();
+    if !without.is_empty() && without.len() < about.len() {
+        let message = format!(
+            "{} rules have no why: {}",
+            without.len(),
+            without.join(", ")
+        );
+        warn("rules", "rules-without-a-reason", message);
+    }
+    let files: Vec<String> = sugomi_core::walk::files(root)
+        .iter()
+        .filter_map(|path| path.strip_prefix(root).ok())
+        .map(|path| path.to_string_lossy().replace('\\', "/"))
+        .collect();
+    let ids: BTreeSet<&str> = about.iter().map(|r| r.id).collect();
+    let declared: BTreeSet<&str> = rules.decisions.iter().map(|d| d.id.as_str()).collect();
+    for decision in &rules.decisions {
+        let kept = about
+            .iter()
+            .any(|r| r.decision == Some(decision.id.as_str()));
+        let unenforceable = decision.why_not_enforceable.is_some()
+            || decision.enforcement.as_deref() == Some("none");
+        if !kept && !unenforceable {
+            let message = "no rule keeps it, and whyNotEnforceable does not say why".to_string();
+            warn(&decision.id, "decision-kept-by-nothing", message);
+        }
+        if !decision.scope.is_empty() {
+            let matches = match (Scope::new(&decision.scope), Files::new(&decision.scope)) {
+                (Ok(dirs), Ok(globs)) => files
+                    .iter()
+                    .any(|file| globs.holds(file) || dirs.holds(parent(file))),
+                _ => false,
+            };
+            match (matches, &decision.not_yet) {
+                (false, None) => warn(
+                    &decision.id,
+                    "decision-scope-matches-nothing",
+                    "scope matches no file".into(),
+                ),
+                (true, Some(not_yet)) => warn(
+                    &decision.id,
+                    "scope-no-longer-empty",
+                    format!("scope matches files now, and notYet still says: {not_yet}"),
+                ),
+                _ => {}
+            }
+        }
+    }
+    for decision in &rules.decisions {
+        for alternative in &decision.alternatives {
+            if let Some(rule) = alternative
+                .refused_by
+                .as_deref()
+                .filter(|r| !ids.contains(r))
+            {
+                problems.push(Problem {
+                    level: Level::Error,
+                    subject: decision.id.clone(),
+                    code: "unknown-refused-by",
+                    message: format!(
+                        "`{}` is refused by `{rule}`, which is no rule",
+                        alternative.option
+                    ),
+                });
+            }
+        }
+        if let Some(superseded) = decision
+            .supersedes
+            .as_deref()
+            .filter(|d| !declared.contains(d))
+        {
+            problems.push(Problem {
+                level: Level::Error,
+                subject: decision.id.clone(),
+                code: "unknown-supersedes",
+                message: format!("supersedes `{superseded}`, which decisions does not declare"),
+            });
+        }
+    }
+    problems
+}
+
+/// What planting a violation of a rule found.
+enum Verdict {
+    Fires(String),
+    Silent(String),
+    Unverified(String),
+}
+
+fn verified(rules: &Rules, root: &Path, out: &mut dyn Write) -> u8 {
+    let mut verdicts: Vec<(String, Verdict)> = Vec::new();
+    if let Some(layers) = &rules.layers {
+        let mut graph = Graph::load(root);
+        for rule in layers.rules() {
+            verdicts.push((rule.id.clone(), plant_layers(layers, &rule.id, &mut graph)));
+        }
+    }
+    if let Some(conventions) = &rules.conventions {
+        for index in 0..conventions.rules.len() {
+            let rule = &conventions.rules[index];
+            verdicts.push((rule.id.clone(), plant_conventions(conventions, index, root)));
+        }
+    }
+    let (mut fires, mut silent, mut unverified) = (0, 0, 0);
+    for (id, verdict) in &verdicts {
+        let line = match verdict {
+            Verdict::Fires(how) => {
+                fires += 1;
+                format!("✓ {id}: fires on {how}")
+            }
+            Verdict::Silent(how) => {
+                silent += 1;
+                format!("✗ {id}: silent on {how}")
+            }
+            Verdict::Unverified(why) => {
+                unverified += 1;
+                format!("? {id}: not verified: {why}")
+            }
+        };
+        let _ = writeln!(out, "{line}");
+    }
+    let _ = writeln!(
+        out,
+        "\n{fires} enforce something, {silent} enforce nothing, {unverified} not verified"
+    );
+    if silent > 0 { 2 } else { 0 }
+}
+
+const PLANTED: &str = "sugomi-planted";
+
+/// A path that `patterns` hold, made from the first of them: the folder or file itself, or a
+/// glob with its wildcards filled in.
+fn example(patterns: &[Pattern], file: &str) -> Option<String> {
+    patterns.iter().find_map(|pattern| {
+        let text = (pattern.text.replace("**/", "").replace("**", PLANTED))
+            .replace('*', PLANTED)
+            .replace('?', "x");
+        [
+            text.clone(),
+            format!("{}/{file}", text.trim_end_matches('/')),
+        ]
+        .into_iter()
+        .find(|candidate| pattern.holds(candidate) && conventions::check::is_source(candidate))
+    })
+}
+
+/// A source of the graph the patterns hold and the exceptions do not, else an example of them.
+fn importer(graph: &Graph, from: &[Pattern], except: &[Pattern]) -> Option<String> {
+    let held =
+        |file: &String| from.iter().any(|p| p.holds(file)) && !except.iter().any(|p| p.holds(file));
+    (graph.modules.keys().find(|file| held(file)).cloned())
+        .or_else(|| example(from, &format!("{PLANTED}.ts")).filter(|file| held(file)))
+}
+
+fn plant_layers(layers: &Layers, id: &str, graph: &mut Graph) -> Verdict {
+    let mut edges: Vec<(String, String)> = Vec::new();
+    let mut package: Option<(String, String)> = None;
+    if let Some(rule) = layers.forbid.iter().find(|r| r.rule.id == id) {
+        let Some(from) = importer(graph, &rule.from, &rule.except_from) else {
+            return Verdict::Unverified("from holds no file to plant an import in".into());
+        };
+        match (rule.to.first(), rule.packages.first()) {
+            (Some(_), _) => {
+                let Some(to) = importer(graph, &rule.to, &rule.except_to) else {
+                    return Verdict::Unverified("to holds no file to import".into());
+                };
+                edges.push((from, to));
+            }
+            (None, Some(name)) => {
+                let name = name.text.replace('*', PLANTED);
+                package = Some((from, name));
+            }
+            (None, None) => return Verdict::Unverified("it names nothing to forbid".into()),
+        }
+    } else if let Some(rule) = layers.allow.iter().find(|r| r.rule.id == id) {
+        let Some(from) = importer(graph, &rule.from, &rule.except_from) else {
+            return Verdict::Unverified("from holds no file to plant an import in".into());
+        };
+        edges.push((from, format!("{PLANTED}/outside.ts")));
+    } else if let Some(rule) = layers.reaching.iter().find(|r| r.rule.id == id) {
+        let (Some(from), Some(to)) = (
+            importer(graph, &rule.from, &rule.except_from),
+            importer(graph, &rule.to, &rule.except_to),
+        ) else {
+            return Verdict::Unverified("from or to holds no file to plant a chain in".into());
+        };
+        let middle = format!("{PLANTED}/middle.ts");
+        edges.extend([(from, middle.clone()), (middle, to)]);
+    } else {
+        let rule = layers
+            .cycles
+            .iter()
+            .find(|r| r.rule.id == id)
+            .expect("a rule of layers");
+        let Some(a) = example(&rule.roots, &format!("{PLANTED}-a.ts")) else {
+            return Verdict::Unverified("roots hold no folder to plant a loop in".into());
+        };
+        let b = format!("{}/{PLANTED}-b.ts", parent(&a));
+        edges.extend([(a.clone(), b.clone()), (b, a)]);
+    }
+    let description = match (&package, edges.as_slice()) {
+        (Some((from, name)), _) => format!("`{from}` importing `{name}`"),
+        (None, [(from, to)]) => format!("`{from}` importing `{to}`"),
+        (None, edges) => {
+            let chain: Vec<&str> = std::iter::once(edges[0].0.as_str())
+                .chain(edges.iter().map(|(_, to)| to.as_str()))
+                .collect();
+            format!("`{}`", chain.join(" → "))
+        }
+    };
+    // Plant, check, and put the graph back as it was.
+    let touched: BTreeSet<String> = (edges.iter())
+        .flat_map(|(a, b)| [a.clone(), b.clone()])
+        .chain(package.iter().map(|(from, _)| from.clone()))
+        .collect();
+    let saved: Vec<(String, Option<Module>)> = (touched.iter())
+        .map(|file| (file.clone(), graph.modules.remove(file)))
+        .collect();
+    for (file, module) in &saved {
+        let mut copy = Module::default();
+        if let Some(module) = module {
+            copy.imports = module.imports.clone();
+            copy.lines = module.lines.clone();
+            copy.package_imports = module.package_imports.clone();
+        }
+        graph.modules.insert(file.clone(), copy);
+    }
+    for (from, to) in &edges {
+        let module = graph.modules.get_mut(from).expect("planted");
+        module.imports.insert(to.clone(), false);
+        module.lines.insert(to.clone(), 1);
+    }
+    if let Some((from, name)) = &package {
+        let module = graph.modules.get_mut(from).expect("planted");
+        module.package_imports.insert(name.clone(), (1, false));
+    }
+    let fired = layers::check::check(graph, layers)
+        .map(|findings| {
+            findings
+                .iter()
+                .any(|f| f.rule == id && touched.contains(&f.file))
+        })
+        .unwrap_or(false);
+    for (file, module) in saved {
+        graph.modules.remove(&file);
+        if let Some(module) = module {
+            graph.modules.insert(file, module);
+        }
+    }
+    if fired {
+        Verdict::Fires(description)
+    } else {
+        Verdict::Silent(description)
+    }
+}
+
+fn exporting(name: &str, forward: Option<&'static str>) -> Facts {
+    Facts {
+        exports: vec![Export {
+            name: name.to_string(),
+            tags: BTreeSet::from(["const"]),
+            annotations: Vec::new(),
+            forward,
+        }],
+        ..Facts::default()
+    }
+}
+
+fn plant_conventions(conventions: &Conventions, index: usize, root: &Path) -> Verdict {
+    let rule = &conventions.rules[index];
+    let mut project = Project::load(root, &conventions.ignore);
+    let dirs: Vec<String> = (project.dirs().iter())
+        .filter(|dir| rule.roots.holds(dir))
+        .cloned()
+        .collect();
+    let Some(dir) = dirs.first().cloned() else {
+        return Verdict::Unverified("roots select no directory to plant in".into());
+    };
+    let at = |name: &str| conventions::check::join(&dir, name);
+    let covered = |pattern: &Option<regex::Regex>| {
+        (dirs.iter())
+            .flat_map(|dir| project.files_in(dir))
+            .find(|file| {
+                conventions::check::is_source(file)
+                    && pattern
+                        .as_ref()
+                        .is_none_or(|p| p.is_match(conventions::check::name(file)))
+            })
+    };
+    let description = match &rule.check {
+        Check::Structure {
+            allowed,
+            subfolder_patterns,
+            filename_patterns,
+            ..
+        } => {
+            if let Some(dir) = dirs
+                .iter()
+                .find(|d| !conventions::check::skipped(conventions, d))
+                && (allowed.is_some() || !subfolder_patterns.is_empty())
+            {
+                let file = conventions::check::join(dir, &format!("{PLANTED}-folder/{PLANTED}.ts"));
+                project.plant(&file, Facts::default());
+                format!("the folder `{}`", parent(&file))
+            } else if filename_patterns.is_some() {
+                let file = at(&format!("{PLANTED}.planted"));
+                project.plant(&file, Facts::default());
+                format!("the file `{file}`")
+            } else {
+                return Verdict::Unverified("it constrains nothing".into());
+            }
+        }
+        Check::Presence {
+            require, forbid, ..
+        } => match (require.first(), forbid.first()) {
+            (Some(required), _) => {
+                project.remove(&at(required));
+                format!("`{dir}` without `{required}`")
+            }
+            (None, Some(forbidden)) => {
+                project.plant(&at(forbidden), Facts::default());
+                format!("`{}`", at(forbidden))
+            }
+            (None, None) => {
+                for file in project.files_in(&dir) {
+                    project.remove(&file);
+                }
+                format!("`{dir}` emptied")
+            }
+        },
+        Check::SpecPair { subfolders, .. } => {
+            let folder = match subfolders[0].as_str() {
+                "." => dir.clone(),
+                sub => at(sub),
+            };
+            let file = conventions::check::join(&folder, &format!("{PLANTED}.ts"));
+            project.plant(&file, exporting("planted", None));
+            format!("`{file}` with no spec")
+        }
+        Check::Naming { file_pattern, .. } => {
+            let Some(file) = covered(&Some(file_pattern.clone()))
+                .filter(|file| !conventions::check::is_barrel(file))
+            else {
+                return Verdict::Unverified("no file of its roots matches filePattern".into());
+            };
+            project.plant(&file, Facts::default());
+            format!("`{file}` exporting nothing")
+        }
+        Check::CallObligation { file_pattern, .. } => {
+            let Some(file) = covered(file_pattern) else {
+                return Verdict::Unverified("no file of its roots matches filePattern".into());
+            };
+            project.plant(&file, Facts::default());
+            format!("`{file}` calling nothing")
+        }
+        Check::NoPassthrough { forms, .. } => {
+            let file = at(&format!("{PLANTED}.ts"));
+            let form = ["reexport", "alias", "wrapper"]
+                .into_iter()
+                .find(|f| forms.iter().any(|w| w == f));
+            project.plant(&file, exporting("planted", form));
+            format!("`{file}` only forwarding")
+        }
+        Check::Chokepoint {
+            file_pattern,
+            callee,
+            renders,
+            only_in,
+            ..
+        } => {
+            let Some(dir) = dirs.iter().find(|d| !only_in.holds(d)) else {
+                return Verdict::Unverified("every directory of its roots is in onlyIn".into());
+            };
+            let Some(file) = [format!("{PLANTED}.ts"), format!("{PLANTED}.tsx")]
+                .into_iter()
+                .find(|name| file_pattern.as_ref().is_none_or(|p| p.is_match(name)))
+                .map(|name| conventions::check::join(dir, &name))
+            else {
+                return Verdict::Unverified("filePattern matches no name it can plant".into());
+            };
+            let mut facts = Facts::default();
+            match (callee.first(), renders.first()) {
+                (Some(callee), _) => {
+                    facts.calls.insert(callee.clone(), 1);
+                }
+                (None, Some(element)) => {
+                    facts.renders.insert(element.clone(), 1);
+                }
+                (None, None) => return Verdict::Unverified("it guards nothing".into()),
+            }
+            project.plant(&file, facts);
+            format!("`{file}` using it")
+        }
+    };
+    if check_rule(conventions, rule, &project).is_empty() {
+        Verdict::Silent(description)
+    } else {
+        Verdict::Fires(description)
+    }
+}

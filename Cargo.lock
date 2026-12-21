@@ -1219,6 +1219,7 @@ dependencies = [
  "layers",
  "modmap",
  "prunr",
+ "regex",
  "schemars",
  "serde_json",
  "sugomi-core",
