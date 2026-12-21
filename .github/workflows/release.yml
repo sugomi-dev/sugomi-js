@@ -80,11 +80,11 @@ jobs:
         include:
           - { platform: linux-x64, os: ubuntu-latest, target: x86_64-unknown-linux-musl }
           - { platform: linux-arm64, os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
-          # macOS runners are the scarcest: one builds both Mac binaries, the Intel one cross-compiled.
-          - platform: darwin
+          # macOS runners are the scarcest: one builds both Mac binaries, the Intel one
+          # cross-compiled. `Build (darwin-x64)` below checks the Intel one.
+          - platform: darwin-arm64
             os: macos-latest
             target: aarch64-apple-darwin
-            artifact: darwin-arm64
             also: { target: x86_64-apple-darwin, artifact: darwin-x64 }
           - { platform: win32-x64, os: windows-latest, target: x86_64-pc-windows-msvc }
     runs-on: ${{ matrix.os }}
@@ -108,7 +108,7 @@ jobs:
           fi
       - uses: actions/upload-artifact@v7
         with:
-          name: sugomi-${{ matrix.artifact || matrix.platform }}
+          name: sugomi-${{ matrix.platform }}
           path: dist/sugomi/
           if-no-files-found: error
       - if: matrix.also
@@ -117,6 +117,22 @@ jobs:
           name: sugomi-${{ matrix.also.artifact }}
           path: dist/also/
           if-no-files-found: error
+
+  darwin-x64:
+    name: Build (darwin-x64)
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: sugomi-darwin-x64
+          path: bin
+      - name: The Intel Mac binary is x86_64 Mach-O
+        run: |
+          kind=$(file bin/sugomi)
+          echo "$kind"
+          grep -q 'Mach-O 64-bit x86_64 executable' <<< "$kind"
 
   static:
     name: Linux binaries are static
@@ -142,8 +158,8 @@ jobs:
 
   assets:
     name: Attach binaries to the GitHub release
-    needs: [release-please, static]
-    if: ${{ !cancelled() && needs.release-please.outputs.created == 'true' && needs.static.result == 'success' }}
+    needs: [release-please, static, darwin-x64]
+    if: ${{ !cancelled() && needs.release-please.outputs.created == 'true' && needs.static.result == 'success' && needs.darwin-x64.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -168,8 +184,8 @@ jobs:
 
   npm:
     name: npm packages
-    needs: [release-please, static]
-    if: ${{ !cancelled() && needs.static.result == 'success' }}
+    needs: [release-please, static, darwin-x64]
+    if: ${{ !cancelled() && needs.static.result == 'success' && needs.darwin-x64.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
