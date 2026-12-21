@@ -121,7 +121,7 @@ mod tests {
         assert_eq!(
             args("--colors"),
             Err(
-                "unknown option --colors: modmap knows --depth, --include, --exclude, \
+                "unknown option --colors: sugomi map knows --depth, --include, --exclude, \
                  --files, --packages and --tests"
                     .into()
             )

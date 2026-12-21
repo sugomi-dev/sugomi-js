@@ -464,7 +464,7 @@ mod tests {
         assert_eq!(
             error.to_string(),
             format!(
-                "{} not found (`prunr init` creates one)",
+                "{} not found (`sugomi dead init` creates one)",
                 dir.path().join(FILE_NAME).display()
             )
         );

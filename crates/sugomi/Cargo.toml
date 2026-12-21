@@ -8,6 +8,9 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+envdrift = { path = "../envdrift" }
+modmap = { path = "../modmap" }
+prunr = { path = "../prunr" }
 serde_json.workspace = true
 sugomi-core.workspace = true
 

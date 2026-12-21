@@ -14,7 +14,13 @@ Commands:
 Run sugomi <command> --help for the options of a command.";
 
 /// Runs `sugomi <args>` in `root`; the exit code of the command, or 2 when there is none.
-pub fn run(args: &[String], root: &Path, out: &mut impl Write, err: &mut impl Write) -> u8 {
+pub fn run(
+    args: &[String],
+    root: &Path,
+    _color: bool,
+    out: &mut impl Write,
+    err: &mut impl Write,
+) -> u8 {
     match args {
         [arg] if arg == "--help" => {
             let _ = writeln!(out, "{HELP}\n\n{USAGE}");

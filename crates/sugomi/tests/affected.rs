@@ -33,7 +33,7 @@ fn run(root: &Path, args: &[&str]) -> (u8, String, String) {
         .map(str::to_string)
         .collect();
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let code = sugomi::cli::run(&args, root, &mut out, &mut err);
+    let code = sugomi::cli::run(&args, root, false, &mut out, &mut err);
     (
         code,
         String::from_utf8(out).unwrap(),

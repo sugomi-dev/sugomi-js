@@ -592,12 +592,13 @@ fn an_unknown_command_is_a_usage_error() {
         &["fix", "--nope"],
         &["check", "--include"],
         &["fix", "--exclude"],
+        &["--version"],
     ] {
         let run = prunr("clean", args);
         assert_eq!(run.code, 2, "{args:?}");
         assert_eq!(
             run.stderr,
-            "usage: prunr check [--json | --github | --sarif | --codeclimate | --markdown | --summary] [--production | --strict] [--since <ref>] [--workspace <dir>] [--include <kinds>] [--exclude <kinds>] [--watch] | prunr fix [--dry-run] [--format] [--test-only] [--include <kinds>] [--exclude <kinds>] | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr lsp | prunr schema | prunr --version\n",
+            "usage: sugomi dead [check] [--json | --github | --sarif | --codeclimate | --markdown | --summary] [--production | --strict] [--since <ref>] [--workspace <dir>] [--include <kinds>] [--exclude <kinds>] [--watch] | sugomi dead fix [--dry-run] [--format] [--test-only] [--include <kinds>] [--exclude <kinds>] | sugomi dead why <file | file:export | package> | sugomi dead baseline | sugomi dead init | sugomi dead lsp | sugomi dead schema\n",
             "{args:?}"
         );
     }
@@ -724,7 +725,7 @@ fn the_baseline_hides_known_findings_and_flags_fixed_ones() {
     assert_eq!(
         run.stdout,
         "unused-export         math.js: mul\n\
-         stale-baseline        unused-export math.js: div (fixed: run `prunr baseline`)\n\
+         stale-baseline        unused-export math.js: div (fixed: run `sugomi dead baseline`)\n\
          \n\
          errors: 2, warnings: 0\n"
     );
@@ -808,7 +809,7 @@ fn baseline_needs_a_baseline_file_in_the_config() {
     assert_eq!(run.code, 2);
     assert_eq!(
         run.stderr,
-        "error: set baseline in prunr.json to use prunr baseline\n"
+        "error: set baseline in prunr.json to use sugomi dead baseline\n"
     );
 }
 
@@ -846,13 +847,6 @@ fn a_require_whose_binding_is_never_used_is_an_unused_import() {
          \n\
          errors: 4, warnings: 0\n"
     );
-}
-
-#[test]
-fn version_prints_the_crate_version() {
-    let run = prunr("clean", &["--version"]);
-    assert_eq!(run.code, 0);
-    assert_eq!(run.stdout, format!("prunr {}\n", env!("CARGO_PKG_VERSION")));
 }
 
 #[test]
@@ -1007,7 +1001,7 @@ fn github_output_annotates_stale_baseline_entries_and_the_rest_of_the_findings()
     assert_eq!(
         run.stdout,
         "::error file=math.js,line=3,title=unused-export::math.js: mul\n\
-         ::error title=stale-baseline::unused-export math.js: div (fixed: run `prunr baseline`)\n\
+         ::error title=stale-baseline::unused-export math.js: div (fixed: run `sugomi dead baseline`)\n\
          \n\
          errors: 2, warnings: 0\n"
     );
@@ -2197,7 +2191,7 @@ fn the_structured_reports_list_stale_baseline_entries_too() {
          | Finding | Where | What |\n\
          |---|---|---|\n\
          | `unused-export` | `math.js:3` | math.js: mul |\n\
-         | `stale-baseline` | `prunr.json` | unused-export math.js: div (fixed: run `prunr baseline`) |\n"
+         | `stale-baseline` | `prunr.json` | unused-export math.js: div (fixed: run `sugomi dead baseline`) |\n"
     );
     let sarif: serde_json::Value =
         serde_json::from_str(&prunr("baseline", &["check", "--sarif"]).stdout).unwrap();
