@@ -90,6 +90,12 @@ The rule then inspects what is inside each of those directories.
 
 Every rule takes an `id`, a `level` (`error`, `warn` or `off`), a `why`, and the `decision` it keeps.
 
+Every rule also takes `whenImporting` (globs of files) and `whenImportingPackages` (package
+names). With them, the rule sees only the files that import one of them, and a rule about
+directories (`structure`, `presence`) sees only the directories holding such a file. An import
+that does not resolve imports nothing, so a file whose import of the folder is unresolved falls
+out of the rule.
+
 ```sh
 sugomi conventions                    # file:line message (rule, decision), and each rule's why
 sugomi conventions --json             # { "findings": [...] }

@@ -20,6 +20,13 @@ pub fn json_schema() -> String {
                 "description": "The JSON Schema of this file, for editors.",
                 "type": "string"
             },
+            "extends": {
+                "description": "Presets this file builds on, the last over the first and this file over them all: a path from this file's folder (`./base.json`), or a package of node_modules, its sugomi.json or a JSON file of it. Objects merge key by key, lists of rules or decisions merge by id, and any other list replaces the preset's.",
+                "anyOf": [
+                    { "type": "string" },
+                    { "type": "array", "items": { "type": "string" } }
+                ]
+            },
             "conventions": conventions,
             "decisions": decisions,
             "dead": dead,

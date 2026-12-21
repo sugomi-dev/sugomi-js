@@ -142,6 +142,26 @@ a wrong call says how to make the right one.
 The tools only read. Each call reads the files on disk, so the answers follow the agent's own
 edits; a project of 17,000 files takes about half a second a call.
 
+## Presets: `extends`
+
+A `sugomi.json` can build on presets, shared by the projects of a team:
+
+```json
+{
+  "extends": ["@acme/sugomi-preset", "./sugomi.base.json"],
+  "layers": { "forbid": [{ "id": "domain-is-pure", "level": "warn" }] }
+}
+```
+
+An entry is a path from the folder of the file (`./base.json`), or a package of a
+`node_modules` above it: its `sugomi.json`, or a JSON file of it (`@acme/presets/strict.json`).
+A preset may extend others. The last preset goes over the first, and the file over them all:
+
+- objects merge key by key;
+- lists of rules or decisions merge by `id`, so a project can change one field of a preset's
+  rule, such as its `level`, and add rules of its own;
+- any other list (`order`, `ignore`) replaces the preset's.
+
 ## Exceptions: `sugomi-allow` and the baseline
 
 A comment above a line makes it a deliberate exception, with its reason where the next reader
