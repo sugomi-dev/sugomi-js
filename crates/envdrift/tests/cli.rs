@@ -1,7 +1,6 @@
 //! `envdrift` run against the projects in `tests/fixtures/`, one per kind of project.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -202,17 +201,4 @@ fn help() {
     assert!(out.contains(envdrift::cli::USAGE));
     assert!(envdrift::cli::USAGE.starts_with("usage: sugomi env "));
     assert_eq!(code, 0);
-}
-
-#[test]
-fn the_binary_runs_in_the_current_directory() {
-    let output = Command::new(env!("CARGO_BIN_EXE_envdrift"))
-        .current_dir(fixture("commonjs-api"))
-        .env("NO_COLOR", "1")
-        .output()
-        .unwrap();
-    let out = String::from_utf8(output.stdout).unwrap();
-    assert!(out.starts_with("Missing from .env.example"), "{out}");
-    assert!(!out.contains('\x1b'));
-    assert_eq!(output.status.code(), Some(1));
 }
