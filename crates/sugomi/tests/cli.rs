@@ -25,7 +25,7 @@ fn help_lists_the_commands() {
     let dir = tempfile::tempdir().unwrap();
     let (code, out, err) = run(dir.path(), &["--help"]);
     assert_eq!((code, err.as_str()), (0, ""));
-    for command in ["affected", "dead", "env", "map", "mcp"] {
+    for command in ["affected", "dead", "env", "map", "mcp", "schema"] {
         assert!(out.contains(&format!("\n  {command} ")), "{command}: {out}");
     }
     assert!(out.ends_with(&format!("{}\n", sugomi::cli::USAGE)), "{out}");
@@ -166,4 +166,40 @@ fn the_binary_runs_env_and_map_in_the_current_directory() {
         String::from_utf8(output.stdout).unwrap(),
         run(&dir, &["map", "--print"]).1
     );
+}
+
+#[test]
+fn schema_prints_the_published_schema_of_sugomi_json() {
+    let dir = tempfile::tempdir().unwrap();
+    let (code, out, err) = run(dir.path(), &["schema"]);
+    assert_eq!((code, err.as_str()), (0, ""));
+    let published =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("schema.json")).unwrap();
+    assert_eq!(
+        out, published,
+        "run `cargo run -p sugomi -- schema > crates/sugomi/schema.json`"
+    );
+    let schema: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(schema["title"], "sugomi.json");
+    let sections: Vec<&String> = schema["properties"].as_object().unwrap().keys().collect();
+    assert_eq!(sections, ["$schema", "dead"]);
+    assert_eq!(schema["additionalProperties"], false);
+    assert_eq!(
+        schema.get("required"),
+        None,
+        "each command needs only its own section"
+    );
+    assert_eq!(schema["properties"]["dead"]["$ref"], "#/$defs/Config");
+    assert_eq!(
+        schema["$defs"]["Config"]["required"],
+        serde_json::json!(["entries"])
+    );
+}
+
+#[test]
+fn schema_takes_no_arguments() {
+    let dir = tempfile::tempdir().unwrap();
+    let (code, out, err) = run(dir.path(), &["schema", "x"]);
+    assert_eq!((code, out.as_str()), (2, ""));
+    assert_eq!(err, "usage: sugomi schema\n");
 }

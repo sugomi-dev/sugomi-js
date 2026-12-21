@@ -552,12 +552,13 @@ fn an_unknown_command_is_a_usage_error() {
         &["check", "--include"],
         &["fix", "--exclude"],
         &["--version"],
+        &["schema"],
     ] {
         let run = prunr("clean", args);
         assert_eq!(run.code, 2, "{args:?}");
         assert_eq!(
             run.stderr,
-            "usage: sugomi dead [check] [--json | --github | --sarif | --codeclimate | --markdown | --summary] [--production | --strict] [--since <ref>] [--workspace <dir>] [--include <kinds>] [--exclude <kinds>] [--watch] | sugomi dead fix [--dry-run] [--format] [--test-only] [--include <kinds>] [--exclude <kinds>] | sugomi dead why <file | file:export | package> | sugomi dead baseline | sugomi dead init | sugomi dead lsp | sugomi dead schema\n",
+            "usage: sugomi dead [check] [--json | --github | --sarif | --codeclimate | --markdown | --summary] [--production | --strict] [--since <ref>] [--workspace <dir>] [--include <kinds>] [--exclude <kinds>] [--watch] | sugomi dead fix [--dry-run] [--format] [--test-only] [--include <kinds>] [--exclude <kinds>] | sugomi dead why <file | file:export | package> | sugomi dead baseline | sugomi dead init | sugomi dead lsp\n",
             "{args:?}"
         );
     }
@@ -656,26 +657,6 @@ fn init_translates_a_knip_config_and_says_what_it_left_out() {
          not translated (no equivalent in prunr): project\n"
     );
     assert_eq!(run_in(dir.path(), &["check"]).stdout, "No findings.\n");
-}
-
-#[test]
-fn schema_prints_the_published_schema() {
-    let run = prunr("clean", &["schema"]);
-    assert_eq!(run.code, 0);
-    let published =
-        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("schema.json")).unwrap();
-    assert_eq!(run.stdout, published);
-}
-
-#[test]
-fn the_schema_is_of_sugomi_json_with_dead_code_under_dead() {
-    let run = prunr("clean", &["schema"]);
-    let schema: serde_json::Value = serde_json::from_str(&run.stdout).unwrap();
-    assert_eq!(schema["title"], "sugomi.json");
-    let properties: Vec<&String> = schema["properties"].as_object().unwrap().keys().collect();
-    assert_eq!(properties, ["$schema", "dead"]);
-    assert_eq!(schema["required"], serde_json::json!(["dead"]));
-    assert_eq!(schema["additionalProperties"], false);
 }
 
 #[test]
