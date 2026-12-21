@@ -1140,6 +1140,467 @@
             "onlyIn"
           ],
           "description": "A capability only the files of some directories may use."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "pair"
+            },
+            "id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "How the report names it; `<type>[0]` and so on when it has none.",
+              "default": null
+            },
+            "level": {
+              "$ref": "#/$defs/Level",
+              "default": "error"
+            },
+            "why": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why the rule exists, as the report shows it.",
+              "default": null
+            },
+            "decision": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The decision of `decisions` the rule keeps.",
+              "default": null
+            },
+            "roots": {
+              "$ref": "#/$defs/Globs",
+              "description": "The directories it governs, as globs: `src/*` is each folder of `src`, `src/**`\nis `src` and every folder under it."
+            },
+            "filePattern": {
+              "type": "string",
+              "description": "A regex of the name of the files that need a companion."
+            },
+            "mustExist": {
+              "type": "string",
+              "description": "The companion, as a path from the file's folder: `notes.md`, `../index.md`."
+            }
+          },
+          "required": [
+            "type",
+            "roots",
+            "filePattern",
+            "mustExist"
+          ],
+          "description": "Each file of a kind has a companion: because this one exists, that one must too."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "mirror"
+            },
+            "id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "How the report names it; `<type>[0]` and so on when it has none.",
+              "default": null
+            },
+            "level": {
+              "$ref": "#/$defs/Level",
+              "default": "error"
+            },
+            "why": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why the rule exists, as the report shows it.",
+              "default": null
+            },
+            "decision": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The decision of `decisions` the rule keeps.",
+              "default": null
+            },
+            "roots": {
+              "$ref": "#/$defs/Globs",
+              "description": "The directories it governs, as globs: `src/*` is each folder of `src`, `src/**`\nis `src` and every folder under it."
+            },
+            "filePattern": {
+              "type": "string",
+              "description": "A regex of the name of the files, whose named groups the path takes."
+            },
+            "mustExist": {
+              "type": "string",
+              "description": "The counterpart, from the root of the project: `{{group}}` or `{{case(group)}}` for a\ngroup of filePattern, `{{raw(dirname)}}` for the name of the file's folder and\n`{{raw(subpath)}}` for the folders from the rule's root down to the file."
+            }
+          },
+          "required": [
+            "type",
+            "roots",
+            "filePattern",
+            "mustExist"
+          ],
+          "description": "Each file has a counterpart at a path of a parallel tree."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "frontmatter"
+            },
+            "id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "How the report names it; `<type>[0]` and so on when it has none.",
+              "default": null
+            },
+            "level": {
+              "$ref": "#/$defs/Level",
+              "default": "error"
+            },
+            "why": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why the rule exists, as the report shows it.",
+              "default": null
+            },
+            "decision": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The decision of `decisions` the rule keeps.",
+              "default": null
+            },
+            "roots": {
+              "$ref": "#/$defs/Globs",
+              "description": "The directories it governs, as globs: `src/*` is each folder of `src`, `src/**`\nis `src` and every folder under it."
+            },
+            "filePattern": {
+              "type": "string",
+              "description": "A regex of the name of the documents."
+            },
+            "require": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Keys it must carry.",
+              "default": []
+            },
+            "oneOf": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "description": "The closed vocabulary of a key's value, compared as text.",
+              "default": {}
+            },
+            "equals": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "A key whose value must be a template of the path: `{{raw(dirname)}}`.",
+              "default": {}
+            }
+          },
+          "required": [
+            "type",
+            "roots",
+            "filePattern"
+          ],
+          "description": "A document's YAML frontmatter (a block fenced by `---`) carries the keys something\ndepends on."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "metadata"
+            },
+            "id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "How the report names it; `<type>[0]` and so on when it has none.",
+              "default": null
+            },
+            "level": {
+              "$ref": "#/$defs/Level",
+              "default": "error"
+            },
+            "why": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why the rule exists, as the report shows it.",
+              "default": null
+            },
+            "decision": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The decision of `decisions` the rule keeps.",
+              "default": null
+            },
+            "roots": {
+              "$ref": "#/$defs/Globs",
+              "description": "The directories it governs, as globs: `src/*` is each folder of `src`, `src/**`\nis `src` and every folder under it."
+            },
+            "require": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Keys it must declare.",
+              "default": []
+            },
+            "oneOf": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "description": "The closed vocabulary of a key's value, compared as text.",
+              "default": {}
+            },
+            "equals": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "A key whose value must be a template of the path: `{{raw(dirname)}}`.",
+              "default": {}
+            },
+            "deadline": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Keys whose value is a day (`YYYY-MM-DD`) that must not have passed, as of today in\nUTC or `--as-of`.",
+              "default": []
+            }
+          },
+          "required": [
+            "type",
+            "roots"
+          ],
+          "description": "A source file's header declares facts about itself: `// sugomi-owner: payments-team`, one\nkey a line, above its first statement."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "export-shape"
+            },
+            "id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "How the report names it; `<type>[0]` and so on when it has none.",
+              "default": null
+            },
+            "level": {
+              "$ref": "#/$defs/Level",
+              "default": "error"
+            },
+            "why": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why the rule exists, as the report shows it.",
+              "default": null
+            },
+            "decision": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The decision of `decisions` the rule keeps.",
+              "default": null
+            },
+            "roots": {
+              "$ref": "#/$defs/Globs",
+              "description": "The directories it governs, as globs: `src/*` is each folder of `src`, `src/**`\nis `src` and every folder under it."
+            },
+            "forbidDefault": {
+              "type": "boolean",
+              "description": "Whether it may not export a default.",
+              "default": false
+            },
+            "maxExports": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint",
+              "minimum": 0,
+              "description": "At most this many runtime exports: types and interfaces do not count, a default does.",
+              "default": null
+            },
+            "mustReturn": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Regexes, one of which the return type each exported function declares must match.",
+              "default": []
+            }
+          },
+          "required": [
+            "type",
+            "roots"
+          ],
+          "description": "What a file exposes, whatever it is called."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "frozen"
+            },
+            "id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "How the report names it; `<type>[0]` and so on when it has none.",
+              "default": null
+            },
+            "level": {
+              "$ref": "#/$defs/Level",
+              "default": "error"
+            },
+            "why": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why the rule exists, as the report shows it.",
+              "default": null
+            },
+            "decision": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The decision of `decisions` the rule keeps.",
+              "default": null
+            },
+            "roots": {
+              "$ref": "#/$defs/Globs",
+              "description": "The directories it governs, as globs: `src/*` is each folder of `src`, `src/**`\nis `src` and every folder under it."
+            }
+          },
+          "required": [
+            "type",
+            "roots"
+          ],
+          "description": "A directory that stopped growing: each of its files is a finding, which the baseline\naccepts for those of today."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "call-matches-export"
+            },
+            "id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "How the report names it; `<type>[0]` and so on when it has none.",
+              "default": null
+            },
+            "level": {
+              "$ref": "#/$defs/Level",
+              "default": "error"
+            },
+            "why": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why the rule exists, as the report shows it.",
+              "default": null
+            },
+            "decision": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The decision of `decisions` the rule keeps.",
+              "default": null
+            },
+            "roots": {
+              "$ref": "#/$defs/Globs",
+              "description": "The directories it governs, as globs: `src/*` is each folder of `src`, `src/**`\nis `src` and every folder under it."
+            },
+            "callee": {
+              "type": "string",
+              "description": "What is called, as written: `invoke`, `i18n.t`."
+            },
+            "argument": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "description": "Which argument holds the name, from 0.",
+              "default": 0
+            },
+            "declaredIn": {
+              "$ref": "#/$defs/Globs",
+              "description": "The files whose named exports are the names."
+            },
+            "reportUncalled": {
+              "type": "boolean",
+              "description": "Whether an export no call names is reported too.",
+              "default": false
+            }
+          },
+          "required": [
+            "type",
+            "roots",
+            "callee",
+            "declaredIn"
+          ],
+          "description": "Each name a call asks for (`t(\"checkout.title\")`, `invoke(\"save\")`) is exported by a file\nof some others."
         }
       ],
       "description": "A rule of `conventions`, by its `type`."

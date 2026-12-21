@@ -9,7 +9,7 @@ use oxc_ast::AstKind;
 use oxc_ast::ast::{
     BindingPattern, Class, Declaration, Expression, FormalParameters, FunctionBody,
     ImportDeclarationSpecifier, ImportOrExportKind, ModuleExportName, Statement,
-    StaticMemberExpression, TSType, TSTypeName, VariableDeclarationKind,
+    StaticMemberExpression, TSType, TSTypeAnnotation, TSTypeName, VariableDeclarationKind,
 };
 use oxc_span::GetSpan;
 
@@ -25,6 +25,10 @@ pub struct Export {
     pub annotations: Vec<String>,
     /// How it only forwards another module, if it does: `reexport`, `alias` or `wrapper`.
     pub forward: Option<&'static str>,
+    /// Whether it is a function: declared, or a function or an arrow bound to a name.
+    pub callable: bool,
+    /// The return type a callable declares, whitespace removed.
+    pub returns: Option<String>,
 }
 
 /// The facts of a file.
@@ -39,6 +43,11 @@ pub struct Facts {
     pub reads: BTreeMap<String, u32>,
     /// The JSX elements it renders, each at its first line.
     pub renders: BTreeMap<String, u32>,
+    /// The line of its `export default`, if it has one.
+    pub default: Option<u32>,
+    /// Each call with an argument that is a string literal: what it calls, its arguments (the
+    /// text of each literal, `None` for anything else) and its line.
+    pub named: Vec<(String, Vec<Option<String>>, u32)>,
 }
 
 impl Facts {
@@ -71,6 +80,14 @@ pub fn analyze(source: &str, path: &Path) -> Result<Facts, String> {
         for node in semantic.nodes().iter() {
             let (map, name, start) = match node.kind() {
                 AstKind::CallExpression(call) => {
+                    let args: Vec<Option<String>> = (call.arguments.iter())
+                        .map(|argument| literal(argument.as_expression()?))
+                        .collect();
+                    if let (Some(callee), true) =
+                        (dotted(&call.callee), args.iter().any(Option::is_some))
+                    {
+                        facts.named.push((callee, args, line(call.span.start)));
+                    }
                     (&mut facts.calls, dotted(&call.callee), call.span.start)
                 }
                 AstKind::NewExpression(new) => {
@@ -129,6 +146,9 @@ pub fn analyze(source: &str, path: &Path) -> Result<Facts, String> {
                 Statement::ExportDeclaration(export) => {
                     exports.extend(declarations(&export.declaration, &text, &imported));
                 }
+                Statement::ExportDefaultDeclaration(export) => {
+                    facts.default = Some(line(export.span.start));
+                }
                 Statement::ExportNamedDeclaration(export) => {
                     for specifier in &export.specifiers {
                         let name = export_name(&specifier.exported);
@@ -144,6 +164,8 @@ pub fn analyze(source: &str, path: &Path) -> Result<Facts, String> {
                             tags: BTreeSet::from([if types { "type" } else { "reexport" }]),
                             annotations: Vec::new(),
                             forward: Some("reexport"),
+                            callable: false,
+                            returns: None,
                         });
                     }
                 }
@@ -157,6 +179,8 @@ pub fn analyze(source: &str, path: &Path) -> Result<Facts, String> {
                         tags: BTreeSet::from(["reexport"]),
                         annotations: Vec::new(),
                         forward: Some("reexport"),
+                        callable: false,
+                        returns: None,
                     });
                 }
                 _ => {
@@ -180,6 +204,8 @@ pub fn analyze(source: &str, path: &Path) -> Result<Facts, String> {
                     tags: BTreeSet::from(["reexport"]),
                     annotations: Vec::new(),
                     forward: facts.imports.contains_key(&local).then_some("reexport"),
+                    callable: false,
+                    returns: None,
                 },
             };
             exports.push(export);
@@ -187,6 +213,21 @@ pub fn analyze(source: &str, path: &Path) -> Result<Facts, String> {
         facts.exports = exports;
         facts
     })
+}
+
+/// The text of a string literal, or of a template with nothing interpolated.
+fn literal(expression: &Expression) -> Option<String> {
+    match expression.without_parentheses() {
+        Expression::StringLiteral(text) => Some(text.value.display().to_string()),
+        Expression::TemplateLiteral(template) if template.expressions.is_empty() => Some(
+            template
+                .quasis
+                .iter()
+                .map(|q| q.value.raw.as_str())
+                .collect(),
+        ),
+        _ => None,
+    }
 }
 
 fn export_name(name: &ModuleExportName) -> String {
@@ -225,6 +266,11 @@ fn declarations(
         tags: BTreeSet::from([tag]),
         annotations,
         forward,
+        callable: false,
+        returns: None,
+    };
+    let returns = |annotation: &Option<oxc_allocator::Box<TSTypeAnnotation>>| {
+        (annotation.as_ref()).map(|annotation| text(annotation.type_annotation.span()))
     };
     match declaration {
         Declaration::VariableDeclaration(variables) => {
@@ -243,8 +289,14 @@ fn declarations(
                     .collect();
                 let mut export = export(&ident.name, tag, annotations, None);
                 match &declarator.init {
-                    Some(Expression::ArrowFunctionExpression(_)) => {
+                    Some(Expression::ArrowFunctionExpression(arrow)) => {
                         export.tags.insert("arrow");
+                        export.callable = true;
+                        export.returns = returns(&arrow.return_type);
+                    }
+                    Some(Expression::FunctionExpression(function)) => {
+                        export.callable = true;
+                        export.returns = returns(&function.return_type);
                     }
                     Some(init) if imported_root(init) => export.forward = Some("alias"),
                     _ => {}
@@ -258,7 +310,11 @@ fn declarations(
                 .is_some_and(|body| wraps(&function.params, body, imported))
                 .then_some("wrapper");
             (function.id.iter())
-                .map(|id| export(&id.name, "function", Vec::new(), wrapper))
+                .map(|id| Export {
+                    callable: true,
+                    returns: returns(&function.return_type),
+                    ..export(&id.name, "function", Vec::new(), wrapper)
+                })
                 .collect()
         }
         Declaration::ClassDeclaration(class) => class_export(class, text).into_iter().collect(),
@@ -287,6 +343,8 @@ fn class_export(class: &Class, text: &dyn Fn(oxc_span::Span) -> String) -> Optio
         tags: BTreeSet::from(["class"]),
         annotations: class.implements.iter().map(|i| text(i.span)).collect(),
         forward: None,
+        callable: false,
+        returns: None,
     })
 }
 

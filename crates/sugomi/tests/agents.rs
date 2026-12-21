@@ -829,3 +829,54 @@ fn agent_guide_digests_every_rule() {
     let broken = project(r#"{ "layers": { "order": [1] } }"#, &[]);
     assert_eq!(run(broken.path(), &["agent-guide"]).0, 2);
 }
+
+#[test]
+fn describe_says_what_each_new_kind_asks() {
+    let dir = project(
+        r#"{ "conventions": { "rules": [
+            { "type": "pair", "id": "notes", "roots": "src", "filePattern": "^a\\.ts$", "mustExist": "notes.md" },
+            { "type": "mirror", "id": "tests", "roots": "src", "filePattern": "^(?<n>\\w+)\\.ts$", "mustExist": "test/{{n}}.test.ts" },
+            { "type": "frontmatter", "id": "front", "roots": "src", "filePattern": "\\.md$" },
+            { "type": "metadata", "id": "meta", "roots": "src", "require": ["owner"], "oneOf": { "stability": ["stable", "beta"] }, "equals": { "team": "{{raw(dirname)}}" }, "deadline": ["remove-by"] },
+            { "type": "export-shape", "id": "shape", "roots": "src", "forbidDefault": true, "maxExports": 1, "mustReturn": ["^R$", "^S$"] },
+            { "type": "export-shape", "id": "loose", "roots": "src" },
+            { "type": "frozen", "id": "legacy", "roots": "src" },
+            { "type": "call-matches-export", "id": "keys", "roots": "src", "callee": "t", "declaredIn": ["locales/*.ts", "more/*.ts"] }
+        ] } }"#,
+        &[],
+    );
+    let (_, out, _) = run(dir.path(), &["describe", "src/a.ts"]);
+    for says in [
+        "notes (conventions pair): a file matching /^a\\.ts$/ has the companion notes.md\n",
+        "tests (conventions mirror): a file matching /^(?<n>\\w+)\\.ts$/ has a counterpart at test/{{n}}.test.ts\n",
+        "front (conventions frontmatter): a document matching /\\.md$/ has a frontmatter\n",
+        "meta (conventions metadata): its header declares, as `// sugomi-<key>: value`: owner; \
+         stability one of stable, beta; team as {{raw(dirname)}}; remove-by as a day not yet passed\n",
+        "shape (conventions export-shape): exports no default; at most 1 runtime names; functions \
+         returning /^R$/ or /^S$/\n",
+        "loose (conventions export-shape): exports anything\n",
+        "legacy (conventions frozen): its folder is frozen: no file may be added\n",
+        "keys (conventions call-matches-export): the name argument 0 of each t() call holds is \
+         exported by locales/*.ts, more/*.ts\n",
+    ] {
+        assert!(out.contains(says), "{says}\n{out}");
+    }
+}
+
+#[test]
+fn check_counts_deadlines_from_the_day_it_is_given() {
+    let dir = project(
+        r#"{ "conventions": { "rules": [
+            { "type": "metadata", "id": "expires", "roots": "src", "deadline": ["remove-by"] }
+        ] } }"#,
+        &[("src/a.ts", "// sugomi-remove-by: 2026-12-01\n")],
+    );
+    assert_eq!(check(dir.path(), &["--as-of", "2026-12-01"], "").0, 0);
+    let (code, out, _) = check(dir.path(), &["--as-of", "2026-12-02"], "");
+    assert_eq!(code, 1);
+    assert!(
+        out.contains("`remove-by` was `2026-12-01`, 1 days ago"),
+        "{out}"
+    );
+    assert_eq!(check(dir.path(), &["--as-of", "x"], "").0, 2);
+}

@@ -109,6 +109,13 @@ pub enum RuleConfig {
     CallObligation(CallObligation),
     NoPassthrough(NoPassthrough),
     Chokepoint(Chokepoint),
+    Pair(Pair),
+    Mirror(Mirror),
+    Frontmatter(Frontmatter),
+    Metadata(Metadata),
+    ExportShape(ExportShape),
+    Frozen(Frozen),
+    CallMatchesExport(CallMatchesExport),
 }
 
 impl RuleConfig {
@@ -129,6 +136,13 @@ impl RuleConfig {
             Self::CallObligation(r) => (&r.id, r.level, &r.why, &r.decision, &r.roots),
             Self::NoPassthrough(r) => (&r.id, r.level, &r.why, &r.decision, &r.roots),
             Self::Chokepoint(r) => (&r.id, r.level, &r.why, &r.decision, &r.roots),
+            Self::Pair(r) => (&r.id, r.level, &r.why, &r.decision, &r.roots),
+            Self::Mirror(r) => (&r.id, r.level, &r.why, &r.decision, &r.roots),
+            Self::Frontmatter(r) => (&r.id, r.level, &r.why, &r.decision, &r.roots),
+            Self::Metadata(r) => (&r.id, r.level, &r.why, &r.decision, &r.roots),
+            Self::ExportShape(r) => (&r.id, r.level, &r.why, &r.decision, &r.roots),
+            Self::Frozen(r) => (&r.id, r.level, &r.why, &r.decision, &r.roots),
+            Self::CallMatchesExport(r) => (&r.id, r.level, &r.why, &r.decision, &r.roots),
         }
     }
 }
@@ -256,6 +270,104 @@ rule! {
     }
 }
 
+rule! {
+    /// Each file of a kind has a companion: because this one exists, that one must too.
+    Pair {
+        /// A regex of the name of the files that need a companion.
+        file_pattern: String,
+        /// The companion, as a path from the file's folder: `notes.md`, `../index.md`.
+        must_exist: String,
+    }
+}
+
+rule! {
+    /// Each file has a counterpart at a path of a parallel tree.
+    Mirror {
+        /// A regex of the name of the files, whose named groups the path takes.
+        file_pattern: String,
+        /// The counterpart, from the root of the project: `{{group}}` or `{{case(group)}}` for a
+        /// group of filePattern, `{{raw(dirname)}}` for the name of the file's folder and
+        /// `{{raw(subpath)}}` for the folders from the rule's root down to the file.
+        must_exist: String,
+    }
+}
+
+rule! {
+    /// A document's YAML frontmatter (a block fenced by `---`) carries the keys something
+    /// depends on.
+    Frontmatter {
+        /// A regex of the name of the documents.
+        file_pattern: String,
+        /// Keys it must carry.
+        #[serde(default)]
+        require: Vec<String>,
+        /// The closed vocabulary of a key's value, compared as text.
+        #[serde(default)]
+        one_of: std::collections::BTreeMap<String, Vec<String>>,
+        /// A key whose value must be a template of the path: `{{raw(dirname)}}`.
+        #[serde(default)]
+        equals: std::collections::BTreeMap<String, String>,
+    }
+}
+
+rule! {
+    /// A source file's header declares facts about itself: `// sugomi-owner: payments-team`, one
+    /// key a line, above its first statement.
+    Metadata {
+        /// Keys it must declare.
+        #[serde(default)]
+        require: Vec<String>,
+        /// The closed vocabulary of a key's value, compared as text.
+        #[serde(default)]
+        one_of: std::collections::BTreeMap<String, Vec<String>>,
+        /// A key whose value must be a template of the path: `{{raw(dirname)}}`.
+        #[serde(default)]
+        equals: std::collections::BTreeMap<String, String>,
+        /// Keys whose value is a day (`YYYY-MM-DD`) that must not have passed, as of today in
+        /// UTC or `--as-of`.
+        #[serde(default)]
+        deadline: Vec<String>,
+    }
+}
+
+rule! {
+    /// What a file exposes, whatever it is called.
+    ExportShape {
+        /// Whether it may not export a default.
+        #[serde(default)]
+        forbid_default: bool,
+        /// At most this many runtime exports: types and interfaces do not count, a default does.
+        #[serde(default)]
+        max_exports: Option<usize>,
+        /// Regexes, one of which the return type each exported function declares must match.
+        #[serde(default)]
+        must_return: Vec<String>,
+    }
+}
+
+rule! {
+    /// A directory that stopped growing: each of its files is a finding, which the baseline
+    /// accepts for those of today.
+    Frozen {}
+}
+
+rule! {
+    /// Each name a call asks for (`t("checkout.title")`, `invoke("save")`) is exported by a file
+    /// of some others.
+    CallMatchesExport {
+        /// What is called, as written: `invoke`, `i18n.t`.
+        callee: String,
+        /// Which argument holds the name, from 0.
+        #[serde(default)]
+        argument: usize,
+        /// The files whose named exports are the names.
+        declared_in: Globs,
+        /// Whether an export no call names is reported too.
+        #[serde(default)]
+        report_uncalled: bool,
+    }
+}
+
 fn here() -> Vec<String> {
     vec![".".into()]
 }
@@ -327,6 +439,23 @@ impl Scope {
         })
     }
 
+    /// The folders from the root of the glob that holds `dir` down to `dir`: `a/b` for
+    /// `src/a/b` in `src/**`, and empty for the root itself.
+    pub fn subpath(&self, dir: &str) -> String {
+        let text = (self.globs.iter().zip(&self.text))
+            .find(|((glob, base), _)| glob.is_match(dir) || base.as_deref() == Some(dir))
+            .map_or("", |(_, text)| text.trim_start_matches("./"));
+        let base: Vec<&str> = (text.split('/'))
+            .take_while(|part| !part.contains(['*', '?', '[', '{']))
+            .collect();
+        let base = base.join("/");
+        match dir.strip_prefix(base.as_str()) {
+            Some(rest) if !base.is_empty() => rest.trim_start_matches('/').to_string(),
+            _ if dir == "." => String::new(),
+            _ => dir.to_string(),
+        }
+    }
+
     /// Whether it holds the directory `dir` (`.` for the root).
     pub fn holds(&self, dir: &str) -> bool {
         (self.globs.iter()).any(|(glob, base)| glob.is_match(dir) || base.as_deref() == Some(dir))
@@ -359,6 +488,14 @@ impl Files {
 
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
+    }
+
+    /// Its globs, as written.
+    pub fn globs(&self) -> Vec<String> {
+        self.0
+            .iter()
+            .map(|glob| glob.glob().glob().to_string())
+            .collect()
     }
 
     /// Its globs that hold none of `files`, as written.
@@ -439,6 +576,42 @@ pub enum Check {
         imported_from: Option<String>,
         only_in: Scope,
     },
+    Pair {
+        file_pattern: Regex,
+        must_exist: String,
+    },
+    Mirror {
+        file_pattern: Regex,
+        must_exist: String,
+    },
+    Frontmatter {
+        file_pattern: Regex,
+        claims: Claims,
+    },
+    Metadata {
+        claims: Claims,
+        deadline: Vec<String>,
+    },
+    ExportShape {
+        forbid_default: bool,
+        max_exports: Option<usize>,
+        must_return: Vec<Regex>,
+    },
+    Frozen,
+    CallMatchesExport {
+        callee: String,
+        argument: usize,
+        declared_in: Files,
+        report_uncalled: bool,
+    },
+}
+
+/// What `frontmatter` and `metadata` ask of the keys a file declares.
+#[derive(Debug)]
+pub struct Claims {
+    pub require: Vec<String>,
+    pub one_of: std::collections::BTreeMap<String, Vec<String>>,
+    pub equals: std::collections::BTreeMap<String, String>,
 }
 
 impl Check {
@@ -451,6 +624,13 @@ impl Check {
             Self::CallObligation { .. } => "call-obligation",
             Self::NoPassthrough { .. } => "no-passthrough",
             Self::Chokepoint { .. } => "chokepoint",
+            Self::Pair { .. } => "pair",
+            Self::Mirror { .. } => "mirror",
+            Self::Frontmatter { .. } => "frontmatter",
+            Self::Metadata { .. } => "metadata",
+            Self::ExportShape { .. } => "export-shape",
+            Self::Frozen => "frozen",
+            Self::CallMatchesExport { .. } => "call-matches-export",
         }
     }
 }
@@ -462,6 +642,8 @@ pub struct Conventions {
     pub skip_prefixes: Vec<String>,
     pub skip_globs: Files,
     pub ignore: Files,
+    /// The day the deadlines are counted from, `YYYY-MM-DD`: today in UTC unless `--as-of` says.
+    pub today: String,
 }
 
 const KINDS: &[&str] = &[
@@ -530,6 +712,7 @@ impl Conventions {
             skip_prefixes: config.skip_dirs.prefixes,
             skip_globs: Files::new(&config.skip_dirs.globs)?,
             ignore: Files::new(&config.ignore)?,
+            today: crate::claims::today(),
         })
     }
 
@@ -608,30 +791,13 @@ impl Conventions {
                         "the group `{both}` is in filePattern and dirPattern"
                     ));
                 }
-                let placeholder = Regex::new(r"\{\{\s*(?:(\w+)\(\s*(\w+)\s*\)|(\w+))\s*\}\}")
-                    .expect("a valid regex");
                 let annotations = must_export
                     .annotation
                     .iter()
                     .flat_map(|a| a.list().to_vec());
+                let known: Vec<String> = in_file.iter().chain(&in_dir).cloned().collect();
                 for template in std::iter::once(must_export.name.clone()).chain(annotations) {
-                    for captures in placeholder.captures_iter(&template) {
-                        if let Some(case) = captures.get(1)
-                            && !CASES.contains(&case.as_str())
-                        {
-                            return Err(format!("unknown case `{}`", case.as_str()));
-                        }
-                        let group = captures
-                            .get(2)
-                            .or(captures.get(3))
-                            .expect("a group")
-                            .as_str();
-                        if !in_file.iter().chain(&in_dir).any(|g| g == group) {
-                            return Err(format!(
-                                "`{template}` names no group of the patterns: `{group}`"
-                            ));
-                        }
-                    }
+                    templated(&template, &known)?;
                 }
                 Check::Naming {
                     file_pattern,
@@ -674,6 +840,84 @@ impl Conventions {
                     except: Files::new(&except)?,
                 }
             }
+            RuleConfig::Pair(Pair {
+                file_pattern,
+                must_exist,
+                ..
+            }) => Check::Pair {
+                file_pattern: regex(&file_pattern)?,
+                must_exist,
+            },
+            RuleConfig::Mirror(Mirror {
+                file_pattern,
+                must_exist,
+                ..
+            }) => {
+                let file_pattern = regex(&file_pattern)?;
+                let mut known: Vec<String> = file_pattern
+                    .capture_names()
+                    .flatten()
+                    .map(str::to_string)
+                    .collect();
+                known.extend(["dirname".to_string(), "subpath".to_string()]);
+                templated(&must_exist, &known)?;
+                Check::Mirror {
+                    file_pattern,
+                    must_exist,
+                }
+            }
+            RuleConfig::Frontmatter(Frontmatter {
+                file_pattern,
+                require,
+                one_of,
+                equals,
+                ..
+            }) => Check::Frontmatter {
+                file_pattern: regex(&file_pattern)?,
+                claims: claims(require, one_of, equals)?,
+            },
+            RuleConfig::Metadata(Metadata {
+                require,
+                one_of,
+                equals,
+                deadline,
+                ..
+            }) => {
+                let claims = claims(require, one_of, equals)?;
+                let keys = (claims.require.iter())
+                    .chain(claims.one_of.keys())
+                    .chain(claims.equals.keys())
+                    .chain(&deadline);
+                if let Some(key) = keys.into_iter().find(|key| key.starts_with("allow")) {
+                    return Err(format!(
+                        "the key `{key}` reads as a sugomi-allow comment, which is never a claim"
+                    ));
+                }
+                Check::Metadata { claims, deadline }
+            }
+            RuleConfig::ExportShape(ExportShape {
+                forbid_default,
+                max_exports,
+                must_return,
+                ..
+            }) => Check::ExportShape {
+                forbid_default,
+                max_exports,
+                must_return: regexes(&must_return)?,
+            },
+            RuleConfig::Frozen(_) => Check::Frozen,
+            RuleConfig::CallMatchesExport(CallMatchesExport {
+                callee,
+                argument,
+                declared_in,
+                report_uncalled,
+                ..
+            }) => Check::CallMatchesExport {
+                callee,
+                argument,
+                declared_in: Files::new(declared_in.list())?,
+                report_uncalled,
+            },
             RuleConfig::Chokepoint(Chokepoint {
                 file_pattern,
                 callee,
@@ -689,5 +933,59 @@ impl Conventions {
                 only_in: Scope::new(only_in.list())?,
             },
         })
+    }
+}
+
+/// Checks that the `{{group}}` and `{{case(group)}}` of `template` name a group of `known` and a
+/// case there is.
+fn templated(template: &str, known: &[String]) -> Result<(), String> {
+    let placeholder =
+        Regex::new(r"\{\{\s*(?:(\w+)\(\s*(\w+)\s*\)|(\w+))\s*\}\}").expect("a valid regex");
+    for captures in placeholder.captures_iter(template) {
+        if let Some(case) = captures.get(1)
+            && !CASES.contains(&case.as_str())
+        {
+            return Err(format!("unknown case `{}`", case.as_str()));
+        }
+        let group = (captures.get(2).or(captures.get(3)))
+            .expect("a group")
+            .as_str();
+        if !known.iter().any(|g| g == group) {
+            return Err(format!(
+                "`{template}` names no group of the patterns: `{group}`"
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn claims(
+    require: Vec<String>,
+    one_of: std::collections::BTreeMap<String, Vec<String>>,
+    equals: std::collections::BTreeMap<String, String>,
+) -> Result<Claims, String> {
+    for template in equals.values() {
+        templated(template, &["dirname".to_string()])?;
+    }
+    Ok(Claims {
+        require,
+        one_of,
+        equals,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_subpath_runs_from_the_root_of_the_glob_down_to_the_folder() {
+        let scope = |glob: &str| Scope::new(&[glob.to_string()]).unwrap();
+        assert_eq!(scope("src/**").subpath("src/a/b"), "a/b");
+        assert_eq!(scope("src/**").subpath("src"), "");
+        assert_eq!(scope("./src/*/x").subpath("src/a/x"), "a/x");
+        assert_eq!(scope("**").subpath("a/b"), "a/b");
+        assert_eq!(scope("**").subpath("."), "");
+        assert_eq!(scope(".").subpath("."), "");
     }
 }

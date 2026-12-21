@@ -27,6 +27,27 @@ const GUIDE_HELP: &str = "sugomi agent-guide prints every rule of sugomi.json as
 Markdown digest for an agent's context (AGENTS.md, CLAUDE.md), with its why and decision; with \
 --json, as data. Same config, same output.";
 
+/// The keys `claims` and `deadline` ask for, as words: `: owner; stability one of a, b`.
+fn declaring(claims: &conventions::config::Claims, deadline: &[String]) -> String {
+    let mut parts = Vec::new();
+    if !claims.require.is_empty() {
+        parts.push(claims.require.join(", "));
+    }
+    for (key, vocabulary) in &claims.one_of {
+        parts.push(format!("{key} one of {}", vocabulary.join(", ")));
+    }
+    for (key, template) in &claims.equals {
+        parts.push(format!("{key} as {template}"));
+    }
+    for key in deadline {
+        parts.push(format!("{key} as a day not yet passed"));
+    }
+    match parts.is_empty() {
+        true => String::new(),
+        false => format!(": {}", parts.join("; ")),
+    }
+}
+
 /// The words that say what a rule of conventions asks, from its config.
 fn says(rule: &Rule, file: &str) -> String {
     let list = |items: &[String]| items.join(", ");
@@ -92,6 +113,56 @@ fn says(rule: &Rule, file: &str) -> String {
             None => format!("calls {symbol}"),
         },
         Check::NoPassthrough { .. } => "does not only forward another module".to_string(),
+        Check::Pair {
+            file_pattern,
+            must_exist,
+        } => format!("a file matching /{file_pattern}/ has the companion {must_exist}"),
+        Check::Mirror {
+            file_pattern,
+            must_exist,
+        } => format!("a file matching /{file_pattern}/ has a counterpart at {must_exist}"),
+        Check::Frontmatter {
+            file_pattern,
+            claims,
+        } => format!(
+            "a document matching /{file_pattern}/ has a frontmatter{}",
+            declaring(claims, &[])
+        ),
+        Check::Metadata { claims, deadline } => format!(
+            "its header declares, as `// sugomi-<key>: value`{}",
+            declaring(claims, deadline)
+        ),
+        Check::ExportShape {
+            forbid_default,
+            max_exports,
+            must_return,
+        } => {
+            let mut parts = Vec::new();
+            if *forbid_default {
+                parts.push("no default".to_string());
+            }
+            if let Some(max) = max_exports {
+                parts.push(format!("at most {max} runtime names"));
+            }
+            if !must_return.is_empty() {
+                let patterns: Vec<String> = must_return.iter().map(|p| format!("/{p}/")).collect();
+                parts.push(format!("functions returning {}", patterns.join(" or ")));
+            }
+            match parts.is_empty() {
+                true => "exports anything".to_string(),
+                false => format!("exports {}", parts.join("; ")),
+            }
+        }
+        Check::Frozen => "its folder is frozen: no file may be added".to_string(),
+        Check::CallMatchesExport {
+            callee,
+            argument,
+            declared_in,
+            ..
+        } => format!(
+            "the name argument {argument} of each {callee}() call holds is exported by {}",
+            list(&declared_in.globs())
+        ),
         Check::Chokepoint {
             callee,
             renders,

@@ -47,7 +47,11 @@ fn camelized(value: &Value) -> Value {
     match value {
         Value::Object(map) => Value::Object(
             map.iter()
-                .map(|(key, value)| (camel(key), camelized(value)))
+                // The keys of `one_of` and `equals` are the user's, not archwarden's.
+                .map(|(key, value)| match key.as_str() {
+                    "one_of" | "equals" => (camel(key), value.clone()),
+                    _ => (camel(key), camelized(value)),
+                })
                 .collect(),
         ),
         Value::Array(items) => Value::Array(items.iter().map(camelized).collect()),

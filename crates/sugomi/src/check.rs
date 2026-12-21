@@ -11,7 +11,10 @@ use sugomi_core::graph::Graph;
 use crate::rules::Rules;
 
 pub fn usage() -> String {
-    format!("usage: sugomi check [--file <path> [--stdin]] {FLAGS} | sugomi check --help")
+    format!(
+        "usage: sugomi check [--file <path> [--stdin]] [--as-of <day>] {FLAGS} | sugomi check \
+         --help"
+    )
 }
 
 const HELP: &str = "sugomi check runs every rule of sugomi.json, layers and conventions alike, \
@@ -112,11 +115,21 @@ pub fn run(
             _ => flags.push(arg.clone()),
         }
     }
+    let Ok((flags, day)) = conventions::claims::as_of(&flags) else {
+        let _ = writeln!(err, "{}", usage());
+        return 2;
+    };
     let (Some(mut report), false) = (Report::parse(&flags), stdin && target.is_none()) else {
         let _ = writeln!(err, "{}", usage());
         return 2;
     };
-    let checked = Rules::load(root).and_then(|rules| match &target {
+    let rules = Rules::load(root).map(|mut rules| {
+        if let (Some(conventions), Some(day)) = (&mut rules.conventions, day) {
+            conventions.today = day;
+        }
+        rules
+    });
+    let checked = rules.and_then(|rules| match &target {
         None => {
             // Over the whole project, an entry of the baseline no finding matches is gone.
             report.rules = Some(rules.about().iter().map(|r| r.id.to_string()).collect());

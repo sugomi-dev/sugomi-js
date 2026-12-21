@@ -80,6 +80,13 @@ The rule then inspects what is inside each of those directories.
 | `call-obligation` | Each file calls `mustCall.symbol`, imported from `mustCall.importedFrom`. `whenImporting` narrows the rule to files that import some files; `except` leaves files out. |
 | `no-passthrough` | No file only forwards another module (`forms`: `reexport`, `alias`, `wrapper`). With `allowPartial: false`, each forward is reported. |
 | `chokepoint` | Only the directories of `onlyIn` call or read `callee` (`process.env` covers `process.env.HOME`) or render the JSX elements of `renders`. |
+| `pair` | Each file that `filePattern` matches has the companion `mustExist`, a path from its folder (`notes.md`, `../lesson.md`). |
+| `mirror` | Each file that `filePattern` matches has a counterpart at `mustExist`, a path from the project root built from the groups of `filePattern`, `{{raw(dirname)}}` (the file's folder) and `{{raw(subpath)}}` (the folders from the rule's root down to the file): `test/{{raw(subpath)}}/{{raw(name)}}.test.ts`. |
+| `frontmatter` | Each document that `filePattern` matches has a `---` YAML frontmatter with the keys of `require`, each key of `oneOf` with a value from its list, and each key of `equals` with the value of its template (`{{raw(dirname)}}`). Values are compared as text. |
+| `metadata` | Each source file's header (the comments above its first statement) declares `// sugomi-<key>: value` claims: `require`, `oneOf` and `equals` as in `frontmatter`. The keys of `deadline` hold a day, `YYYY-MM-DD`, that must not have passed (today in UTC, or `--as-of`). A claim below the first statement is reported, as is a key declared twice. |
+| `export-shape` | What each file exposes: no default (`forbidDefault`), at most `maxExports` runtime exports (types and interfaces do not count), and every exported function declaring a return type that matches one of `mustReturn`. |
+| `frozen` | No file may be added: each file is a finding, so run `sugomi baseline` to accept the files of today. |
+| `call-matches-export` | Each `callee("name")` call in the roots (argument `argument`, from 0) names an export of a file of `declaredIn`; with `reportUncalled`, each export no call names is reported too. An argument that is not a literal is skipped. |
 
 Every rule takes an `id`, a `level` (`error`, `warn` or `off`), a `why`, and the `decision` it keeps.
 
@@ -91,6 +98,7 @@ sugomi conventions --summary          # the count of findings by rule
 sugomi conventions --level error      # only the errors (or warn)
 sugomi conventions --paths 'src/**'   # only the findings in these files
 sugomi conventions --since main       # only the findings in the files changed since a git ref
+sugomi conventions --as-of 2027-01-15 # count the deadlines of metadata from this day
 ```
 
 The filters change what is shown, never the exit code. The exit code is:

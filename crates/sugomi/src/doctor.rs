@@ -162,6 +162,19 @@ fn diagnose(rules: &Rules, root: &Path) -> Vec<Problem> {
                     "roots select no directory".into(),
                 );
             }
+            let accepted = sugomi_core::baseline::load(root).ok().flatten();
+            let accepts = |id: &str| {
+                (accepted.iter().flat_map(|b| &b.accepted)).any(|entry| entry.rule == id)
+            };
+            if matches!(rule.check, Check::Frozen) && !accepts(&rule.id) {
+                warn(
+                    &rule.id,
+                    "frozen-with-nothing-accepted",
+                    "the baseline accepts none of its files, so each of today's is a finding: run \
+                     `sugomi baseline`"
+                        .into(),
+                );
+            }
             let except = match &rule.check {
                 Check::CallObligation { except, .. } | Check::NoPassthrough { except, .. } => {
                     except
@@ -448,9 +461,33 @@ fn exporting(name: &str, forward: Option<&'static str>) -> Facts {
             tags: BTreeSet::from(["const"]),
             annotations: Vec::new(),
             forward,
+            callable: false,
+            returns: None,
         }],
         ..Facts::default()
     }
+}
+
+/// Plants `text` in the first of `candidates` where the rule then finds something new, else
+/// in the first; the file it planted in.
+fn planted_text(
+    project: &mut Project,
+    candidates: &[String],
+    text: &str,
+    new: &dyn Fn(&Project) -> bool,
+) -> Option<String> {
+    let fires = |file: &&String| {
+        let mut planted = project.fork();
+        planted.plant_text(file, text);
+        new(&planted)
+    };
+    let file = candidates
+        .iter()
+        .find(fires)
+        .or(candidates.first())?
+        .clone();
+    project.plant_text(&file, text);
+    Some(file)
 }
 
 fn plant_conventions(conventions: &Conventions, index: usize, base: &Project) -> Verdict {
@@ -569,6 +606,97 @@ fn plant_conventions(conventions: &Conventions, index: usize, base: &Project) ->
                 .find(|f| forms.iter().any(|w| w == f));
             project.plant(&file, exporting("planted", form));
             format!("`{file}` only forwarding")
+        }
+        Check::Pair { .. } | Check::Mirror { .. } => {
+            let found = (dirs.iter())
+                .flat_map(|dir| project.files_in(dir))
+                .find_map(|file| Some((conventions::check::companion(rule, &file)?, file)));
+            let Some((companion, file)) = found else {
+                return Verdict::Unverified("no file of its roots matches filePattern".into());
+            };
+            project.remove(&companion);
+            format!("`{file}` without `{companion}`")
+        }
+        Check::Frontmatter { file_pattern, .. } => {
+            let candidates: Vec<String> = (dirs.iter())
+                .flat_map(|dir| project.files_in(dir))
+                .filter(|file| file_pattern.is_match(conventions::check::name(file)))
+                .collect();
+            let Some(file) = planted_text(&mut project, &candidates, "", &new) else {
+                return Verdict::Unverified("no file of its roots matches filePattern".into());
+            };
+            format!("`{file}` with no frontmatter")
+        }
+        Check::Metadata { claims, deadline } => {
+            let text = match (claims.one_of.keys().next(), deadline.first()) {
+                _ if !claims.require.is_empty() || !claims.equals.is_empty() => String::new(),
+                (Some(key), _) => format!("// sugomi-{key}: {PLANTED}\n"),
+                (None, Some(key)) => format!("// sugomi-{key}: 1970-01-01\n"),
+                (None, None) => return Verdict::Unverified("it asks nothing".into()),
+            };
+            let mut candidates: Vec<String> = (dirs.iter())
+                .flat_map(|dir| project.files_in(dir))
+                .filter(|file| conventions::check::is_source(file))
+                .collect();
+            candidates.push(at(&format!("{PLANTED}.ts")));
+            let file = planted_text(&mut project, &candidates, &text, &new).expect("a candidate");
+            format!(
+                "`{file}` declaring {}",
+                if text.is_empty() {
+                    "nothing"
+                } else {
+                    text.trim()
+                }
+            )
+        }
+        Check::ExportShape {
+            forbid_default,
+            max_exports,
+            must_return,
+        } => {
+            let mut facts = Facts::default();
+            let what = match (forbid_default, max_exports, must_return.is_empty()) {
+                (true, _, _) => {
+                    facts.default = Some(1);
+                    "a default".to_string()
+                }
+                (false, Some(max), _) => {
+                    for index in 0..=*max {
+                        facts
+                            .exports
+                            .extend(exporting(&format!("planted{index}"), None).exports);
+                    }
+                    format!("{} names", max + 1)
+                }
+                (false, None, false) => {
+                    let mut function = exporting("planted", None);
+                    function.exports[0].callable = true;
+                    facts.exports = function.exports;
+                    "a function with no return type".to_string()
+                }
+                (false, None, true) => return Verdict::Unverified("it constrains nothing".into()),
+            };
+            let file = at(&format!("{PLANTED}.ts"));
+            project.plant(&file, facts);
+            format!("`{file}` exporting {what}")
+        }
+        Check::Frozen => {
+            let file = at(&format!("{PLANTED}.ts"));
+            project.plant(&file, Facts::default());
+            format!("`{file}` added")
+        }
+        Check::CallMatchesExport {
+            callee, argument, ..
+        } => {
+            let file = at(&format!("{PLANTED}.ts"));
+            let mut args = vec![None; *argument];
+            args.push(Some(PLANTED.to_string()));
+            let facts = Facts {
+                named: vec![(callee.clone(), args, 1)],
+                ..Facts::default()
+            };
+            project.plant(&file, facts);
+            format!("`{file}` calling {callee}(\"{PLANTED}\")")
         }
         Check::Chokepoint {
             file_pattern,

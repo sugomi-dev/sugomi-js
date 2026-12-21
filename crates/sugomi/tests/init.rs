@@ -55,7 +55,9 @@ fn archwarden() -> Value {
               "forbid_reaching": ["apps/*/src/**"], "except": ["apps/web/**"] },
             { "type": "import-cycle", "id": "loops", "level": "error", "roots": ["src/**"], "include_type_only": true },
             { "type": "call-obligation", "id": "routes", "level": "error", "roots": ["src/http/**"],
-              "file_pattern": "^get\\.ts$", "must_call": { "symbol": "route", "imported_from": "./route" } }
+              "file_pattern": "^get\\.ts$", "must_call": { "symbol": "route", "imported_from": "./route" } },
+            { "type": "metadata", "id": "owned", "level": "error", "roots": ["src/**"],
+              "one_of": { "remove_by": ["a"] }, "equals": { "team_name": "{{raw(dirname)}}" } }
         ]
     })
 }
@@ -95,7 +97,9 @@ fn an_archwarden_config_becomes_the_sections_of_sugomi_json() {
                     { "type": "structure", "id": "shape", "level": "error", "decision": "ADR-1",
                       "roots": ["src/*"], "allowedSubfolders": ["types"], "warnSubfolders": ["services"] },
                     { "type": "call-obligation", "id": "routes", "level": "error", "roots": ["src/http/**"],
-                      "filePattern": "^get\\.ts$", "mustCall": { "symbol": "route", "importedFrom": "./route" } }
+                      "filePattern": "^get\\.ts$", "mustCall": { "symbol": "route", "importedFrom": "./route" } },
+                    { "type": "metadata", "id": "owned", "level": "error", "roots": ["src/**"],
+                      "oneOf": { "remove_by": ["a"] }, "equals": { "team_name": "{{raw(dirname)}}" } }
                 ],
                 "skipDirs": { "prefixes": ["_", "__"], "globs": [] },
                 "ignore": ["**/build/**"]
