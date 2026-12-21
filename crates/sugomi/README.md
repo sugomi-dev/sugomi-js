@@ -18,6 +18,7 @@ and TypeScript do: `tsconfig` `paths`, `package.json` `imports` and `exports`, `
 | `affected` | the files and tests a change reaches through the imports                         |
 | `env`      | the environment variables the code reads and `.env.example` does not document ([envdrift](../envdrift/README.md)) |
 | `map`      | the module graph as a Mermaid diagram, kept up to date in your docs ([modmap](../modmap/README.md)) |
+| `mcp`      | the commands above for an AI agent, as an MCP server                             |
 
 `sugomi dead` alone checks the project; `sugomi dead fix`, `why`, `init`, `baseline`, `lsp` and
 `schema` are its other commands. They used to be the `prunr`, `envdrift` and `modmap` packages:
@@ -79,3 +80,39 @@ $ npx vitest run $(npx sugomi affected --since main --tests)
 
 When the list is empty, nothing the branch changed is imported by a test: guard the call in CI
 (`[ -n "$tests" ] && npx jest $tests`) rather than run the whole suite by mistake.
+
+## `sugomi mcp`
+
+**Gives an AI agent the module graph of your project.** An agent that greps for a file name finds
+text; through sugomi it finds the real imports, resolved the way Node.js and TypeScript do,
+including `require('./routes')(app)`, re-exports and tsconfig aliases.
+
+Add it to Claude Code, from the project's folder:
+
+```console
+$ claude mcp add sugomi -- npx sugomi mcp
+```
+
+`--scope project` writes it to `.mcp.json`, to share with the team. Any agent that runs MCP
+servers on stdio takes the same command:
+
+```json
+{ "mcpServers": { "sugomi": { "command": "npx", "args": ["sugomi", "mcp"] } } }
+```
+
+The server teaches the agent when to use it. Its instructions, which the agent reads when it
+connects, say when sugomi answers better than reading files. Each tool says when it is useful, and
+a wrong call says how to make the right one.
+
+| Tool        | When the agent uses it                                                          |
+| ----------- | ------------------------------------------------------------------------------- |
+| `importers` | before it changes, renames or removes a file or an export: every file to update |
+| `imports`   | to understand a file: the files and packages it imports, and broken imports     |
+| `affected`  | after it edits: what the change reaches, or with `tests` the tests to run       |
+| `why`       | before it deletes code that looks unused: the chain of imports that keeps it    |
+| `dead`      | to clean up: unused files, exports, types and dependencies (needs `prunr.json`) |
+| `env`       | when it reads a new environment variable: what `.env.example` is missing        |
+| `map`       | for an overview of a folder: its module graph in Mermaid                        |
+
+The tools only read. Each call reads the files on disk, so the answers follow the agent's own
+edits; a project of 17,000 files takes about half a second a call.
