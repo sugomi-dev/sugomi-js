@@ -181,7 +181,11 @@ impl std::fmt::Display for ConfigError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Missing(path) => {
-                write!(f, "{} not found (`prunr init` creates one)", path.display())
+                write!(
+                    f,
+                    "{} not found (`sugomi dead init` creates one)",
+                    path.display()
+                )
             }
             Self::Invalid(reason) => write!(f, "invalid {FILE_NAME}: {reason}"),
         }

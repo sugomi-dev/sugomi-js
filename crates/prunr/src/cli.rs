@@ -11,13 +11,12 @@ use crate::config::Config;
 use crate::project::{FileId, Project};
 use crate::report;
 
-pub const USAGE: &str = "usage: prunr check [--json | --github | --sarif | --codeclimate \
+pub const USAGE: &str = "usage: sugomi dead [check] [--json | --github | --sarif | --codeclimate \
      | --markdown | --summary] [--production | --strict] [--since <ref>] [--workspace <dir>] \
      [--include <kinds>] [--exclude <kinds>] [--watch] \
-     | prunr fix [--dry-run] [--format] [--test-only] [--include <kinds>] [--exclude <kinds>] \
-     | prunr why <file | file:export | package> | prunr baseline | prunr init | prunr lsp \
-     | prunr schema \
-     | prunr --version";
+     | sugomi dead fix [--dry-run] [--format] [--test-only] [--include <kinds>] [--exclude <kinds>] \
+     | sugomi dead why <file | file:export | package> | sugomi dead baseline | sugomi dead init \
+     | sugomi dead lsp | sugomi dead schema";
 
 /// How `prunr check` prints its findings.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -174,10 +173,6 @@ pub fn run(args: &[String], root: &Path, out: &mut impl Write, err: &mut impl Wr
             }
             0
         }),
-        ["--version"] => {
-            let _ = writeln!(out, "prunr {}", env!("CARGO_PKG_VERSION"));
-            Ok(0)
-        }
         ["lsp"] => crate::lsp::run(root),
         ["schema"] => {
             let _ = out.write_all(crate::config::json_schema().as_bytes());
@@ -465,7 +460,7 @@ fn baseline_command(root: &Path, out: &mut impl Write) -> Result<u8, String> {
     ));
     let Some(path) = &config.baseline else {
         return Err(format!(
-            "set baseline in {} to use prunr baseline",
+            "set baseline in {} to use sugomi dead baseline",
             crate::config::FILE_NAME
         ));
     };

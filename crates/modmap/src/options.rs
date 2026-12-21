@@ -52,7 +52,7 @@ impl Options {
                 "--tests" => options.tests = true,
                 flag if flag.starts_with("--") => {
                     return Err(format!(
-                        "unknown option {flag}: modmap knows --depth, --include, --exclude, \
+                        "unknown option {flag}: sugomi map knows --depth, --include, --exclude, \
                          --files, --packages and --tests"
                     ));
                 }

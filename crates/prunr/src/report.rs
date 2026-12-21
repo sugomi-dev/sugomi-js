@@ -375,7 +375,7 @@ fn note(finding: &Finding) -> &'static str {
 
 fn stale_entry(finding: &Finding) -> String {
     let (kind, detail) = describe(finding);
-    format!("{kind} {detail} (fixed: run `prunr baseline`)")
+    format!("{kind} {detail} (fixed: run `sugomi dead baseline`)")
 }
 
 /// How many findings there are of each kind and in each package of the repository (`.` for

@@ -1,5 +1,5 @@
-//! `modmap [<file.md>...] [--check [--github]]`, `modmap --print [<folder>] [options]`,
-//! `modmap --help` and `modmap --version`.
+//! `sugomi map [<file.md>...] [--check [--github]]`, `sugomi map --print [<folder>] [options]`
+//! and `sugomi map --help`.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -12,11 +12,11 @@ use crate::diagram::diagram;
 use crate::docs::redraw;
 use crate::options::Options;
 
-pub const USAGE: &str = "usage: modmap [<file.md>...] [--check [--github]] | modmap --print \
-[<folder>] [--depth <n>] [--files] [--include <glob>] [--exclude <glob>] [--packages] [--tests] \
-| modmap --help | modmap --version";
+pub const USAGE: &str = "usage: sugomi map [<file.md>...] [--check [--github]] | sugomi map \
+--print [<folder>] [--depth <n>] [--files] [--include <glob>] [--exclude <glob>] [--packages] \
+[--tests] | sugomi map --help";
 
-const HELP: &str = "modmap draws the module graph of a JavaScript or TypeScript project as a \
+const HELP: &str = "sugomi map draws the module graph of a JavaScript or TypeScript project as a \
 Mermaid diagram, and keeps it in the project's Markdown files, between <!-- modmap:start --> and \
 <!-- modmap:end -->.
 
@@ -83,10 +83,6 @@ pub fn run(args: &[String], root: &Path, out: &mut impl Write, err: &mut impl Wr
             let _ = writeln!(out, "{HELP}\n\n{USAGE}");
             0
         }
-        [arg] if arg == "--version" => {
-            let _ = writeln!(out, "modmap {}", env!("CARGO_PKG_VERSION"));
-            0
-        }
         _ => {
             let Some(mode) = mode(args) else {
                 let _ = writeln!(err, "{USAGE}");
@@ -105,7 +101,7 @@ pub fn run(args: &[String], root: &Path, out: &mut impl Write, err: &mut impl Wr
                 } => docs(&mut graphs, &files, check, github, out, err),
             };
             done.unwrap_or_else(|message| {
-                let _ = writeln!(err, "modmap: {message}");
+                let _ = writeln!(err, "sugomi map: {message}");
                 2
             })
         }
@@ -136,14 +132,14 @@ impl Graphs<'_> {
             for (file, error) in &graph.broken {
                 let _ = writeln!(
                     err,
-                    "modmap: skipped {prefix}{file}, which does not parse: {error}"
+                    "sugomi map: skipped {prefix}{file}, which does not parse: {error}"
                 );
             }
             for (file, module) in &graph.modules {
                 for specifier in &module.unresolved {
                     let _ = writeln!(
                         err,
-                        "modmap: {prefix}{file} imports {specifier}, which is no file"
+                        "sugomi map: {prefix}{file} imports {specifier}, which is no file"
                     );
                 }
             }
@@ -238,9 +234,9 @@ fn docs(
         let _ = out.write_all(text.as_bytes());
         let _ = writeln!(
             err,
-            "modmap: no diagram in the Markdown files here, so this is the one of the project. \
+            "sugomi map: no diagram in the Markdown files here, so this is the one of the project. \
              To keep it in a file, write {START} and <!-- modmap:end --> in it, on lines of \
-             their own, and run modmap again."
+             their own, and run sugomi map again."
         );
         return Ok(0);
     }
@@ -268,8 +264,8 @@ fn docs(
                     "::error file={},line={line},title=stale diagram::{}",
                     property(file),
                     data(
-                        "This diagram is not the module graph of the code: run npx \
-                         @sugomi-js/modmap to redraw it"
+                        "This diagram is not the module graph of the code: run npx sugomi \
+                         map to redraw it"
                     )
                 ),
                 false => writeln!(out, "Stale: {file}:{line}"),
@@ -289,7 +285,7 @@ fn docs(
         };
         let _ = writeln!(
             out,
-            "{blank}{} of {total} {noun} {verb} stale: run modmap to redraw it",
+            "{blank}{} of {total} {noun} {verb} stale: run sugomi map to redraw it",
             stale.len()
         );
         return Ok(1);

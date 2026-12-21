@@ -10,6 +10,9 @@ require() and import, CommonJS and ESM alike, resolved as Node.js and TypeScript
 
 Commands:
   affected  the files and tests a change reaches through the imports
+  dead      the files, exports, types and dependencies nothing uses (prunr)
+  env       the environment variables the code reads and .env.example does not document
+  map       the module graph, as a Mermaid diagram kept in the docs
 
 Run sugomi <command> --help for the options of a command.";
 
@@ -17,7 +20,7 @@ Run sugomi <command> --help for the options of a command.";
 pub fn run(
     args: &[String],
     root: &Path,
-    _color: bool,
+    color: bool,
     out: &mut impl Write,
     err: &mut impl Write,
 ) -> u8 {
@@ -31,6 +34,9 @@ pub fn run(
             0
         }
         [command, args @ ..] if command == "affected" => crate::affected::run(args, root, out, err),
+        [command, args @ ..] if command == "dead" => prunr::cli::run(&dead(args), root, out, err),
+        [command, args @ ..] if command == "env" => envdrift::cli::run(args, root, color, out, err),
+        [command, args @ ..] if command == "map" => modmap::cli::run(args, root, out, err),
         [command, ..] if !command.starts_with("--") => {
             let _ = writeln!(err, "sugomi: no command {command}\n{USAGE}");
             2
@@ -39,5 +45,16 @@ pub fn run(
             let _ = writeln!(err, "{USAGE}");
             2
         }
+    }
+}
+
+/// The arguments of prunr for `sugomi dead <args>`: its check, when they name no other command.
+fn dead(args: &[String]) -> Vec<String> {
+    const COMMANDS: &[&str] = &["check", "fix", "why", "baseline", "init", "lsp", "schema"];
+    match args.first() {
+        Some(command) if COMMANDS.contains(&command.as_str()) => args.to_vec(),
+        _ => std::iter::once("check".to_string())
+            .chain(args.iter().cloned())
+            .collect(),
     }
 }

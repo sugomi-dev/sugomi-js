@@ -1,4 +1,4 @@
-//! `envdrift [--example <file>] [--json | --github]`, `envdrift --help` and `envdrift --version`.
+//! `sugomi env [--example <file>] [--json | --github]` and `sugomi env --help`.
 
 use std::cell::OnceCell;
 use std::collections::BTreeSet;
@@ -14,9 +14,9 @@ use crate::example;
 use crate::report;
 
 pub const USAGE: &str =
-    "usage: envdrift [--example <file>] [--json | --github] | envdrift --help | envdrift --version";
+    "usage: sugomi env [--example <file>] [--json | --github] | sugomi env --help";
 
-const HELP: &str = "envdrift finds the drift between the environment variables a project's code \
+const HELP: &str = "sugomi env finds the drift between the environment variables a project's code \
 reads and the ones its .env.example documents.
 
   --example <file>  the file that documents them (default: .env.example, .env.sample or
@@ -89,10 +89,6 @@ pub fn run(
             let _ = writeln!(out, "{HELP}\n\n{USAGE}");
             0
         }
-        [arg] if arg == "--version" => {
-            let _ = writeln!(out, "envdrift {}", env!("CARGO_PKG_VERSION"));
-            0
-        }
         _ => {
             let Some(options) = options(args) else {
                 let _ = writeln!(err, "{USAGE}");
@@ -104,7 +100,7 @@ pub fn run(
                     u8::from(drifted)
                 }
                 Err(message) => {
-                    let _ = writeln!(err, "envdrift: {message}");
+                    let _ = writeln!(err, "sugomi env: {message}");
                     2
                 }
             }
@@ -178,7 +174,7 @@ fn check(
             Err(message) => {
                 let _ = writeln!(
                     err,
-                    "envdrift: skipped {file}, which does not parse: {message}"
+                    "sugomi env: skipped {file}, which does not parse: {message}"
                 );
             }
         }
