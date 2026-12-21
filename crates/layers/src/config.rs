@@ -112,6 +112,12 @@ rule! {
         /// Whether an import of types only counts.
         #[serde(default = "yes")]
         pub include_type_only: bool,
+        /// Only the files of `from` that open with one of these directives: `use client`.
+        #[serde(default)]
+        pub when_declaring: Vec<String>,
+        /// Only the files of `from` that open with none of these directives.
+        #[serde(default)]
+        pub when_not_declaring: Vec<String>,
     }
 }
 
@@ -128,6 +134,10 @@ rule! {
         pub except_from: Vec<String>,
         #[serde(default = "yes")]
         pub include_type_only: bool,
+        #[serde(default)]
+        pub when_declaring: Vec<String>,
+        #[serde(default)]
+        pub when_not_declaring: Vec<String>,
     }
 }
 
@@ -143,6 +153,10 @@ rule! {
         pub except_to: Vec<String>,
         #[serde(default = "yes")]
         pub include_type_only: bool,
+        #[serde(default)]
+        pub when_declaring: Vec<String>,
+        #[serde(default)]
+        pub when_not_declaring: Vec<String>,
     }
 }
 
@@ -220,10 +234,34 @@ pub struct Rule {
     pub decision: Option<String>,
 }
 
+/// The directives a file must open with (any of `declaring`) and may not (any of
+/// `not_declaring`) for a rule to see it as one of its `from`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct When {
+    pub declaring: Vec<String>,
+    pub not_declaring: Vec<String>,
+}
+
+impl When {
+    fn new(declaring: &[String], not_declaring: &[String]) -> Self {
+        Self {
+            declaring: declaring.to_vec(),
+            not_declaring: not_declaring.to_vec(),
+        }
+    }
+
+    /// Whether a file that opens with `directives` is one the rule sees.
+    pub fn holds(&self, directives: &std::collections::BTreeSet<String>) -> bool {
+        (self.declaring.is_empty() || self.declaring.iter().any(|d| directives.contains(d)))
+            && !self.not_declaring.iter().any(|d| directives.contains(d))
+    }
+}
+
 /// A rule of `forbid`, compiled.
 #[derive(Clone, Debug)]
 pub struct ForbidRule {
     pub rule: Rule,
+    pub when: When,
     pub from: Vec<Pattern>,
     pub to: Vec<Pattern>,
     pub packages: Vec<Pattern>,
@@ -236,6 +274,7 @@ pub struct ForbidRule {
 #[derive(Clone, Debug)]
 pub struct AllowRule {
     pub rule: Rule,
+    pub when: When,
     pub from: Vec<Pattern>,
     pub only: Vec<Pattern>,
     pub packages: Option<Vec<Pattern>>,
@@ -247,6 +286,7 @@ pub struct AllowRule {
 #[derive(Clone, Debug)]
 pub struct ReachingRule {
     pub rule: Rule,
+    pub when: When,
     pub from: Vec<Pattern>,
     pub to: Vec<Pattern>,
     pub except_from: Vec<Pattern>,
@@ -343,6 +383,7 @@ impl Layers {
             .map(|(index, rule)| {
                 Ok(ForbidRule {
                     rule: rule.rule("forbid", index),
+                    when: When::new(&rule.when_declaring, &rule.when_not_declaring),
                     from: patterns(rule.from.list())?,
                     to: patterns(rule.to.list())?,
                     packages: packages(&rule.packages)?,
@@ -356,6 +397,7 @@ impl Layers {
             .map(|(index, rule)| {
                 Ok(AllowRule {
                     rule: rule.rule("allow", index),
+                    when: When::new(&rule.when_declaring, &rule.when_not_declaring),
                     from: patterns(rule.from.list())?,
                     only: patterns(rule.only.list())?,
                     packages: rule.packages.as_deref().map(packages).transpose()?,
@@ -368,6 +410,7 @@ impl Layers {
             .map(|(index, rule)| {
                 Ok(ReachingRule {
                     rule: rule.rule("reaching", index),
+                    when: When::new(&rule.when_declaring, &rule.when_not_declaring),
                     from: patterns(rule.from.list())?,
                     to: patterns(rule.to.list())?,
                     except_from: patterns(&rule.except_from)?,

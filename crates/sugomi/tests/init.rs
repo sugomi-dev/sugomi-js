@@ -44,7 +44,8 @@ fn archwarden() -> Value {
                   "forbid_import_from_packages": ["axios"], "except": ["src/http/types/**"],
                   "except_from": ["**/*.spec.ts"], "include_type_only": false },
                 { "type": "import-boundary", "id": "both", "level": "warning",
-                  "from": "src/ui/**", "forbid_import_from": ["src/db/**"], "forbid_reaching": ["src/db/**"] }
+                  "from": "src/ui/**", "forbid_import_from": ["src/db/**"], "forbid_reaching": ["src/db/**"],
+                  "when_declaring": ["use client"], "when_not_declaring": ["use server"] }
             ] },
             { "id": "empty" }
         ],
@@ -78,10 +79,12 @@ fn an_archwarden_config_becomes_the_sections_of_sugomi_json() {
                     { "id": "pure", "level": "error", "why": "no I/O", "from": ["src/domain/**"],
                       "to": ["src/http/**"], "packages": ["axios"], "exceptFrom": ["**/*.spec.ts"],
                       "exceptTo": ["src/http/types/**"], "includeTypeOnly": false },
-                    { "id": "both", "level": "warning", "from": "src/ui/**", "to": ["src/db/**"] }
+                    { "id": "both", "level": "warning", "from": "src/ui/**", "to": ["src/db/**"],
+                      "whenDeclaring": ["use client"], "whenNotDeclaring": ["use server"] }
                 ],
                 "reaching": [
-                    { "id": "both-reaching", "level": "warning", "from": "src/ui/**", "to": ["src/db/**"] },
+                    { "id": "both-reaching", "level": "warning", "from": "src/ui/**", "to": ["src/db/**"],
+                      "whenDeclaring": ["use client"], "whenNotDeclaring": ["use server"] },
                     { "id": "far", "level": "error", "from": ["apps/*/src/**"], "to": ["apps/*/src/**"],
                       "exceptTo": ["apps/web/**"] }
                 ],

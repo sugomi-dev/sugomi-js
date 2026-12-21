@@ -81,6 +81,7 @@ fn boundary(rule: &Map<String, Value>) -> Vec<(&'static str, Value)> {
     let base = common(rule);
     let field = |key: &str| rule.get(key);
     let types = field("include_type_only");
+    let (declaring, not_declaring) = (field("when_declaring"), field("when_not_declaring"));
     let mut rules = Vec::new();
     if field("forbid_import_from").is_some() || field("forbid_import_from_packages").is_some() {
         let forbid = with(
@@ -92,6 +93,8 @@ fn boundary(rule: &Map<String, Value>) -> Vec<(&'static str, Value)> {
                 ("exceptFrom", field("except_from")),
                 ("exceptTo", field("except")),
                 ("includeTypeOnly", types),
+                ("whenDeclaring", declaring),
+                ("whenNotDeclaring", not_declaring),
             ],
         );
         rules.push(("forbid", forbid));
@@ -104,6 +107,8 @@ fn boundary(rule: &Map<String, Value>) -> Vec<(&'static str, Value)> {
                 ("only", field("only_import_from")),
                 ("exceptFrom", field("except_from")),
                 ("includeTypeOnly", types),
+                ("whenDeclaring", declaring),
+                ("whenNotDeclaring", not_declaring),
             ],
         );
         rules.push(("allow", allow));
@@ -124,6 +129,8 @@ fn boundary(rule: &Map<String, Value>) -> Vec<(&'static str, Value)> {
                 ("exceptFrom", field("except_from")),
                 ("exceptTo", field("except")),
                 ("includeTypeOnly", types),
+                ("whenDeclaring", declaring),
+                ("whenNotDeclaring", not_declaring),
             ],
         );
         rules.push(("reaching", reaching));

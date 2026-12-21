@@ -869,3 +869,42 @@ fn the_new_kinds_refuse_a_config_they_cannot_keep() {
         );
     }
 }
+
+#[test]
+fn what_a_file_imports_narrows_any_rule() {
+    let dir = project(
+        r#"[
+            { "type": "presence", "id": "contract", "roots": "src/*",
+              "whenImporting": "src/db/**", "require": ["contract.md"] },
+            { "type": "export-shape", "id": "validated", "roots": "src/**",
+              "whenImportingPackages": ["zod"], "forbidDefault": true },
+            { "type": "frozen", "id": "plain", "roots": "legacy" }
+        ]"#,
+        &[
+            (
+                "src/orders/save.ts",
+                "import { pool } from '../db/pool';\nexport default pool;",
+            ),
+            ("src/orders/deep/read.ts", "export default 1;"),
+            (
+                "src/reports/build.ts",
+                "import { z } from 'zod';\nexport default z;",
+            ),
+            (
+                "src/reports/broken.ts",
+                "import x from './missing';\nexport default x;",
+            ),
+            ("src/db/pool.ts", "export const pool = 1;"),
+            ("legacy/a.ts", ""),
+            ("package.json", r#"{ "dependencies": { "zod": "3" } }"#),
+        ],
+    );
+    assert_eq!(
+        findings(dir.path()),
+        [
+            "legacy/a.ts is new in a frozen directory (plain)",
+            "src/orders misses contract.md (contract)",
+            "src/reports/build.ts:2 exports a default (validated)",
+        ]
+    );
+}

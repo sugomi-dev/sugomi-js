@@ -38,7 +38,7 @@ pub fn check(graph: &Graph, layers: &Layers) -> Result<Vec<Finding>, String> {
                 continue;
             }
             let line = module.lines[target];
-            let broken = forbidding(layers, file, target, type_only);
+            let broken = forbidding(layers, Some(&module.directives), file, target, type_only);
             for rule in &broken {
                 findings.push(finding(rule, file, line, format!("imports {target}")));
             }
@@ -57,7 +57,7 @@ pub fn check(graph: &Graph, layers: &Layers) -> Result<Vec<Finding>, String> {
             }
         }
         for (package, &(line, type_only)) in &module.package_imports {
-            for rule in packages_forbidding(layers, file, package, type_only) {
+            for rule in packages_forbidding(layers, graph, file, package, type_only) {
                 findings.push(finding(rule, file, line, format!("imports {package}")));
             }
         }
@@ -86,12 +86,20 @@ fn on(rule: &Rule) -> bool {
 }
 
 /// The rules of `forbid` that refuse the import of `target` by `file`.
-fn forbidding<'a>(layers: &'a Layers, file: &str, target: &str, type_only: bool) -> Vec<&'a Rule> {
+/// The directives of `file` are `None` when they are not known: a rule they narrow may apply.
+fn forbidding<'a>(
+    layers: &'a Layers,
+    directives: Option<&BTreeSet<String>>,
+    file: &str,
+    target: &str,
+    type_only: bool,
+) -> Vec<&'a Rule> {
     layers
         .forbid
         .iter()
         .filter(|r| on(&r.rule) && (r.include_type_only || !type_only))
         .filter(|r| any(&r.from, file) && !any(&r.except_from, file))
+        .filter(|r| directives.is_none_or(|directives| r.when.holds(directives)))
         .filter(|r| any(&r.to, target) && !any(&r.except_to, target))
         .map(|r| &r.rule)
         .collect()
@@ -100,15 +108,17 @@ fn forbidding<'a>(layers: &'a Layers, file: &str, target: &str, type_only: bool)
 /// The rules of `forbid` that refuse the import of `package` by `file`.
 fn packages_forbidding<'a>(
     layers: &'a Layers,
+    graph: &Graph,
     file: &str,
     package: &str,
     type_only: bool,
 ) -> Vec<&'a Rule> {
+    let directives = &graph.modules[file].directives;
     layers
         .forbid
         .iter()
         .filter(|r| on(&r.rule) && (r.include_type_only || !type_only))
-        .filter(|r| any(&r.from, file) && !any(&r.except_from, file))
+        .filter(|r| any(&r.from, file) && !any(&r.except_from, file) && r.when.holds(directives))
         .filter(|r| any(&r.packages, package))
         .map(|r| &r.rule)
         .collect()
@@ -128,7 +138,10 @@ fn allowing(layers: &Layers, graph: &Graph, file: &str) -> Vec<Finding> {
     let module = &graph.modules[file];
     let mut findings = Vec::new();
     let rules = layers.allow.iter().filter(|r| on(&r.rule));
-    for rule in rules.filter(|r| any(&r.from, file) && !any(&r.except_from, file)) {
+    let held = |r: &&crate::config::AllowRule| {
+        any(&r.from, file) && !any(&r.except_from, file) && r.when.holds(&module.directives)
+    };
+    for rule in rules.filter(held) {
         for (target, &type_only) in &module.imports {
             let counts = rule.include_type_only || !type_only;
             if counts
@@ -206,7 +219,8 @@ fn reaching(layers: &Layers, graph: &Graph) -> Vec<Finding> {
         let edges = edges(layers, graph, rule.include_type_only);
         let starts = edges
             .keys()
-            .filter(|file| any(&rule.from, file) && !any(&rule.except_from, file));
+            .filter(|file| any(&rule.from, file) && !any(&rule.except_from, file))
+            .filter(|file| rule.when.holds(&graph.modules[file.as_str()].directives));
         // A chain ends at the first file it may not reach: past it, the import to blame is that
         // file's own, and a direct import of it is forbid's finding, not this one.
         let forbidden = |file: &str| any(&rule.to, file) && !any(&rule.except_to, file);
@@ -263,7 +277,7 @@ pub fn verdict(layers: &Layers, file: &str, target: &str) -> Option<(String, Str
     if any(&layers.ignore, file) || any(&layers.ignore, target) {
         return None;
     }
-    if let Some(rule) = forbidding(layers, file, target, false).first() {
+    if let Some(rule) = forbidding(layers, None, file, target, false).first() {
         let why = rule
             .why
             .clone()
@@ -291,6 +305,8 @@ pub struct Applying<'a> {
     pub kind: &'static str,
     /// What it refuses, or for `allow` what alone it lets in; packages included.
     pub paths: Vec<&'a str>,
+    /// The directives that narrow it, if any do.
+    pub when: Option<&'a crate::config::When>,
 }
 
 /// What a file may import: its layer, the layers it may import (its own level and the ones
@@ -330,6 +346,7 @@ pub fn allowance<'a>(layers: &'a Layers, file: &str) -> Allowance<'a> {
                 rule: &r.rule,
                 kind: "forbid",
                 paths,
+                when: Some(&r.when),
             });
         }
     }
@@ -340,6 +357,7 @@ pub fn allowance<'a>(layers: &'a Layers, file: &str) -> Allowance<'a> {
                 rule: &r.rule,
                 kind: "allow",
                 paths,
+                when: Some(&r.when),
             });
         }
     }
@@ -349,6 +367,7 @@ pub fn allowance<'a>(layers: &'a Layers, file: &str) -> Allowance<'a> {
                 rule: &r.rule,
                 kind: "reaching",
                 paths: texts(&r.to),
+                when: Some(&r.when),
             });
         }
     }
@@ -358,6 +377,7 @@ pub fn allowance<'a>(layers: &'a Layers, file: &str) -> Allowance<'a> {
                 rule: &r.rule,
                 kind: "cycles",
                 paths: texts(&r.roots),
+                when: None,
             });
         }
     }

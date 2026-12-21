@@ -200,7 +200,24 @@ pub fn check_rule(conventions: &Conventions, rule: &Rule, project: &Project) -> 
             rule,
             findings: Vec::new(),
         };
-        let dirs = project.dirs.iter().filter(|dir| rule.roots.holds(dir));
+        // A rule whatever imports narrow sees the files that import one of them, and the
+        // directories holding such a file. An import that does not resolve imports nothing.
+        let importing = |file: &str| {
+            !rule.narrowed()
+                || project.graph().modules.get(file).is_some_and(|module| {
+                    module.imports.keys().any(|t| rule.when_importing.holds(t))
+                        || (module.packages.iter())
+                            .any(|p| rule.when_importing_packages.contains(p))
+                })
+        };
+        let about_dirs = matches!(rule.check, Check::Structure { .. } | Check::Presence { .. });
+        let holding = |dir: &str| {
+            let prefix = format!("{dir}/");
+            (project.files.iter()).any(|f| (dir == "." || f.starts_with(&prefix)) && importing(f))
+        };
+        let dirs = (project.dirs.iter())
+            .filter(|dir| rule.roots.holds(dir))
+            .filter(|dir| !about_dirs || !rule.narrowed() || holding(dir));
         for dir in dirs {
             match &rule.check {
                 Check::Structure { .. } if skipped(dir) => {}
@@ -379,7 +396,6 @@ pub fn check_rule(conventions: &Conventions, rule: &Rule, project: &Project) -> 
                     file_pattern,
                     symbol,
                     imported_from,
-                    when_importing,
                     except,
                 } => {
                     for file in project.child_files(dir) {
@@ -388,14 +404,6 @@ pub fn check_rule(conventions: &Conventions, rule: &Rule, project: &Project) -> 
                             || except.holds(file)
                         {
                             continue;
-                        }
-                        if !when_importing.is_empty() {
-                            let imports = (project.graph().modules.get(file)).map(|module| {
-                                module.imports.keys().any(|t| when_importing.holds(t))
-                            });
-                            if imports != Some(true) {
-                                continue;
-                            }
                         }
                         let Some(facts) = project.facts(file) else {
                             continue;
@@ -686,6 +694,9 @@ pub fn check_rule(conventions: &Conventions, rule: &Rule, project: &Project) -> 
                     }
                 }
             }
+        }
+        if !about_dirs {
+            report.findings.retain(|finding| importing(&finding.file));
         }
         report.findings
     }

@@ -375,6 +375,22 @@
           "type": "boolean",
           "description": "Whether an import of types only counts.",
           "default": true
+        },
+        "whenDeclaring": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Only the files of `from` that open with one of these directives: `use client`.",
+          "default": []
+        },
+        "whenNotDeclaring": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Only the files of `from` that open with none of these directives.",
+          "default": []
         }
       },
       "required": [
@@ -449,6 +465,20 @@
         "includeTypeOnly": {
           "type": "boolean",
           "default": true
+        },
+        "whenDeclaring": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "whenNotDeclaring": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
         }
       },
       "required": [
@@ -511,6 +541,20 @@
         "includeTypeOnly": {
           "type": "boolean",
           "default": true
+        },
+        "whenDeclaring": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "whenNotDeclaring": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
         }
       },
       "required": [
@@ -632,6 +676,18 @@
               "$ref": "#/$defs/Globs",
               "description": "The directories it governs, as globs: `src/*` is each folder of `src`, `src/**`\nis `src` and every folder under it."
             },
+            "whenImporting": {
+              "$ref": "#/$defs/Globs",
+              "description": "Only the files that import one of these files; for a rule about directories,\nonly those holding such a file."
+            },
+            "whenImportingPackages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Only the files that import one of these packages, by name; for a rule about\ndirectories, only those holding such a file.",
+              "default": []
+            },
             "allowedSubfolders": {
               "type": [
                 "array",
@@ -717,6 +773,18 @@
               "$ref": "#/$defs/Globs",
               "description": "The directories it governs, as globs: `src/*` is each folder of `src`, `src/**`\nis `src` and every folder under it."
             },
+            "whenImporting": {
+              "$ref": "#/$defs/Globs",
+              "description": "Only the files that import one of these files; for a rule about directories,\nonly those holding such a file."
+            },
+            "whenImportingPackages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Only the files that import one of these packages, by name; for a rule about\ndirectories, only those holding such a file.",
+              "default": []
+            },
             "require": {
               "type": "array",
               "items": {
@@ -787,6 +855,18 @@
             "roots": {
               "$ref": "#/$defs/Globs",
               "description": "The directories it governs, as globs: `src/*` is each folder of `src`, `src/**`\nis `src` and every folder under it."
+            },
+            "whenImporting": {
+              "$ref": "#/$defs/Globs",
+              "description": "Only the files that import one of these files; for a rule about directories,\nonly those holding such a file."
+            },
+            "whenImportingPackages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Only the files that import one of these packages, by name; for a rule about\ndirectories, only those holding such a file.",
+              "default": []
             },
             "subfolders": {
               "type": "array",
@@ -882,6 +962,18 @@
               "$ref": "#/$defs/Globs",
               "description": "The directories it governs, as globs: `src/*` is each folder of `src`, `src/**`\nis `src` and every folder under it."
             },
+            "whenImporting": {
+              "$ref": "#/$defs/Globs",
+              "description": "Only the files that import one of these files; for a rule about directories,\nonly those holding such a file."
+            },
+            "whenImportingPackages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Only the files that import one of these packages, by name; for a rule about\ndirectories, only those holding such a file.",
+              "default": []
+            },
             "filePattern": {
               "type": "string",
               "description": "A regex of the file's name, whose named groups the name of the export takes."
@@ -953,6 +1045,18 @@
               "$ref": "#/$defs/Globs",
               "description": "The directories it governs, as globs: `src/*` is each folder of `src`, `src/**`\nis `src` and every folder under it."
             },
+            "whenImporting": {
+              "$ref": "#/$defs/Globs",
+              "description": "Only the files that import one of these files; for a rule about directories,\nonly those holding such a file."
+            },
+            "whenImportingPackages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Only the files that import one of these packages, by name; for a rule about\ndirectories, only those holding such a file.",
+              "default": []
+            },
             "filePattern": {
               "type": [
                 "string",
@@ -962,10 +1066,6 @@
             },
             "mustCall": {
               "$ref": "#/$defs/MustCall"
-            },
-            "whenImporting": {
-              "$ref": "#/$defs/Globs",
-              "description": "Only the files that import one of these files."
             },
             "except": {
               "type": "array",
@@ -1021,6 +1121,18 @@
             "roots": {
               "$ref": "#/$defs/Globs",
               "description": "The directories it governs, as globs: `src/*` is each folder of `src`, `src/**`\nis `src` and every folder under it."
+            },
+            "whenImporting": {
+              "$ref": "#/$defs/Globs",
+              "description": "Only the files that import one of these files; for a rule about directories,\nonly those holding such a file."
+            },
+            "whenImportingPackages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Only the files that import one of these packages, by name; for a rule about\ndirectories, only those holding such a file.",
+              "default": []
             },
             "forms": {
               "type": "array",
@@ -1097,6 +1209,18 @@
             "roots": {
               "$ref": "#/$defs/Globs",
               "description": "The directories it governs, as globs: `src/*` is each folder of `src`, `src/**`\nis `src` and every folder under it."
+            },
+            "whenImporting": {
+              "$ref": "#/$defs/Globs",
+              "description": "Only the files that import one of these files; for a rule about directories,\nonly those holding such a file."
+            },
+            "whenImportingPackages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Only the files that import one of these packages, by name; for a rule about\ndirectories, only those holding such a file.",
+              "default": []
             },
             "filePattern": {
               "type": [
@@ -1181,6 +1305,18 @@
               "$ref": "#/$defs/Globs",
               "description": "The directories it governs, as globs: `src/*` is each folder of `src`, `src/**`\nis `src` and every folder under it."
             },
+            "whenImporting": {
+              "$ref": "#/$defs/Globs",
+              "description": "Only the files that import one of these files; for a rule about directories,\nonly those holding such a file."
+            },
+            "whenImportingPackages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Only the files that import one of these packages, by name; for a rule about\ndirectories, only those holding such a file.",
+              "default": []
+            },
             "filePattern": {
               "type": "string",
               "description": "A regex of the name of the files that need a companion."
@@ -1238,6 +1374,18 @@
               "$ref": "#/$defs/Globs",
               "description": "The directories it governs, as globs: `src/*` is each folder of `src`, `src/**`\nis `src` and every folder under it."
             },
+            "whenImporting": {
+              "$ref": "#/$defs/Globs",
+              "description": "Only the files that import one of these files; for a rule about directories,\nonly those holding such a file."
+            },
+            "whenImportingPackages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Only the files that import one of these packages, by name; for a rule about\ndirectories, only those holding such a file.",
+              "default": []
+            },
             "filePattern": {
               "type": "string",
               "description": "A regex of the name of the files, whose named groups the path takes."
@@ -1294,6 +1442,18 @@
             "roots": {
               "$ref": "#/$defs/Globs",
               "description": "The directories it governs, as globs: `src/*` is each folder of `src`, `src/**`\nis `src` and every folder under it."
+            },
+            "whenImporting": {
+              "$ref": "#/$defs/Globs",
+              "description": "Only the files that import one of these files; for a rule about directories,\nonly those holding such a file."
+            },
+            "whenImportingPackages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Only the files that import one of these packages, by name; for a rule about\ndirectories, only those holding such a file.",
+              "default": []
             },
             "filePattern": {
               "type": "string",
@@ -1373,6 +1533,18 @@
             "roots": {
               "$ref": "#/$defs/Globs",
               "description": "The directories it governs, as globs: `src/*` is each folder of `src`, `src/**`\nis `src` and every folder under it."
+            },
+            "whenImporting": {
+              "$ref": "#/$defs/Globs",
+              "description": "Only the files that import one of these files; for a rule about directories,\nonly those holding such a file."
+            },
+            "whenImportingPackages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Only the files that import one of these packages, by name; for a rule about\ndirectories, only those holding such a file.",
+              "default": []
             },
             "require": {
               "type": "array",
@@ -1456,6 +1628,18 @@
               "$ref": "#/$defs/Globs",
               "description": "The directories it governs, as globs: `src/*` is each folder of `src`, `src/**`\nis `src` and every folder under it."
             },
+            "whenImporting": {
+              "$ref": "#/$defs/Globs",
+              "description": "Only the files that import one of these files; for a rule about directories,\nonly those holding such a file."
+            },
+            "whenImportingPackages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Only the files that import one of these packages, by name; for a rule about\ndirectories, only those holding such a file.",
+              "default": []
+            },
             "forbidDefault": {
               "type": "boolean",
               "description": "Whether it may not export a default.",
@@ -1525,6 +1709,18 @@
             "roots": {
               "$ref": "#/$defs/Globs",
               "description": "The directories it governs, as globs: `src/*` is each folder of `src`, `src/**`\nis `src` and every folder under it."
+            },
+            "whenImporting": {
+              "$ref": "#/$defs/Globs",
+              "description": "Only the files that import one of these files; for a rule about directories,\nonly those holding such a file."
+            },
+            "whenImportingPackages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Only the files that import one of these packages, by name; for a rule about\ndirectories, only those holding such a file.",
+              "default": []
             }
           },
           "required": [
@@ -1572,6 +1768,18 @@
             "roots": {
               "$ref": "#/$defs/Globs",
               "description": "The directories it governs, as globs: `src/*` is each folder of `src`, `src/**`\nis `src` and every folder under it."
+            },
+            "whenImporting": {
+              "$ref": "#/$defs/Globs",
+              "description": "Only the files that import one of these files; for a rule about directories,\nonly those holding such a file."
+            },
+            "whenImportingPackages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Only the files that import one of these packages, by name; for a rule about\ndirectories, only those holding such a file.",
+              "default": []
             },
             "callee": {
               "type": "string",

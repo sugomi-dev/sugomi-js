@@ -196,6 +196,23 @@ fn applying<'a>(rules: &'a Rules, file: &str) -> Vec<(About<'a>, String)> {
                 "reaching" => format!("may not reach {paths}, even through other files"),
                 _ => "may not be in an import loop".to_string(),
             };
+            let mut narrowed = Vec::new();
+            if let Some(when) = rule.when {
+                if !when.declaring.is_empty() {
+                    narrowed.push(format!(
+                        "opens with \"{}\"",
+                        when.declaring.join("\" or \"")
+                    ));
+                }
+                if !when.not_declaring.is_empty() {
+                    let directives = when.not_declaring.join("\" or \"");
+                    narrowed.push(format!("does not open with \"{directives}\""));
+                }
+            }
+            let said = match narrowed.is_empty() {
+                true => said,
+                false => format!("{said}, when it {}", narrowed.join(" and ")),
+            };
             let about = about.iter().find(|a| a.id == rule.rule.id).expect("a rule");
             applying.push((about.clone(), said));
         }

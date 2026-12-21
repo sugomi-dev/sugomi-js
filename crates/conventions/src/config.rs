@@ -93,10 +93,29 @@ macro_rules! rule {
             /// The directories it governs, as globs: `src/*` is each folder of `src`, `src/**`
             /// is `src` and every folder under it.
             pub roots: Globs,
+            /// Only the files that import one of these files; for a rule about directories,
+            /// only those holding such a file.
+            #[serde(default)]
+            pub when_importing: Globs,
+            /// Only the files that import one of these packages, by name; for a rule about
+            /// directories, only those holding such a file.
+            #[serde(default)]
+            pub when_importing_packages: Vec<String>,
             $($fields)*
         }
     };
 }
+
+/// What every rule says about itself, whatever its type: id, level, why, decision, roots, and
+/// the imports that narrow it.
+type About<'a> = (
+    &'a Option<String>,
+    Level,
+    &'a Option<String>,
+    &'a Option<String>,
+    &'a Globs,
+    (&'a Globs, &'a Vec<String>),
+);
 
 /// A rule of `conventions`, by its `type`.
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -119,30 +138,120 @@ pub enum RuleConfig {
 }
 
 impl RuleConfig {
-    fn about(
-        &self,
-    ) -> (
-        &Option<String>,
-        Level,
-        &Option<String>,
-        &Option<String>,
-        &Globs,
-    ) {
+    fn about(&self) -> About<'_> {
         match self {
-            Self::Structure(r) => (&r.id, r.level, &r.why, &r.decision, &r.roots),
-            Self::Presence(r) => (&r.id, r.level, &r.why, &r.decision, &r.roots),
-            Self::SpecPair(r) => (&r.id, r.level, &r.why, &r.decision, &r.roots),
-            Self::Naming(r) => (&r.id, r.level, &r.why, &r.decision, &r.roots),
-            Self::CallObligation(r) => (&r.id, r.level, &r.why, &r.decision, &r.roots),
-            Self::NoPassthrough(r) => (&r.id, r.level, &r.why, &r.decision, &r.roots),
-            Self::Chokepoint(r) => (&r.id, r.level, &r.why, &r.decision, &r.roots),
-            Self::Pair(r) => (&r.id, r.level, &r.why, &r.decision, &r.roots),
-            Self::Mirror(r) => (&r.id, r.level, &r.why, &r.decision, &r.roots),
-            Self::Frontmatter(r) => (&r.id, r.level, &r.why, &r.decision, &r.roots),
-            Self::Metadata(r) => (&r.id, r.level, &r.why, &r.decision, &r.roots),
-            Self::ExportShape(r) => (&r.id, r.level, &r.why, &r.decision, &r.roots),
-            Self::Frozen(r) => (&r.id, r.level, &r.why, &r.decision, &r.roots),
-            Self::CallMatchesExport(r) => (&r.id, r.level, &r.why, &r.decision, &r.roots),
+            Self::Structure(r) => (
+                &r.id,
+                r.level,
+                &r.why,
+                &r.decision,
+                &r.roots,
+                (&r.when_importing, &r.when_importing_packages),
+            ),
+            Self::Presence(r) => (
+                &r.id,
+                r.level,
+                &r.why,
+                &r.decision,
+                &r.roots,
+                (&r.when_importing, &r.when_importing_packages),
+            ),
+            Self::SpecPair(r) => (
+                &r.id,
+                r.level,
+                &r.why,
+                &r.decision,
+                &r.roots,
+                (&r.when_importing, &r.when_importing_packages),
+            ),
+            Self::Naming(r) => (
+                &r.id,
+                r.level,
+                &r.why,
+                &r.decision,
+                &r.roots,
+                (&r.when_importing, &r.when_importing_packages),
+            ),
+            Self::CallObligation(r) => (
+                &r.id,
+                r.level,
+                &r.why,
+                &r.decision,
+                &r.roots,
+                (&r.when_importing, &r.when_importing_packages),
+            ),
+            Self::NoPassthrough(r) => (
+                &r.id,
+                r.level,
+                &r.why,
+                &r.decision,
+                &r.roots,
+                (&r.when_importing, &r.when_importing_packages),
+            ),
+            Self::Chokepoint(r) => (
+                &r.id,
+                r.level,
+                &r.why,
+                &r.decision,
+                &r.roots,
+                (&r.when_importing, &r.when_importing_packages),
+            ),
+            Self::Pair(r) => (
+                &r.id,
+                r.level,
+                &r.why,
+                &r.decision,
+                &r.roots,
+                (&r.when_importing, &r.when_importing_packages),
+            ),
+            Self::Mirror(r) => (
+                &r.id,
+                r.level,
+                &r.why,
+                &r.decision,
+                &r.roots,
+                (&r.when_importing, &r.when_importing_packages),
+            ),
+            Self::Frontmatter(r) => (
+                &r.id,
+                r.level,
+                &r.why,
+                &r.decision,
+                &r.roots,
+                (&r.when_importing, &r.when_importing_packages),
+            ),
+            Self::Metadata(r) => (
+                &r.id,
+                r.level,
+                &r.why,
+                &r.decision,
+                &r.roots,
+                (&r.when_importing, &r.when_importing_packages),
+            ),
+            Self::ExportShape(r) => (
+                &r.id,
+                r.level,
+                &r.why,
+                &r.decision,
+                &r.roots,
+                (&r.when_importing, &r.when_importing_packages),
+            ),
+            Self::Frozen(r) => (
+                &r.id,
+                r.level,
+                &r.why,
+                &r.decision,
+                &r.roots,
+                (&r.when_importing, &r.when_importing_packages),
+            ),
+            Self::CallMatchesExport(r) => (
+                &r.id,
+                r.level,
+                &r.why,
+                &r.decision,
+                &r.roots,
+                (&r.when_importing, &r.when_importing_packages),
+            ),
         }
     }
 }
@@ -226,9 +335,6 @@ rule! {
         #[serde(default)]
         file_pattern: Option<String>,
         must_call: MustCall,
-        /// Only the files that import one of these files.
-        #[serde(default)]
-        when_importing: Globs,
         #[serde(default)]
         except: Vec<String>,
     }
@@ -523,7 +629,19 @@ pub struct Rule {
     pub why: Option<String>,
     pub decision: Option<String>,
     pub roots: Scope,
+    /// Only the files that import one of these files (or, for a rule about directories, the
+    /// directories holding one).
+    pub when_importing: Files,
+    /// The same, of packages by name.
+    pub when_importing_packages: Vec<String>,
     pub check: Check,
+}
+
+impl Rule {
+    /// Whether what the file imports narrows the rule.
+    pub fn narrowed(&self) -> bool {
+        !self.when_importing.is_empty() || !self.when_importing_packages.is_empty()
+    }
 }
 
 /// What a compiled rule asks.
@@ -560,7 +678,6 @@ pub enum Check {
         file_pattern: Option<Regex>,
         symbol: String,
         imported_from: Option<String>,
-        when_importing: Files,
         except: Files,
     },
     NoPassthrough {
@@ -690,9 +807,11 @@ impl Conventions {
     fn compile(config: Config) -> Result<Self, String> {
         let mut rules = Vec::new();
         for (index, rule) in config.rules.into_iter().enumerate() {
-            let (id, level, why, decision, roots) = rule.about();
+            let (id, level, why, decision, roots, (importing, packages)) = rule.about();
             let (id, why, decision) = (id.clone(), why.clone(), decision.clone());
             let roots = Scope::new(roots.list())?;
+            let when_importing = Files::new(importing.list())?;
+            let when_importing_packages = packages.clone();
             let check = Self::check(rule)?;
             let id = id.unwrap_or_else(|| format!("{}[{index}]", check.kind()));
             if rules.iter().any(|r: &Rule| r.id == id) {
@@ -704,6 +823,8 @@ impl Conventions {
                 why,
                 decision,
                 roots,
+                when_importing,
+                when_importing_packages,
                 check,
             });
         }
@@ -811,14 +932,12 @@ impl Conventions {
             RuleConfig::CallObligation(CallObligation {
                 file_pattern,
                 must_call,
-                when_importing,
                 except,
                 ..
             }) => Check::CallObligation {
                 file_pattern: optional(file_pattern)?,
                 symbol: must_call.symbol,
                 imported_from: must_call.imported_from,
-                when_importing: Files::new(when_importing.list())?,
                 except: Files::new(&except)?,
             },
             RuleConfig::NoPassthrough(NoPassthrough {

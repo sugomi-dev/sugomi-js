@@ -880,3 +880,23 @@ fn check_counts_deadlines_from_the_day_it_is_given() {
     );
     assert_eq!(check(dir.path(), &["--as-of", "x"], "").0, 2);
 }
+
+#[test]
+fn describe_says_which_directives_narrow_a_layers_rule() {
+    let dir = project(
+        r#"{ "layers": {
+            "forbid": [{ "id": "client", "from": "app", "to": "db", "whenDeclaring": ["use client"] }],
+            "allow": [{ "id": "server", "from": "app", "only": "lib", "whenNotDeclaring": ["use client", "use dom"] }],
+            "reaching": [{ "id": "both", "from": "app", "to": "db", "whenDeclaring": ["use client"], "whenNotDeclaring": ["use dom"] }]
+        } }"#,
+        &[],
+    );
+    let (_, out, _) = run(dir.path(), &["describe", "app/page.tsx"]);
+    for says in [
+        "client (layers forbid): may not import db, when it opens with \"use client\"\n",
+        "server (layers allow): may import only lib, when it does not open with \"use client\" or \"use dom\"\n",
+        "both (layers reaching): may not reach db, even through other files, when it opens with \"use client\" and does not open with \"use dom\"\n",
+    ] {
+        assert!(out.contains(says), "{says}\n{out}");
+    }
+}

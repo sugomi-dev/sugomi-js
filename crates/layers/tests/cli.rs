@@ -674,3 +674,48 @@ fn filters_narrow_the_report_and_a_bad_ref_is_an_error() {
     assert_eq!(code, 2);
     assert!(err.starts_with("error: "), "{err}");
 }
+
+#[test]
+fn a_rule_may_see_only_the_files_that_open_with_a_directive() {
+    let dir = project(
+        r#"{
+            "forbid": [
+                { "id": "client-no-db", "from": "app", "to": "db", "whenDeclaring": ["use client"] },
+                { "id": "server-no-dom", "from": "app", "packages": ["react-dom"],
+                  "whenNotDeclaring": ["use client"] }
+            ],
+            "allow": [
+                { "id": "client-only-ui", "from": "app", "only": ["ui", "db"], "whenDeclaring": ["use client"] }
+            ],
+            "reaching": [
+                { "id": "client-never-reaches-db", "from": "app", "to": "db", "whenDeclaring": ["use client"] }
+            ]
+        }"#,
+        &[
+            (
+                "app/client.tsx",
+                "'use client';\nimport '../db/pool';\nimport 'react-dom';",
+            ),
+            (
+                "app/server.tsx",
+                "import '../db/pool';\nimport 'react-dom';\nimport '../lib/x';",
+            ),
+            ("lib/x.ts", "import '../db/pool';"),
+            ("app/widget.tsx", "\"use client\";\nimport '../lib/x';"),
+            ("db/pool.ts", ""),
+            (
+                "package.json",
+                r#"{ "dependencies": { "react-dom": "1" } }"#,
+            ),
+        ],
+    );
+    assert_eq!(
+        forbidden(dir.path()),
+        "app/client.tsx:2 imports db/pool.ts (client-no-db)\n\
+         app/server.tsx:2 imports react-dom (server-no-dom)\n\
+         app/widget.tsx:2 reaches db/pool.ts: app/widget.tsx → lib/x.ts → db/pool.ts \
+         (client-never-reaches-db)\n\
+         app/widget.tsx:2 imports lib/x.ts, which allow.only leaves out (client-only-ui)\n\
+         \nerrors: 4, warnings: 0\n"
+    );
+}
