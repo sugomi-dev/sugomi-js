@@ -1,6 +1,6 @@
 {
-  "crates/prunr": "0.10.1",
+  "crates/prunr": "0.11.0",
   "crates/envdrift": "0.1.0",
-  "crates/modmap": "0.1.0",
-  "crates/sugomi": "0.0.0"
+  "crates/modmap": "0.2.0",
+  "crates/sugomi": "0.1.0"
 }
