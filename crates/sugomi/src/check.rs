@@ -79,7 +79,8 @@ pub fn file(rules: &Rules, root: &Path, file: &str, text: Option<&str>) -> Resul
 /// `path` from the root of the project: as written when relative, or under `root` when absolute.
 pub fn relative(root: &Path, path: &str) -> Result<String, String> {
     let path = Path::new(path);
-    let inside = match path.is_absolute() {
+    // `/x` has a root without a drive on Windows: it is no path from the root of the project.
+    let inside = match path.has_root() {
         false => Some(path.to_path_buf()),
         true => (path.strip_prefix(root).ok())
             .or_else(|| path.strip_prefix(dunce::canonicalize(root).ok()?).ok())
