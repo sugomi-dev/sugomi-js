@@ -112,6 +112,12 @@ rule! {
         /// Whether an import of types only counts.
         #[serde(default = "yes")]
         pub include_type_only: bool,
+        /// Only the files of `from` that open with one of these directives: `use client`.
+        #[serde(default)]
+        pub when_declaring: Vec<String>,
+        /// Only the files of `from` that open with none of these directives.
+        #[serde(default)]
+        pub when_not_declaring: Vec<String>,
     }
 }
 
@@ -128,6 +134,10 @@ rule! {
         pub except_from: Vec<String>,
         #[serde(default = "yes")]
         pub include_type_only: bool,
+        #[serde(default)]
+        pub when_declaring: Vec<String>,
+        #[serde(default)]
+        pub when_not_declaring: Vec<String>,
     }
 }
 
@@ -143,6 +153,10 @@ rule! {
         pub except_to: Vec<String>,
         #[serde(default = "yes")]
         pub include_type_only: bool,
+        #[serde(default)]
+        pub when_declaring: Vec<String>,
+        #[serde(default)]
+        pub when_not_declaring: Vec<String>,
     }
 }
 
@@ -161,7 +175,7 @@ fn yes() -> bool {
 
 /// A glob, or else a name that holds itself and what is under it (`service` holds
 /// `service/user.js`, `axios` holds `axios/lib/x`).
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Pattern {
     /// As written, without a leading `./` or a trailing `/`.
     pub text: String,
@@ -220,10 +234,34 @@ pub struct Rule {
     pub decision: Option<String>,
 }
 
+/// The directives a file must open with (any of `declaring`) and may not (any of
+/// `not_declaring`) for a rule to see it as one of its `from`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct When {
+    pub declaring: Vec<String>,
+    pub not_declaring: Vec<String>,
+}
+
+impl When {
+    fn new(declaring: &[String], not_declaring: &[String]) -> Self {
+        Self {
+            declaring: declaring.to_vec(),
+            not_declaring: not_declaring.to_vec(),
+        }
+    }
+
+    /// Whether a file that opens with `directives` is one the rule sees.
+    pub fn holds(&self, directives: &std::collections::BTreeSet<String>) -> bool {
+        (self.declaring.is_empty() || self.declaring.iter().any(|d| directives.contains(d)))
+            && !self.not_declaring.iter().any(|d| directives.contains(d))
+    }
+}
+
 /// A rule of `forbid`, compiled.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct ForbidRule {
     pub rule: Rule,
+    pub when: When,
     pub from: Vec<Pattern>,
     pub to: Vec<Pattern>,
     pub packages: Vec<Pattern>,
@@ -233,9 +271,10 @@ pub struct ForbidRule {
 }
 
 /// A rule of `allow`, compiled.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct AllowRule {
     pub rule: Rule,
+    pub when: When,
     pub from: Vec<Pattern>,
     pub only: Vec<Pattern>,
     pub packages: Option<Vec<Pattern>>,
@@ -244,9 +283,10 @@ pub struct AllowRule {
 }
 
 /// A rule of `reaching`, compiled.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct ReachingRule {
     pub rule: Rule,
+    pub when: When,
     pub from: Vec<Pattern>,
     pub to: Vec<Pattern>,
     pub except_from: Vec<Pattern>,
@@ -255,7 +295,7 @@ pub struct ReachingRule {
 }
 
 /// A rule of `cycles`, compiled.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct CyclesRule {
     pub rule: Rule,
     pub roots: Vec<Pattern>,
@@ -263,7 +303,7 @@ pub struct CyclesRule {
 }
 
 /// The `layers` section, compiled.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Layers {
     /// The layers from the top down, those side by side together.
     pub order: Vec<Vec<Pattern>>,
@@ -275,6 +315,38 @@ pub struct Layers {
 }
 
 impl Layers {
+    /// These layers with the rule `id` alone, and no order: what checking that rule needs.
+    pub fn only(&self, id: &str) -> Self {
+        Self {
+            order: Vec::new(),
+            forbid: self
+                .forbid
+                .iter()
+                .filter(|r| r.rule.id == id)
+                .cloned()
+                .collect(),
+            allow: self
+                .allow
+                .iter()
+                .filter(|r| r.rule.id == id)
+                .cloned()
+                .collect(),
+            reaching: self
+                .reaching
+                .iter()
+                .filter(|r| r.rule.id == id)
+                .cloned()
+                .collect(),
+            cycles: self
+                .cycles
+                .iter()
+                .filter(|r| r.rule.id == id)
+                .cloned()
+                .collect(),
+            ignore: self.ignore.clone(),
+        }
+    }
+
     /// Reads the `layers` section of the `sugomi.json` at `root`, and checks that its rules
     /// keep decisions it declares.
     pub fn load(root: &Path) -> Result<Self, String> {
@@ -311,6 +383,7 @@ impl Layers {
             .map(|(index, rule)| {
                 Ok(ForbidRule {
                     rule: rule.rule("forbid", index),
+                    when: When::new(&rule.when_declaring, &rule.when_not_declaring),
                     from: patterns(rule.from.list())?,
                     to: patterns(rule.to.list())?,
                     packages: packages(&rule.packages)?,
@@ -324,6 +397,7 @@ impl Layers {
             .map(|(index, rule)| {
                 Ok(AllowRule {
                     rule: rule.rule("allow", index),
+                    when: When::new(&rule.when_declaring, &rule.when_not_declaring),
                     from: patterns(rule.from.list())?,
                     only: patterns(rule.only.list())?,
                     packages: rule.packages.as_deref().map(packages).transpose()?,
@@ -336,6 +410,7 @@ impl Layers {
             .map(|(index, rule)| {
                 Ok(ReachingRule {
                     rule: rule.rule("reaching", index),
+                    when: When::new(&rule.when_declaring, &rule.when_not_declaring),
                     from: patterns(rule.from.list())?,
                     to: patterns(rule.to.list())?,
                     except_from: patterns(&rule.except_from)?,

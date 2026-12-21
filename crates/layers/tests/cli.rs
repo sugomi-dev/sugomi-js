@@ -534,6 +534,36 @@ fn reaching_follows_the_chain_but_leaves_direct_imports_to_forbid() {
 }
 
 #[test]
+fn reaching_stops_at_the_first_file_it_forbids_and_goes_through_the_ones_it_tolerates() {
+    // An app reaching another app: within one app every file is forbidden ground, so the
+    // chains inside it are direct imports of forbidden files, never reported here.
+    let dir = project(
+        r#"{ "reaching": [{ "id": "apart", "from": "apps/*/src/**", "to": "apps/*/src/**", "exceptTo": ["apps/web"] }] }"#,
+        &[
+            ("apps/a/src/x.ts", "import './y';"),
+            ("apps/a/src/y.ts", "import './z';"),
+            ("apps/a/src/z.ts", ""),
+            ("apps/a/src/p.ts", "import '../../../packages/q';"),
+            ("packages/q.ts", "import '../apps/b/src/r';"),
+            ("apps/b/src/r.ts", "import './deeper';"),
+            ("apps/b/src/deeper.ts", ""),
+            ("apps/a/src/s.ts", "import '../../b/src/t';"),
+            ("apps/b/src/t.ts", "import './r';"),
+            ("apps/a/src/e.ts", "import '../../web/src/w';"),
+            ("apps/web/src/w.ts", "import '../../b/src/r';"),
+        ],
+    );
+    assert_eq!(
+        forbidden(dir.path()),
+        "apps/a/src/e.ts:1 reaches apps/b/src/r.ts: apps/a/src/e.ts → apps/web/src/w.ts → \
+         apps/b/src/r.ts (apart)\n\
+         apps/a/src/p.ts:1 reaches apps/b/src/r.ts: apps/a/src/p.ts → packages/q.ts → \
+         apps/b/src/r.ts (apart)\n\
+         \nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
 fn every_file_of_an_import_loop_is_reported_with_its_shortest_loop() {
     let dir = project(
         r#"{ "cycles": [
@@ -643,4 +673,49 @@ fn filters_narrow_the_report_and_a_bad_ref_is_an_error() {
     let (code, _, err) = run(dir.path(), &["--since", "main"]);
     assert_eq!(code, 2);
     assert!(err.starts_with("error: "), "{err}");
+}
+
+#[test]
+fn a_rule_may_see_only_the_files_that_open_with_a_directive() {
+    let dir = project(
+        r#"{
+            "forbid": [
+                { "id": "client-no-db", "from": "app", "to": "db", "whenDeclaring": ["use client"] },
+                { "id": "server-no-dom", "from": "app", "packages": ["react-dom"],
+                  "whenNotDeclaring": ["use client"] }
+            ],
+            "allow": [
+                { "id": "client-only-ui", "from": "app", "only": ["ui", "db"], "whenDeclaring": ["use client"] }
+            ],
+            "reaching": [
+                { "id": "client-never-reaches-db", "from": "app", "to": "db", "whenDeclaring": ["use client"] }
+            ]
+        }"#,
+        &[
+            (
+                "app/client.tsx",
+                "'use client';\nimport '../db/pool';\nimport 'react-dom';",
+            ),
+            (
+                "app/server.tsx",
+                "import '../db/pool';\nimport 'react-dom';\nimport '../lib/x';",
+            ),
+            ("lib/x.ts", "import '../db/pool';"),
+            ("app/widget.tsx", "\"use client\";\nimport '../lib/x';"),
+            ("db/pool.ts", ""),
+            (
+                "package.json",
+                r#"{ "dependencies": { "react-dom": "1" } }"#,
+            ),
+        ],
+    );
+    assert_eq!(
+        forbidden(dir.path()),
+        "app/client.tsx:2 imports db/pool.ts (client-no-db)\n\
+         app/server.tsx:2 imports react-dom (server-no-dom)\n\
+         app/widget.tsx:2 reaches db/pool.ts: app/widget.tsx → lib/x.ts → db/pool.ts \
+         (client-never-reaches-db)\n\
+         app/widget.tsx:2 imports lib/x.ts, which allow.only leaves out (client-only-ui)\n\
+         \nerrors: 4, warnings: 0\n"
+    );
 }

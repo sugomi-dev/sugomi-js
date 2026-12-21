@@ -115,6 +115,18 @@ pub fn list() -> Value {
             }}),
         ),
         (
+            "impact",
+            "What moving a file, a folder or the folders a glob matches would change: the rules \
+             that would start and stop applying, the files that import it and which imports \
+             would newly cross a boundary, the imports to rewrite, and the files importing a \
+             module named only at runtime. Use it before you move or rename a file; to carry \
+             the move out, ask the user to run `sugomi impact <path> --to <path> --apply`.",
+            json!({"type": "object", "properties": {
+                "path": {"type": "string", "description": "A file, a folder or a glob of folders, from the root of the project."},
+                "to": {"type": "string", "description": "Where it goes: a path from the root, or for a folder a step that starts with `.` (`../calcs`)."},
+            }, "required": ["path", "to"]}),
+        ),
+        (
             "decisions",
             "The architecture decisions of sugomi.json: what each chose, why, what it \
              rejected and why not, and the rules that keep it. With id, one decision in full. \
@@ -172,6 +184,7 @@ pub fn call(root: &Path, params: &Value) -> Result<Value, String> {
         "describe" => described(root, arguments, crate::describe::describe),
         "scaffold" => described(root, arguments, crate::describe::scaffold),
         "check" => check(root, arguments),
+        "impact" => impact(root, arguments),
         "decisions" => decisions(root, arguments),
         "env" => env(root, arguments),
         "map" => map(root, arguments),
@@ -360,6 +373,19 @@ fn check(root: &Path, arguments: &Value) -> Answer {
     }
     let mut input = text.unwrap_or_default().as_bytes();
     command(&mut |out, err| crate::check::run(&args, root, &mut input, out, err))
+}
+
+fn impact(root: &Path, arguments: &Value) -> Answer {
+    let (Some(path), Some(to)) = (arguments["path"].as_str(), arguments["to"].as_str()) else {
+        return Err("path and to: paths from the root of the project are needed".into());
+    };
+    let args = [
+        normalize(path),
+        "--to".into(),
+        normalize(to),
+        "--json".into(),
+    ];
+    command(&mut |out, err| crate::impact::run(&args, root, out, err))
 }
 
 fn decisions(root: &Path, arguments: &Value) -> Answer {

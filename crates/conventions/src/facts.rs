@@ -7,9 +7,9 @@ use std::path::Path;
 
 use oxc_ast::AstKind;
 use oxc_ast::ast::{
-    ArrowFunctionBody, BindingPattern, Class, Declaration, Expression, FormalParameters,
-    FunctionBody, ImportDeclarationSpecifier, ImportOrExportKind, ModuleExportName, Statement,
-    StaticMemberExpression, TSType, TSTypeName, VariableDeclarationKind,
+    BindingPattern, Class, Declaration, Expression, FormalParameters, FunctionBody,
+    ImportDeclarationSpecifier, ImportOrExportKind, ModuleExportName, Statement,
+    StaticMemberExpression, TSType, TSTypeAnnotation, TSTypeName, VariableDeclarationKind,
 };
 use oxc_span::GetSpan;
 
@@ -25,6 +25,10 @@ pub struct Export {
     pub annotations: Vec<String>,
     /// How it only forwards another module, if it does: `reexport`, `alias` or `wrapper`.
     pub forward: Option<&'static str>,
+    /// Whether it is a function: declared, or a function or an arrow bound to a name.
+    pub callable: bool,
+    /// The return type a callable declares, whitespace removed.
+    pub returns: Option<String>,
 }
 
 /// The facts of a file.
@@ -39,6 +43,11 @@ pub struct Facts {
     pub reads: BTreeMap<String, u32>,
     /// The JSX elements it renders, each at its first line.
     pub renders: BTreeMap<String, u32>,
+    /// The line of its `export default`, if it has one.
+    pub default: Option<u32>,
+    /// Each call with an argument that is a string literal: what it calls, its arguments (the
+    /// text of each literal, `None` for anything else) and its line.
+    pub named: Vec<(String, Vec<Option<String>>, u32)>,
 }
 
 impl Facts {
@@ -71,6 +80,14 @@ pub fn analyze(source: &str, path: &Path) -> Result<Facts, String> {
         for node in semantic.nodes().iter() {
             let (map, name, start) = match node.kind() {
                 AstKind::CallExpression(call) => {
+                    let args: Vec<Option<String>> = (call.arguments.iter())
+                        .map(|argument| literal(argument.as_expression()?))
+                        .collect();
+                    if let (Some(callee), true) =
+                        (dotted(&call.callee), args.iter().any(Option::is_some))
+                    {
+                        facts.named.push((callee, args, line(call.span.start)));
+                    }
                     (&mut facts.calls, dotted(&call.callee), call.span.start)
                 }
                 AstKind::NewExpression(new) => {
@@ -97,6 +114,19 @@ pub fn analyze(source: &str, path: &Path) -> Result<Facts, String> {
                 .split_whitespace()
                 .collect()
         };
+        // The names the file imports: what an alias or a wrapper forwards.
+        let imported: BTreeSet<&str> = (program.body.iter())
+            .filter_map(|statement| match statement {
+                Statement::ImportDeclaration(import) => Some(import),
+                _ => None,
+            })
+            .flat_map(|import| import.specifiers.iter().flatten())
+            .map(|specifier| match specifier {
+                ImportDeclarationSpecifier::ImportSpecifier(s) => s.local.name.as_str(),
+                ImportDeclarationSpecifier::ImportDefaultSpecifier(s) => s.local.name.as_str(),
+                ImportDeclarationSpecifier::ImportNamespaceSpecifier(s) => s.local.name.as_str(),
+            })
+            .collect();
         let mut declared: BTreeMap<String, Export> = BTreeMap::new();
         let mut exported: Vec<(String, String)> = Vec::new();
         let mut exports: Vec<Export> = Vec::new();
@@ -114,7 +144,10 @@ pub fn analyze(source: &str, path: &Path) -> Result<Facts, String> {
                     }
                 }
                 Statement::ExportDeclaration(export) => {
-                    exports.extend(declarations(&export.declaration, &text));
+                    exports.extend(declarations(&export.declaration, &text, &imported));
+                }
+                Statement::ExportDefaultDeclaration(export) => {
+                    facts.default = Some(line(export.span.start));
                 }
                 Statement::ExportNamedDeclaration(export) => {
                     for specifier in &export.specifiers {
@@ -131,6 +164,8 @@ pub fn analyze(source: &str, path: &Path) -> Result<Facts, String> {
                             tags: BTreeSet::from([if types { "type" } else { "reexport" }]),
                             annotations: Vec::new(),
                             forward: Some("reexport"),
+                            callable: false,
+                            returns: None,
                         });
                     }
                 }
@@ -144,11 +179,13 @@ pub fn analyze(source: &str, path: &Path) -> Result<Facts, String> {
                         tags: BTreeSet::from(["reexport"]),
                         annotations: Vec::new(),
                         forward: Some("reexport"),
+                        callable: false,
+                        returns: None,
                     });
                 }
                 _ => {
                     if let Some(declaration) = statement.as_declaration() {
-                        for export in declarations(declaration, &text) {
+                        for export in declarations(declaration, &text, &imported) {
                             declared.insert(export.name.clone(), export);
                         }
                     }
@@ -167,6 +204,8 @@ pub fn analyze(source: &str, path: &Path) -> Result<Facts, String> {
                     tags: BTreeSet::from(["reexport"]),
                     annotations: Vec::new(),
                     forward: facts.imports.contains_key(&local).then_some("reexport"),
+                    callable: false,
+                    returns: None,
                 },
             };
             exports.push(export);
@@ -174,6 +213,21 @@ pub fn analyze(source: &str, path: &Path) -> Result<Facts, String> {
         facts.exports = exports;
         facts
     })
+}
+
+/// The text of a string literal, or of a template with nothing interpolated.
+fn literal(expression: &Expression) -> Option<String> {
+    match expression.without_parentheses() {
+        Expression::StringLiteral(text) => Some(text.value.display().to_string()),
+        Expression::TemplateLiteral(template) if template.expressions.is_empty() => Some(
+            template
+                .quasis
+                .iter()
+                .map(|q| q.value.raw.as_str())
+                .collect(),
+        ),
+        _ => None,
+    }
 }
 
 fn export_name(name: &ModuleExportName) -> String {
@@ -197,12 +251,26 @@ fn member_dotted(member: &StaticMemberExpression) -> Option<String> {
 }
 
 /// The bindings a declaration makes, as exports.
-fn declarations(declaration: &Declaration, text: &dyn Fn(oxc_span::Span) -> String) -> Vec<Export> {
+fn declarations(
+    declaration: &Declaration,
+    text: &dyn Fn(oxc_span::Span) -> String,
+    imported: &BTreeSet<&str>,
+) -> Vec<Export> {
+    let imported_root = |expression: &Expression| {
+        dotted(expression).is_some_and(|name| {
+            imported.contains(name.split('.').next().expect("a name has a first part"))
+        })
+    };
     let export = |name: &str, tag: &'static str, annotations: Vec<String>, forward| Export {
         name: name.to_string(),
         tags: BTreeSet::from([tag]),
         annotations,
         forward,
+        callable: false,
+        returns: None,
+    };
+    let returns = |annotation: &Option<oxc_allocator::Box<TSTypeAnnotation>>| {
+        (annotation.as_ref()).map(|annotation| text(annotation.type_annotation.span()))
     };
     match declaration {
         Declaration::VariableDeclaration(variables) => {
@@ -223,20 +291,14 @@ fn declarations(declaration: &Declaration, text: &dyn Fn(oxc_span::Span) -> Stri
                 match &declarator.init {
                     Some(Expression::ArrowFunctionExpression(arrow)) => {
                         export.tags.insert("arrow");
-                        if wraps_arrow(&arrow.params, &arrow.body) {
-                            export.forward = Some("wrapper");
-                        }
+                        export.callable = true;
+                        export.returns = returns(&arrow.return_type);
                     }
                     Some(Expression::FunctionExpression(function)) => {
-                        if let Some(body) = &function.body
-                            && wraps(&function.params, body)
-                        {
-                            export.forward = Some("wrapper");
-                        }
+                        export.callable = true;
+                        export.returns = returns(&function.return_type);
                     }
-                    Some(Expression::Identifier(_) | Expression::StaticMemberExpression(_)) => {
-                        export.forward = Some("alias");
-                    }
+                    Some(init) if imported_root(init) => export.forward = Some("alias"),
                     _ => {}
                 }
                 exports.push(export);
@@ -245,17 +307,22 @@ fn declarations(declaration: &Declaration, text: &dyn Fn(oxc_span::Span) -> Stri
         }
         Declaration::FunctionDeclaration(function) => {
             let wrapper = (function.body.as_ref())
-                .is_some_and(|body| wraps(&function.params, body))
+                .is_some_and(|body| wraps(&function.params, body, imported))
                 .then_some("wrapper");
             (function.id.iter())
-                .map(|id| export(&id.name, "function", Vec::new(), wrapper))
+                .map(|id| Export {
+                    callable: true,
+                    returns: returns(&function.return_type),
+                    ..export(&id.name, "function", Vec::new(), wrapper)
+                })
                 .collect()
         }
         Declaration::ClassDeclaration(class) => class_export(class, text).into_iter().collect(),
         Declaration::TSTypeAliasDeclaration(alias) => {
             let forward = matches!(&alias.type_annotation, TSType::TSTypeReference(reference)
                 if reference.type_arguments.is_none()
-                    && matches!(reference.type_name, TSTypeName::IdentifierReference(_)))
+                    && matches!(&reference.type_name, TSTypeName::IdentifierReference(name)
+                        if imported.contains(name.name.as_str())))
             .then_some("alias");
             vec![export(&alias.id.name, "type", Vec::new(), forward)]
         }
@@ -276,34 +343,29 @@ fn class_export(class: &Class, text: &dyn Fn(oxc_span::Span) -> String) -> Optio
         tags: BTreeSet::from(["class"]),
         annotations: class.implements.iter().map(|i| text(i.span)).collect(),
         forward: None,
+        callable: false,
+        returns: None,
     })
 }
 
-fn wraps_arrow(params: &FormalParameters, body: &ArrowFunctionBody) -> bool {
-    match body {
-        ArrowFunctionBody::FunctionBody(body) => wraps(params, body),
-        _ => calls_with(
-            params,
-            body.as_expression()
-                .expect("an arrow's body is an expression"),
-        ),
-    }
-}
-
-/// Whether a function only calls another with its own parameters, in order: `(a, b) => f(a, b)`.
-fn wraps(params: &FormalParameters, body: &FunctionBody) -> bool {
+/// Whether a function only calls an imported one with its own parameters, in order:
+/// `function f(a, b) { return g(a, b); }`.
+fn wraps(params: &FormalParameters, body: &FunctionBody, imported: &BTreeSet<&str>) -> bool {
     match body.statements.as_slice() {
-        [Statement::ReturnStatement(statement)] => {
-            (statement.argument.as_ref()).is_some_and(|argument| calls_with(params, argument))
-        }
+        [Statement::ReturnStatement(statement)] => (statement.argument.as_ref())
+            .is_some_and(|argument| calls_with(params, argument, imported)),
         _ => false,
     }
 }
 
-fn calls_with(params: &FormalParameters, call: &Expression) -> bool {
+fn calls_with(params: &FormalParameters, call: &Expression, imported: &BTreeSet<&str>) -> bool {
     let Expression::CallExpression(call) = call.without_parentheses() else {
         return false;
     };
+    if !matches!(&call.callee, Expression::Identifier(callee) if imported.contains(callee.name.as_str()))
+    {
+        return false;
+    }
     let names: Vec<Option<&str>> = (params.items.iter())
         .map(|param| match &param.pattern {
             BindingPattern::BindingIdentifier(ident) => Some(ident.name.as_str()),
@@ -392,7 +454,9 @@ mod tests {
              export function more(a) { other(a); return 1; }\nexport function bare() { return; }\n\
              export function value() { return 1; }\nexport const statement = (a) => { other(a); };\n\
              export const lambda = (a) => a;\nexport const fn = function () { if (1) {} };\n\
-             function own() {}\nexport { own };\nexport { unknown };\nexport declare function d(a): void;",
+             function own() {}\nexport { own };\nexport { unknown };\nexport declare function d(a): void;\n\
+             export function local(a) { return own(a); }\nexport const localAlias = own;\n\
+             type Local = 1;\nexport type LocalType = Local;\nexport function method(a) { return other.m(a); }",
         );
         let forward = |name: &str| export(&facts, name).forward;
         for name in ["a", "*", "ns", "shared"] {
@@ -404,10 +468,17 @@ mod tests {
         for name in ["alias", "member", "Same"] {
             assert_eq!(forward(name), Some("alias"), "{name}");
         }
-        for name in ["wrap", "arrow", "block", "expression"] {
-            assert_eq!(forward(name), Some("wrapper"), "{name}");
-        }
+        // Only a function declaration wraps, and only a call of an imported name: an arrow or a
+        // function expression is a value of its own, and a local callee adds the local code.
+        assert_eq!(forward("wrap"), Some("wrapper"));
         for name in [
+            "arrow",
+            "block",
+            "expression",
+            "local",
+            "localAlias",
+            "LocalType",
+            "method",
             "Generic",
             "reorder",
             "rest",

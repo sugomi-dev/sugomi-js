@@ -10,6 +10,7 @@ pub fn json_schema() -> String {
     let layers = generator.subschema_for::<layers::config::Config>();
     let conventions = generator.subschema_for::<conventions::config::Config>();
     let decisions = generator.subschema_for::<Vec<sugomi_core::decisions::Decision>>();
+    let governance = generator.subschema_for::<crate::rules::Governance>();
     let schema = serde_json::json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "sugomi.json",
@@ -20,8 +21,16 @@ pub fn json_schema() -> String {
                 "description": "The JSON Schema of this file, for editors.",
                 "type": "string"
             },
+            "extends": {
+                "description": "Presets this file builds on, the last over the first and this file over them all: a path from this file's folder (`./base.json`), or a package of node_modules, its sugomi.json or a JSON file of it. Objects merge key by key, lists of rules or decisions merge by id, and any other list replaces the preset's.",
+                "anyOf": [
+                    { "type": "string" },
+                    { "type": "array", "items": { "type": "string" } }
+                ]
+            },
             "conventions": conventions,
             "decisions": decisions,
+            "governance": governance,
             "dead": dead,
             "layers": layers
         },

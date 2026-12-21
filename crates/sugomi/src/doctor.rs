@@ -162,6 +162,19 @@ fn diagnose(rules: &Rules, root: &Path) -> Vec<Problem> {
                     "roots select no directory".into(),
                 );
             }
+            let accepted = sugomi_core::baseline::load(root).ok().flatten();
+            let accepts = |id: &str| {
+                (accepted.iter().flat_map(|b| &b.accepted)).any(|entry| entry.rule == id)
+            };
+            if matches!(rule.check, Check::Frozen) && !accepts(&rule.id) {
+                warn(
+                    &rule.id,
+                    "frozen-with-nothing-accepted",
+                    "the baseline accepts none of its files, so each of today's is a finding: run \
+                     `sugomi baseline`"
+                        .into(),
+                );
+            }
             let except = match &rule.check {
                 Check::CallObligation { except, .. } | Check::NoPassthrough { except, .. } => {
                     except
@@ -248,11 +261,7 @@ fn diagnose(rules: &Rules, root: &Path) -> Vec<Problem> {
                 });
             }
         }
-        if let Some(superseded) = decision
-            .supersedes
-            .as_deref()
-            .filter(|d| !declared.contains(d))
-        {
+        for superseded in (decision.supersedes.iter()).filter(|d| !declared.contains(d.as_str())) {
             problems.push(Problem {
                 level: Level::Error,
                 subject: decision.id.clone(),
@@ -280,9 +289,14 @@ fn verified(rules: &Rules, root: &Path, out: &mut dyn Write) -> u8 {
         }
     }
     if let Some(conventions) = &rules.conventions {
+        // Read once: each rule plants in a fork, which shares what was read.
+        let project = Project::load(root, &conventions.ignore);
         for index in 0..conventions.rules.len() {
             let rule = &conventions.rules[index];
-            verdicts.push((rule.id.clone(), plant_conventions(conventions, index, root)));
+            verdicts.push((
+                rule.id.clone(),
+                plant_conventions(conventions, index, &project),
+            ));
         }
     }
     let (mut fires, mut silent, mut unverified) = (0, 0, 0);
@@ -329,9 +343,10 @@ fn example(patterns: &[Pattern], file: &str) -> Option<String> {
 }
 
 /// A source of the graph the patterns hold and the exceptions do not, else an example of them.
-fn importer(graph: &Graph, from: &[Pattern], except: &[Pattern]) -> Option<String> {
-    let held =
-        |file: &String| from.iter().any(|p| p.holds(file)) && !except.iter().any(|p| p.holds(file));
+fn importer(graph: &Graph, from: &[Pattern], except: &[Pattern], not: &str) -> Option<String> {
+    let held = |file: &String| {
+        file != not && from.iter().any(|p| p.holds(file)) && !except.iter().any(|p| p.holds(file))
+    };
     (graph.modules.keys().find(|file| held(file)).cloned())
         .or_else(|| example(from, &format!("{PLANTED}.ts")).filter(|file| held(file)))
 }
@@ -340,12 +355,12 @@ fn plant_layers(layers: &Layers, id: &str, graph: &mut Graph) -> Verdict {
     let mut edges: Vec<(String, String)> = Vec::new();
     let mut package: Option<(String, String)> = None;
     if let Some(rule) = layers.forbid.iter().find(|r| r.rule.id == id) {
-        let Some(from) = importer(graph, &rule.from, &rule.except_from) else {
+        let Some(from) = importer(graph, &rule.from, &rule.except_from, "") else {
             return Verdict::Unverified("from holds no file to plant an import in".into());
         };
         match (rule.to.first(), rule.packages.first()) {
             (Some(_), _) => {
-                let Some(to) = importer(graph, &rule.to, &rule.except_to) else {
+                let Some(to) = importer(graph, &rule.to, &rule.except_to, "") else {
                     return Verdict::Unverified("to holds no file to import".into());
                 };
                 edges.push((from, to));
@@ -357,15 +372,16 @@ fn plant_layers(layers: &Layers, id: &str, graph: &mut Graph) -> Verdict {
             (None, None) => return Verdict::Unverified("it names nothing to forbid".into()),
         }
     } else if let Some(rule) = layers.allow.iter().find(|r| r.rule.id == id) {
-        let Some(from) = importer(graph, &rule.from, &rule.except_from) else {
+        let Some(from) = importer(graph, &rule.from, &rule.except_from, "") else {
             return Verdict::Unverified("from holds no file to plant an import in".into());
         };
         edges.push((from, format!("{PLANTED}/outside.ts")));
     } else if let Some(rule) = layers.reaching.iter().find(|r| r.rule.id == id) {
-        let (Some(from), Some(to)) = (
-            importer(graph, &rule.from, &rule.except_from),
-            importer(graph, &rule.to, &rule.except_to),
-        ) else {
+        let from = importer(graph, &rule.from, &rule.except_from, "");
+        // A file reaching itself is no chain: the end is another file.
+        let to =
+            (from.as_deref()).and_then(|from| importer(graph, &rule.to, &rule.except_to, from));
+        let (Some(from), Some(to)) = (from, to) else {
             return Verdict::Unverified("from or to holds no file to plant a chain in".into());
         };
         let middle = format!("{PLANTED}/middle.ts");
@@ -418,7 +434,7 @@ fn plant_layers(layers: &Layers, id: &str, graph: &mut Graph) -> Verdict {
         let module = graph.modules.get_mut(from).expect("planted");
         module.package_imports.insert(name.clone(), (1, false));
     }
-    let fired = layers::check::check(graph, layers)
+    let fired = layers::check::check(graph, &layers.only(id))
         .map(|findings| {
             findings
                 .iter()
@@ -445,14 +461,44 @@ fn exporting(name: &str, forward: Option<&'static str>) -> Facts {
             tags: BTreeSet::from(["const"]),
             annotations: Vec::new(),
             forward,
+            callable: false,
+            returns: None,
         }],
         ..Facts::default()
     }
 }
 
-fn plant_conventions(conventions: &Conventions, index: usize, root: &Path) -> Verdict {
+/// Plants `text` in the first of `candidates` where the rule then finds something new, else
+/// in the first; the file it planted in.
+fn planted_text(
+    project: &mut Project,
+    candidates: &[String],
+    text: &str,
+    new: &dyn Fn(&Project) -> bool,
+) -> Option<String> {
+    let fires = |file: &&String| {
+        let mut planted = project.fork();
+        planted.plant_text(file, text);
+        new(&planted)
+    };
+    let file = candidates
+        .iter()
+        .find(fires)
+        .or(candidates.first())?
+        .clone();
+    project.plant_text(&file, text);
+    Some(file)
+}
+
+fn plant_conventions(conventions: &Conventions, index: usize, base: &Project) -> Verdict {
     let rule = &conventions.rules[index];
-    let mut project = Project::load(root, &conventions.ignore);
+    let mut project = base.fork();
+    // What the project breaks already: a rule fires on a planted violation when it finds
+    // something new.
+    let before = check_rule(conventions, rule, base);
+    let new = |project: &Project| {
+        (check_rule(conventions, rule, project).iter()).any(|finding| !before.contains(finding))
+    };
     let dirs: Vec<String> = (project.dirs().iter())
         .filter(|dir| rule.roots.holds(dir))
         .cloned()
@@ -531,10 +577,26 @@ fn plant_conventions(conventions: &Conventions, index: usize, root: &Path) -> Ve
             format!("`{file}` exporting nothing")
         }
         Check::CallObligation { file_pattern, .. } => {
-            let Some(file) = covered(file_pattern) else {
+            // The first file the rule is about (whenImporting may leave some out) that, calling
+            // nothing, it fires on.
+            let candidates: Vec<String> = (dirs.iter())
+                .flat_map(|dir| project.files_in(dir))
+                .filter(|file| {
+                    conventions::check::is_source(file)
+                        && (file_pattern.as_ref())
+                            .is_none_or(|p| p.is_match(conventions::check::name(file)))
+                })
+                .collect();
+            let Some(first) = candidates.first() else {
                 return Verdict::Unverified("no file of its roots matches filePattern".into());
             };
-            project.plant(&file, Facts::default());
+            let fires = |file: &String| {
+                let mut planted = project.fork();
+                planted.plant(file, Facts::default());
+                new(&planted)
+            };
+            let file = candidates.iter().find(|file| fires(file)).unwrap_or(first);
+            project.plant(file, Facts::default());
             format!("`{file}` calling nothing")
         }
         Check::NoPassthrough { forms, .. } => {
@@ -544,6 +606,97 @@ fn plant_conventions(conventions: &Conventions, index: usize, root: &Path) -> Ve
                 .find(|f| forms.iter().any(|w| w == f));
             project.plant(&file, exporting("planted", form));
             format!("`{file}` only forwarding")
+        }
+        Check::Pair { .. } | Check::Mirror { .. } => {
+            let found = (dirs.iter())
+                .flat_map(|dir| project.files_in(dir))
+                .find_map(|file| Some((conventions::check::companion(rule, &file)?, file)));
+            let Some((companion, file)) = found else {
+                return Verdict::Unverified("no file of its roots matches filePattern".into());
+            };
+            project.remove(&companion);
+            format!("`{file}` without `{companion}`")
+        }
+        Check::Frontmatter { file_pattern, .. } => {
+            let candidates: Vec<String> = (dirs.iter())
+                .flat_map(|dir| project.files_in(dir))
+                .filter(|file| file_pattern.is_match(conventions::check::name(file)))
+                .collect();
+            let Some(file) = planted_text(&mut project, &candidates, "", &new) else {
+                return Verdict::Unverified("no file of its roots matches filePattern".into());
+            };
+            format!("`{file}` with no frontmatter")
+        }
+        Check::Metadata { claims, deadline } => {
+            let text = match (claims.one_of.keys().next(), deadline.first()) {
+                _ if !claims.require.is_empty() || !claims.equals.is_empty() => String::new(),
+                (Some(key), _) => format!("// sugomi-{key}: {PLANTED}\n"),
+                (None, Some(key)) => format!("// sugomi-{key}: 1970-01-01\n"),
+                (None, None) => return Verdict::Unverified("it asks nothing".into()),
+            };
+            let mut candidates: Vec<String> = (dirs.iter())
+                .flat_map(|dir| project.files_in(dir))
+                .filter(|file| conventions::check::is_source(file))
+                .collect();
+            candidates.push(at(&format!("{PLANTED}.ts")));
+            let file = planted_text(&mut project, &candidates, &text, &new).expect("a candidate");
+            format!(
+                "`{file}` declaring {}",
+                if text.is_empty() {
+                    "nothing"
+                } else {
+                    text.trim()
+                }
+            )
+        }
+        Check::ExportShape {
+            forbid_default,
+            max_exports,
+            must_return,
+        } => {
+            let mut facts = Facts::default();
+            let what = match (forbid_default, max_exports, must_return.is_empty()) {
+                (true, _, _) => {
+                    facts.default = Some(1);
+                    "a default".to_string()
+                }
+                (false, Some(max), _) => {
+                    for index in 0..=*max {
+                        facts
+                            .exports
+                            .extend(exporting(&format!("planted{index}"), None).exports);
+                    }
+                    format!("{} names", max + 1)
+                }
+                (false, None, false) => {
+                    let mut function = exporting("planted", None);
+                    function.exports[0].callable = true;
+                    facts.exports = function.exports;
+                    "a function with no return type".to_string()
+                }
+                (false, None, true) => return Verdict::Unverified("it constrains nothing".into()),
+            };
+            let file = at(&format!("{PLANTED}.ts"));
+            project.plant(&file, facts);
+            format!("`{file}` exporting {what}")
+        }
+        Check::Frozen => {
+            let file = at(&format!("{PLANTED}.ts"));
+            project.plant(&file, Facts::default());
+            format!("`{file}` added")
+        }
+        Check::CallMatchesExport {
+            callee, argument, ..
+        } => {
+            let file = at(&format!("{PLANTED}.ts"));
+            let mut args = vec![None; *argument];
+            args.push(Some(PLANTED.to_string()));
+            let facts = Facts {
+                named: vec![(callee.clone(), args, 1)],
+                ..Facts::default()
+            };
+            project.plant(&file, facts);
+            format!("`{file}` calling {callee}(\"{PLANTED}\")")
         }
         Check::Chokepoint {
             file_pattern,
@@ -576,9 +729,8 @@ fn plant_conventions(conventions: &Conventions, index: usize, root: &Path) -> Ve
             format!("`{file}` using it")
         }
     };
-    if check_rule(conventions, rule, &project).is_empty() {
-        Verdict::Silent(description)
-    } else {
-        Verdict::Fires(description)
+    match new(&project) {
+        true => Verdict::Fires(description),
+        false => Verdict::Silent(description),
     }
 }

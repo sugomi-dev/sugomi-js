@@ -60,6 +60,14 @@ Declare the layers in the `layers` section of `sugomi.json`:
   chain. A direct import is left to `forbid`.
 - **`cycles`** lists folders where no file may sit on an import loop. Each file of a loop is
   reported with its shortest loop.
+- `forbid`, `allow` and `reaching` take `whenDeclaring` and `whenNotDeclaring`: the directives
+  a file of `from` must open with (any of them) and may not. Two files of one folder can sit on
+  opposite sides of a boundary that a directive draws, as React's `"use client"` does:
+
+  ```json
+  { "id": "a-client-component-never-reaches-the-database", "from": "app",
+    "to": "src/db", "whenDeclaring": ["use client"] }
+  ```
 - **`ignore`** lists files that are neither checked nor counted as imported.
 
 Every rule takes the same four fields:

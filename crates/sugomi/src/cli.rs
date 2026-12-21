@@ -11,6 +11,7 @@ require() and import, CommonJS and ESM alike, resolved as Node.js and TypeScript
 Commands:
   affected  the files and tests a change reaches through the imports
   agent-guide  every rule, as a digest for an agent's context
+  baseline  accept the findings of now, so that the checks fail only on what is new
   check     every rule of layers and conventions, over the project or one file
   conventions  the structure, names, specs and calls the project's conventions ask for
   dead      the files, exports, types and dependencies nothing uses (prunr)
@@ -21,9 +22,12 @@ Commands:
   explain   what a rule or a decision is for, what it governs and what it finds
   hook      what an agent's hooks run (claude-code)
   hooks     install the hooks of an agent that keep the rules (--claude-code)
+  impact    what moving a file or a folder would change, and the move itself (--apply)
+  init      sugomi.json from the config of another tool (--from archwarden)
   layers    the imports that go against the layers the project declares
   map       the module graph, as a Mermaid diagram kept in the docs
   mcp       the tools above for an agent, as an MCP server on stdio
+  orphans   where the importers of each folder come from: its module, outside it, or nobody
   scaffold  the shape a new file at a path must have
   schema    the JSON Schema of sugomi.json, the config of the commands
 
@@ -72,6 +76,10 @@ pub fn run(
         [command, args @ ..] if command == "agent-guide" => {
             crate::describe::guide(args, root, out, err)
         }
+        [command, args @ ..] if command == "baseline" => crate::baseline::run(args, root, out, err),
+        [command, args @ ..] if command == "impact" => crate::impact::run(args, root, out, err),
+        [command, args @ ..] if command == "orphans" => crate::orphans::run(args, root, out, err),
+        [command, args @ ..] if command == "init" => crate::init::run(args, root, out, err),
         [command, args @ ..] if command == "env" => envdrift::cli::run(args, root, color, out, err),
         [command, args @ ..] if command == "layers" => layers::cli::run(args, root, out, err),
         [command, args @ ..] if command == "map" => modmap::cli::run(args, root, out, err),

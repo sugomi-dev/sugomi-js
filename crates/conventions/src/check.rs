@@ -1,8 +1,9 @@
 //! The findings of the conventions in a project.
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use regex::Regex;
 use sugomi_core::findings::{Finding, Level};
@@ -18,8 +19,13 @@ pub struct Project {
     root: PathBuf,
     files: BTreeSet<String>,
     dirs: BTreeSet<String>,
-    facts: std::cell::RefCell<BTreeMap<String, Option<std::rc::Rc<Facts>>>>,
-    graph: OnceCell<Graph>,
+    /// The facts read from disk, shared by the forks of a project.
+    facts: Rc<RefCell<BTreeMap<String, Option<Rc<Facts>>>>>,
+    graph: Rc<OnceCell<Graph>>,
+    /// The facts of the files planted in this project alone.
+    planted: BTreeMap<String, Rc<Facts>>,
+    /// The text of the files planted in this project alone.
+    texts: BTreeMap<String, String>,
 }
 
 /// The folder of `path`: `.` at the root.
@@ -75,8 +81,16 @@ impl Project {
             files,
             dirs,
             facts: Default::default(),
-            graph: OnceCell::new(),
+            graph: Default::default(),
+            planted: BTreeMap::new(),
+            texts: BTreeMap::new(),
         }
+    }
+
+    /// The text of `file`, as planted or on disk.
+    fn text(&self, file: &str) -> Option<String> {
+        (self.texts.get(file).cloned())
+            .or_else(|| std::fs::read_to_string(self.root.join(file)).ok())
     }
 
     fn child_dirs<'a>(&'a self, dir: &'a str) -> impl Iterator<Item = &'a String> {
@@ -90,14 +104,17 @@ impl Project {
     }
 
     /// The facts of `file`; none when it cannot be read or parsed.
-    fn facts(&self, file: &str) -> Option<std::rc::Rc<Facts>> {
+    fn facts(&self, file: &str) -> Option<Rc<Facts>> {
+        if let Some(facts) = self.planted.get(file) {
+            return Some(facts.clone());
+        }
         let mut cache = self.facts.borrow_mut();
         cache
             .entry(file.to_string())
             .or_insert_with(|| {
                 let path = self.root.join(file);
                 let source = std::fs::read_to_string(&path).ok()?;
-                analyze(&source, &path).ok().map(std::rc::Rc::new)
+                analyze(&source, &path).ok().map(Rc::new)
             })
             .clone()
     }
@@ -183,7 +200,24 @@ pub fn check_rule(conventions: &Conventions, rule: &Rule, project: &Project) -> 
             rule,
             findings: Vec::new(),
         };
-        let dirs = project.dirs.iter().filter(|dir| rule.roots.holds(dir));
+        // A rule whatever imports narrow sees the files that import one of them, and the
+        // directories holding such a file. An import that does not resolve imports nothing.
+        let importing = |file: &str| {
+            !rule.narrowed()
+                || project.graph().modules.get(file).is_some_and(|module| {
+                    module.imports.keys().any(|t| rule.when_importing.holds(t))
+                        || (module.packages.iter())
+                            .any(|p| rule.when_importing_packages.contains(p))
+                })
+        };
+        let about_dirs = matches!(rule.check, Check::Structure { .. } | Check::Presence { .. });
+        let holding = |dir: &str| {
+            let prefix = format!("{dir}/");
+            (project.files.iter()).any(|f| (dir == "." || f.starts_with(&prefix)) && importing(f))
+        };
+        let dirs = (project.dirs.iter())
+            .filter(|dir| rule.roots.holds(dir))
+            .filter(|dir| !about_dirs || !rule.narrowed() || holding(dir));
         for dir in dirs {
             match &rule.check {
                 Check::Structure { .. } if skipped(dir) => {}
@@ -362,7 +396,6 @@ pub fn check_rule(conventions: &Conventions, rule: &Rule, project: &Project) -> 
                     file_pattern,
                     symbol,
                     imported_from,
-                    when_importing,
                     except,
                 } => {
                     for file in project.child_files(dir) {
@@ -371,14 +404,6 @@ pub fn check_rule(conventions: &Conventions, rule: &Rule, project: &Project) -> 
                             || except.holds(file)
                         {
                             continue;
-                        }
-                        if !when_importing.is_empty() {
-                            let imports = (project.graph().modules.get(file)).map(|module| {
-                                module.imports.keys().any(|t| when_importing.holds(t))
-                            });
-                            if imports != Some(true) {
-                                continue;
-                            }
                         }
                         let Some(facts) = project.facts(file) else {
                             continue;
@@ -404,7 +429,11 @@ pub fn check_rule(conventions: &Conventions, rule: &Rule, project: &Project) -> 
                         false => BTreeSet::new(),
                     };
                     for file in project.child_files(dir) {
-                        if !is_source(file) || except.holds(file) || entrypoints.contains(file) {
+                        // A barrel is the entry of its folder, as the file a package.json
+                        // points at is the entry of its package: forwarding is its job.
+                        let entry = *allow_package_entrypoints
+                            && (entrypoints.contains(file) || is_barrel(file));
+                        if !is_source(file) || except.holds(file) || entry {
                             continue;
                         }
                         let Some(facts) = project.facts(file) else {
@@ -430,6 +459,154 @@ pub fn check_rule(conventions: &Conventions, rule: &Rule, project: &Project) -> 
                                 format!("only forwards: {}", forwards.join(", ")),
                             );
                         }
+                    }
+                }
+                // Answered after the directories, once for the whole project.
+                Check::CallMatchesExport { .. } => {}
+                Check::Pair { .. } | Check::Mirror { .. } => {
+                    for file in project.child_files(dir) {
+                        let Some(companion) = companion(rule, file) else {
+                            continue;
+                        };
+                        if !project.files.contains(&companion) && !project.dirs.contains(&companion)
+                        {
+                            let what = match rule.check {
+                                Check::Pair { .. } => "companion",
+                                _ => "counterpart",
+                            };
+                            report.add(file, None, format!("has no {what} {companion}"));
+                        }
+                    }
+                }
+                Check::Frontmatter {
+                    file_pattern,
+                    claims,
+                } => {
+                    for file in project.child_files(dir) {
+                        if !file_pattern.is_match(name(file)) {
+                            continue;
+                        }
+                        let text = project.text(file).unwrap_or_default();
+                        match crate::claims::frontmatter(&text) {
+                            Ok(Some(declared)) => {
+                                for (line, message) in
+                                    crate::claims::judge(claims, &declared, name(dir))
+                                {
+                                    report.add(file, line, message);
+                                }
+                            }
+                            Ok(None) => report.add(file, None, "has no frontmatter".into()),
+                            Err(why) => {
+                                let message = format!("has a frontmatter that is not YAML: {why}");
+                                report.add(file, None, message);
+                            }
+                        }
+                    }
+                }
+                Check::Metadata { claims, deadline } => {
+                    let today = crate::claims::day(&conventions.today);
+                    for file in project.child_files(dir).filter(|f| is_source(f)) {
+                        let text = project.text(file).unwrap_or_default();
+                        let (declared, below) = crate::claims::header(&text);
+                        for (line, message) in crate::claims::judge(claims, &declared, name(dir)) {
+                            report.add(file, line, message);
+                        }
+                        let asked = (claims.require.iter())
+                            .chain(claims.one_of.keys())
+                            .chain(claims.equals.keys())
+                            .chain(deadline);
+                        let asked: BTreeSet<&String> = asked.collect();
+                        for claim in below.iter().filter(|c| asked.contains(&c.key)) {
+                            let message = format!(
+                                "declares `{}` below the first statement, where it is not read",
+                                claim.key
+                            );
+                            report.add(file, Some(claim.line), message);
+                        }
+                        for claim in declared.iter().filter(|c| deadline.contains(&c.key)) {
+                            let (key, value) = (&claim.key, &claim.value);
+                            match (crate::claims::day(value), today) {
+                                (None, _) => report.add(
+                                    file,
+                                    Some(claim.line),
+                                    format!(
+                                        "declares `{key}` as `{value}`, not a day as YYYY-MM-DD"
+                                    ),
+                                ),
+                                (Some(due), Some(today)) if due < today => report.add(
+                                    file,
+                                    Some(claim.line),
+                                    format!("`{key}` was `{value}`, {} days ago", today - due),
+                                ),
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+                Check::ExportShape {
+                    forbid_default,
+                    max_exports,
+                    must_return,
+                } => {
+                    for file in project.child_files(dir).filter(|f| is_source(f)) {
+                        let Some(facts) = project.facts(file) else {
+                            continue;
+                        };
+                        let named_default = facts.exports.iter().any(|e| e.name == "default");
+                        if *forbid_default && (facts.default.is_some() || named_default) {
+                            report.add(file, facts.default, "exports a default".into());
+                        }
+                        let runtime = (facts.exports.iter())
+                            .filter(|e| !e.tags.iter().all(|t| ["type", "interface"].contains(t)))
+                            .count()
+                            + usize::from(facts.default.is_some());
+                        if let Some(max) = max_exports
+                            && runtime > *max
+                        {
+                            let message =
+                                format!("exports {runtime} runtime names, more than {max}");
+                            report.add(file, None, message);
+                        }
+                        if must_return.is_empty() {
+                            continue;
+                        }
+                        for export in facts.exports.iter().filter(|e| e.callable) {
+                            let wanted = || {
+                                let list: Vec<String> =
+                                    must_return.iter().map(|p| format!("/{p}/")).collect();
+                                list.join(" or ")
+                            };
+                            match &export.returns {
+                                None => report.add(
+                                    file,
+                                    None,
+                                    format!(
+                                        "exports {} with no return type: expected {}",
+                                        export.name,
+                                        wanted()
+                                    ),
+                                ),
+                                Some(returns)
+                                    if !must_return.iter().any(|p| p.is_match(returns)) =>
+                                {
+                                    report.add(
+                                        file,
+                                        None,
+                                        format!(
+                                            "exports {} returning {returns}, not {}",
+                                            export.name,
+                                            wanted()
+                                        ),
+                                    );
+                                }
+                                Some(_) => {}
+                            }
+                        }
+                    }
+                }
+                Check::Frozen => {
+                    for file in project.child_files(dir) {
+                        report.add(file, None, "is new in a frozen directory".into());
                     }
                 }
                 Check::Chokepoint {
@@ -476,6 +653,51 @@ pub fn check_rule(conventions: &Conventions, rule: &Rule, project: &Project) -> 
                 }
             }
         }
+        if let Check::CallMatchesExport {
+            callee,
+            argument,
+            declared_in,
+            report_uncalled,
+        } = &rule.check
+        {
+            // Neither half lives in one directory.
+            let held = |file: &&String| rule.roots.holds(parent(file)) && is_source(file);
+            let mut calls = Vec::new();
+            for file in project.files.iter().filter(held) {
+                for (called, args, line) in project.facts(file).iter().flat_map(|f| &f.named) {
+                    if let (true, Some(Some(name))) = (called == callee, args.get(*argument)) {
+                        calls.push((file.clone(), *line, name.clone()));
+                    }
+                }
+            }
+            let mut declared: BTreeMap<String, String> = BTreeMap::new();
+            let declaring = (project.files.iter()).filter(|f| declared_in.holds(f) && is_source(f));
+            for file in declaring {
+                for export in project.facts(file).iter().flat_map(|f| &f.exports) {
+                    declared.entry(export.name.clone()).or_insert(file.clone());
+                }
+            }
+            for (file, line, name) in &calls {
+                if !declared.contains_key(name) {
+                    let message = format!("calls {callee}(\"{name}\"), which nothing exports");
+                    report.add(file, Some(*line), message);
+                }
+            }
+            if *report_uncalled {
+                for (name, file) in &declared {
+                    if !calls.iter().any(|(_, _, called)| called == name) {
+                        report.add(
+                            file,
+                            None,
+                            format!("exports {name}, which no {callee} calls"),
+                        );
+                    }
+                }
+            }
+        }
+        if !about_dirs {
+            report.findings.retain(|finding| importing(&finding.file));
+        }
         report.findings
     }
 }
@@ -496,6 +718,20 @@ impl Project {
         self.child_files_owned(dir)
     }
 
+    /// A copy to plant in, which shares what this one read from disk: the facts of its files,
+    /// and its graph.
+    pub fn fork(&self) -> Self {
+        Self {
+            root: self.root.clone(),
+            files: self.files.clone(),
+            dirs: self.dirs.clone(),
+            facts: self.facts.clone(),
+            graph: self.graph.clone(),
+            planted: self.planted.clone(),
+            texts: self.texts.clone(),
+        }
+    }
+
     /// Adds `file`, whose facts are `facts`, as if it were written.
     pub fn plant(&mut self, file: &str, facts: Facts) {
         self.files.insert(file.to_string());
@@ -503,7 +739,14 @@ impl Project {
         while dir != "." && self.dirs.insert(dir.to_string()) {
             dir = parent(dir);
         }
-        (self.facts.get_mut()).insert(file.to_string(), Some(std::rc::Rc::new(facts)));
+        self.planted.insert(file.to_string(), Rc::new(facts));
+    }
+
+    /// Adds `file`, whose text is `text`, as if it were written: for the rules that read the
+    /// text rather than the facts.
+    pub fn plant_text(&mut self, file: &str, text: &str) {
+        self.plant(file, Facts::default());
+        self.texts.insert(file.to_string(), text.to_string());
     }
 
     /// Takes `file` away, as if it were deleted.
@@ -514,6 +757,45 @@ impl Project {
     fn child_files_owned(&self, dir: &str) -> Vec<String> {
         self.child_files(dir).cloned().collect()
     }
+}
+
+/// The companion a pair or a mirror rule asks of `file`, or `None` when it asks none.
+pub fn companion(rule: &Rule, file: &str) -> Option<String> {
+    let dir = parent(file);
+    match &rule.check {
+        Check::Pair {
+            file_pattern,
+            must_exist,
+        } if file_pattern.is_match(name(file)) => {
+            // A companion above the root of the project puts the file outside the rule.
+            normal(&join(dir, must_exist))
+        }
+        Check::Mirror {
+            file_pattern,
+            must_exist,
+        } => {
+            let mut values = groups(file_pattern, name(file))?;
+            values.insert("dirname".into(), name(dir).to_string());
+            values.insert("subpath".into(), rule.roots.subpath(dir));
+            normal(&render(must_exist, &values))
+        }
+        _ => None,
+    }
+}
+
+/// `path` without `.` and `..`, or `None` when it climbs above the root.
+fn normal(path: &str) -> Option<String> {
+    let mut parts: Vec<&str> = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            part => parts.push(part),
+        }
+    }
+    Some(parts.join("/"))
 }
 
 /// The stem of the unit `file` is a spec of, by one of `markers`: `a` for `a.unit.spec.ts`.

@@ -63,13 +63,15 @@ pub fn run(args: &[String], root: &Path, out: &mut dyn Write, err: &mut dyn Writ
         let _ = writeln!(out, "{HELP}\n\n{}", usage());
         return 0;
     }
-    let Some(report) = Report::parse(args) else {
+    let Some(mut report) = Report::parse(args) else {
         let _ = writeln!(err, "{}", usage());
         return 2;
     };
-    let printed = Layers::load(root)
-        .and_then(|layers| check(&Graph::load(root), &layers))
-        .and_then(|findings| report.print(root, &findings, out));
+    let printed = Layers::load(root).and_then(|layers| {
+        let findings = check(&Graph::load(root), &layers)?;
+        report.rules = Some(layers.rules().into_iter().map(|r| r.id.clone()).collect());
+        report.print(root, &findings, out)
+    });
     printed.unwrap_or_else(|error| {
         let _ = writeln!(err, "error: {error}");
         2

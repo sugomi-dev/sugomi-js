@@ -307,6 +307,9 @@ fn no_passthrough_reports_the_files_that_only_forward_another() {
             ("package.json", "not json"),
             ("src/index.ts", "export * from './a';"),
             ("src/entry.ts", "export * from './a';"),
+            // A barrel is the entry of its folder, as a package's main is of the package.
+            ("src/sub/index.ts", "export * from '../a';"),
+            ("lib/index.ts", "export * from './a';"),
             (
                 "src/barrel.ts",
                 "export { a } from './a';\nexport * from './b';",
@@ -336,6 +339,7 @@ fn no_passthrough_reports_the_files_that_only_forward_another() {
     assert_eq!(
         findings(dir.path()),
         [
+            "lib/index.ts forwards * (reexport) (partial)",
             "lib/mixed.ts forwards * (reexport) (partial)",
             "src/alias.ts only forwards: b (alias) (whole)",
             "src/barrel.ts only forwards: a (reexport), * (reexport) (whole)",
@@ -621,6 +625,286 @@ fn a_rule_without_an_id_is_named_by_its_type_and_place() {
             "presence[1]",
             "spec-pair[2]",
             "structure[0]"
+        ]
+    );
+}
+
+#[test]
+fn pair_asks_a_file_for_its_companion_and_mirror_for_its_counterpart() {
+    let dir = project(
+        r#"[
+            { "type": "pair", "id": "notes", "roots": "lessons/*",
+              "filePattern": "^lesson\\.md$", "mustExist": "notes.md" },
+            { "type": "pair", "id": "up", "roots": "lessons/*/sketches",
+              "filePattern": "\\.ino$", "mustExist": "../lesson.md" },
+            { "type": "pair", "id": "above", "roots": ".",
+              "filePattern": "^top\\.md$", "mustExist": "../x.md" },
+            { "type": "mirror", "id": "tests-mirror-src", "roots": "src/**",
+              "filePattern": "^(?<name>[a-z-]+)\\.ts$",
+              "mustExist": "test/{{raw(subpath)}}/{{raw(name)}}.test.ts" },
+            { "type": "mirror", "id": "by-folder", "roots": "docs/*",
+              "filePattern": "^index\\.md$", "mustExist": "assets/{{kebab(dirname)}}" }
+        ]"#,
+        &[
+            ("lessons/one/lesson.md", ""),
+            ("lessons/one/notes.md", ""),
+            ("lessons/two/lesson.md", ""),
+            ("lessons/two/sketches/blink.ino", ""),
+            ("lessons/three/sketches/blink.ino", ""),
+            ("top.md", ""),
+            ("src/x.ts", ""),
+            ("src/a/b/y.ts", ""),
+            ("src/a/Z.ts", ""),
+            ("test/x.test.ts", ""),
+            ("docs/MyGuide/index.md", ""),
+            ("assets/my-guide/logo.png", ""),
+            ("docs/Other/index.md", ""),
+        ],
+    );
+    assert_eq!(
+        findings(dir.path()),
+        [
+            "docs/Other/index.md has no counterpart assets/other (by-folder)",
+            "lessons/three/sketches/blink.ino has no companion lessons/three/lesson.md (up)",
+            "lessons/two/lesson.md has no companion lessons/two/notes.md (notes)",
+            "src/a/b/y.ts has no counterpart test/a/b/y.test.ts (tests-mirror-src)",
+        ]
+    );
+}
+
+#[test]
+fn frontmatter_and_metadata_ask_a_file_to_declare_facts_about_itself() {
+    let dir = project(
+        r#"[
+            { "type": "frontmatter", "id": "lesson-frontmatter", "roots": "lessons/*",
+              "filePattern": "^lesson\\.md$", "require": ["id", "level"],
+              "oneOf": { "level": ["1", "2"] }, "equals": { "id": "{{raw(dirname)}}" } },
+            { "type": "metadata", "id": "owned", "roots": "src/**",
+              "require": ["owner"], "oneOf": { "stability": ["stable", "experimental"] } },
+            { "type": "metadata", "id": "expires", "roots": "src/beta",
+              "deadline": ["remove-by"] }
+        ]"#,
+        &[
+            (
+                "lessons/blink/lesson.md",
+                "---\nid: blink\nlevel: 1\n---\n# Blink",
+            ),
+            (
+                "lessons/fade/lesson.md",
+                "---\nid: other\nlevel: '3'\n---\n",
+            ),
+            ("lessons/none/lesson.md", "# No block"),
+            ("lessons/bad/lesson.md", "---\nid blink\n---\n"),
+            (
+                "src/pay.ts",
+                "// sugomi-owner: payments\n// sugomi-stability: stable\nexport {};",
+            ),
+            ("src/free.ts", "export {};\n// sugomi-owner: late\n"),
+            (
+                "src/beta/old.ts",
+                "// sugomi-owner: a\n// sugomi-remove-by: 2026-12-01\n",
+            ),
+            (
+                "src/beta/soon.ts",
+                "// sugomi-owner: a\n// sugomi-remove-by: 2027-01-15\n",
+            ),
+            (
+                "src/beta/odd.ts",
+                "// sugomi-owner: a\n// sugomi-stability: wild\n// sugomi-remove-by: soon\n",
+            ),
+            ("src/beta/notes.md", ""),
+        ],
+    );
+    let (_, out, _) = run(dir.path(), &["--as-of", "2027-01-15"]);
+    let lines: Vec<&str> = out.lines().filter(|l| !l.is_empty()).collect();
+    assert_eq!(
+        lines,
+        [
+            "lessons/bad/lesson.md has a frontmatter that is not YAML: line 2 is not `key: value` (lesson-frontmatter)",
+            "lessons/fade/lesson.md:2 declares `id` as `other`, not `fade` (lesson-frontmatter)",
+            "lessons/fade/lesson.md:3 declares `level` as `3`, not one of 1, 2 (lesson-frontmatter)",
+            "lessons/none/lesson.md has no frontmatter (lesson-frontmatter)",
+            "src/beta/odd.ts:2 declares `stability` as `wild`, not one of stable, experimental (owned)",
+            "src/beta/odd.ts:3 declares `remove-by` as `soon`, not a day as YYYY-MM-DD (expires)",
+            "src/beta/old.ts:2 `remove-by` was `2026-12-01`, 45 days ago (expires)",
+            "src/free.ts declares no `owner` (owned)",
+            "src/free.ts:2 declares `owner` below the first statement, where it is not read (owned)",
+            "errors: 9, warnings: 0",
+        ]
+    );
+    let (code, out, _) = run(dir.path(), &["--as-of", "2026-12-01", "--summary"]);
+    assert_eq!(code, 1);
+    assert!(out.contains("    1  expires\n"), "{out}");
+    assert_eq!(run(dir.path(), &["--as-of", "tomorrow"]).0, 2);
+}
+
+#[test]
+fn export_shape_asks_what_a_file_exposes() {
+    let dir = project(
+        r#"[
+            { "type": "export-shape", "id": "use-cases", "roots": "src/use-cases",
+              "forbidDefault": true, "maxExports": 1,
+              "mustReturn": ["^ResponsePattern<.+,.+>$", "^Promise<ResponsePattern<.+,.+>>$"] }
+        ]"#,
+        &[
+            (
+                "src/use-cases/good.ts",
+                "export type Deps = {};\nexport interface I {}\n\
+                 export async function run(d: Deps): Promise<ResponsePattern<A, B>> { return x; }",
+            ),
+            (
+                "src/use-cases/default.ts",
+                "const a = 1;\nexport default a;",
+            ),
+            (
+                "src/use-cases/named-default.ts",
+                "const a = 1;\nexport { a as default };",
+            ),
+            (
+                "src/use-cases/many.ts",
+                "export const run = (): ResponsePattern<A, B> => x;\nexport const other = 1;",
+            ),
+            (
+                "src/use-cases/bare.ts",
+                "export const run = function () { return { ok: true }; };",
+            ),
+            (
+                "src/use-cases/wrong.ts",
+                "export function run(): boolean { return true; }",
+            ),
+            ("src/use-cases/broken.ts", "export const = ;"),
+        ],
+    );
+    assert_eq!(
+        findings(dir.path()),
+        [
+            "src/use-cases/bare.ts exports run with no return type: expected \
+             /^ResponsePattern<.+,.+>$/ or /^Promise<ResponsePattern<.+,.+>>$/ (use-cases)",
+            "src/use-cases/default.ts:2 exports a default (use-cases)",
+            "src/use-cases/many.ts exports 2 runtime names, more than 1 (use-cases)",
+            "src/use-cases/named-default.ts exports a default (use-cases)",
+            "src/use-cases/wrong.ts exports run returning boolean, not \
+             /^ResponsePattern<.+,.+>$/ or /^Promise<ResponsePattern<.+,.+>>$/ (use-cases)",
+        ]
+    );
+}
+
+#[test]
+fn frozen_reports_each_file_and_call_matches_export_each_name_asked_for() {
+    let dir = project(
+        r#"[
+            { "type": "frozen", "id": "legacy-is-closed", "roots": "legacy/**" },
+            { "type": "call-matches-export", "id": "every-key-exists", "roots": "app/**",
+              "callee": "i18n.t", "declaredIn": "locales/*.ts", "reportUncalled": true },
+            { "type": "call-matches-export", "id": "second", "roots": "app",
+              "callee": "job", "argument": 1, "declaredIn": ["jobs/**"] }
+        ]"#,
+        &[
+            ("legacy/a.ts", ""),
+            ("legacy/sub/b.md", ""),
+            (
+                "app/page.ts",
+                "i18n.t('title');\ni18n.t(`missing`);\ni18n.t(key);\nother.t('x');",
+            ),
+            (
+                "app/run.ts",
+                "job(1, 'send');\njob(2, \"nope\");\njob('x');",
+            ),
+            (
+                "locales/en.ts",
+                "export const title = 'Title';\nexport const unused = '';",
+            ),
+            ("jobs/send.ts", "export function send() {}"),
+        ],
+    );
+    assert_eq!(
+        findings(dir.path()),
+        [
+            "app/page.ts:2 calls i18n.t(\"missing\"), which nothing exports (every-key-exists)",
+            "app/run.ts:2 calls job(\"nope\"), which nothing exports (second)",
+            "legacy/a.ts is new in a frozen directory (legacy-is-closed)",
+            "legacy/sub/b.md is new in a frozen directory (legacy-is-closed)",
+            "locales/en.ts exports unused, which no i18n.t calls (every-key-exists)",
+        ]
+    );
+}
+
+#[test]
+fn the_new_kinds_refuse_a_config_they_cannot_keep() {
+    for (rule, error) in [
+        (
+            r#"{ "type": "mirror", "roots": ".", "filePattern": "x", "mustExist": "{{raw(name)}}" }"#,
+            "`{{raw(name)}}` names no group of the patterns: `name`",
+        ),
+        (
+            r#"{ "type": "frontmatter", "roots": ".", "filePattern": "x", "equals": { "id": "{{raw(name)}}" } }"#,
+            "`{{raw(name)}}` names no group of the patterns: `name`",
+        ),
+        (
+            r#"{ "type": "metadata", "roots": ".", "require": ["allowed"] }"#,
+            "the key `allowed` reads as a sugomi-allow comment, which is never a claim",
+        ),
+        (
+            r#"{ "type": "pair", "roots": ".", "filePattern": "(", "mustExist": "x" }"#,
+            "invalid regex `(`",
+        ),
+        (
+            r#"{ "type": "export-shape", "roots": ".", "mustReturn": ["("] }"#,
+            "invalid regex `(`",
+        ),
+        (
+            r#"{ "type": "call-matches-export", "roots": ".", "callee": "t", "declaredIn": "[" }"#,
+            "invalid glob `[`",
+        ),
+    ] {
+        let dir = project(&format!("[{rule}]"), &[]);
+        let (code, _, err) = run(dir.path(), &[]);
+        assert_eq!(
+            (code, err),
+            (
+                2,
+                format!("error: invalid sugomi.json: conventions: {error}\n")
+            ),
+            "{rule}"
+        );
+    }
+}
+
+#[test]
+fn what_a_file_imports_narrows_any_rule() {
+    let dir = project(
+        r#"[
+            { "type": "presence", "id": "contract", "roots": "src/*",
+              "whenImporting": "src/db/**", "require": ["contract.md"] },
+            { "type": "export-shape", "id": "validated", "roots": "src/**",
+              "whenImportingPackages": ["zod"], "forbidDefault": true },
+            { "type": "frozen", "id": "plain", "roots": "legacy" }
+        ]"#,
+        &[
+            (
+                "src/orders/save.ts",
+                "import { pool } from '../db/pool';\nexport default pool;",
+            ),
+            ("src/orders/deep/read.ts", "export default 1;"),
+            (
+                "src/reports/build.ts",
+                "import { z } from 'zod';\nexport default z;",
+            ),
+            (
+                "src/reports/broken.ts",
+                "import x from './missing';\nexport default x;",
+            ),
+            ("src/db/pool.ts", "export const pool = 1;"),
+            ("legacy/a.ts", ""),
+            ("package.json", r#"{ "dependencies": { "zod": "3" } }"#),
+        ],
+    );
+    assert_eq!(
+        findings(dir.path()),
+        [
+            "legacy/a.ts is new in a frozen directory (plain)",
+            "src/orders misses contract.md (contract)",
+            "src/reports/build.ts:2 exports a default (validated)",
         ]
     );
 }

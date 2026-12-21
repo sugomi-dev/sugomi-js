@@ -48,6 +48,22 @@ pub fn imports(semantic: &Semantic) -> Vec<Import> {
         .collect()
 }
 
+/// Whether the program of `semantic` imports a module named only at runtime: `import(name)`,
+/// `require(name)`. Who it imports is a question nobody can answer by reading it.
+pub fn opaque(semantic: &Semantic) -> bool {
+    semantic.nodes().iter().any(|node| match node.kind() {
+        AstKind::ImportExpression(expression) => literal(&expression.source).is_none(),
+        AstKind::CallExpression(call) => {
+            matches!(&call.callee, Expression::Identifier(callee)
+                if callee.name == "require" && semantic.is_reference_to_global_variable(callee))
+                && (call.arguments.first())
+                    .and_then(|argument| literal(argument.as_expression()?))
+                    .is_none()
+        }
+        _ => false,
+    })
+}
+
 /// The specifier `kind` imports and whether only for types, when it is an import.
 fn import_at(semantic: &Semantic, kind: AstKind) -> Option<(String, bool)> {
     let import = |specifier: String, type_only| (specifier, type_only);
@@ -208,6 +224,21 @@ mod tests {
 
     fn runtime(specifiers: &[&str]) -> Vec<(String, bool)> {
         specifiers.iter().map(|s| (s.to_string(), false)).collect()
+    }
+
+    #[test]
+    fn an_import_named_only_at_runtime_is_opaque() {
+        let opaque = |source: &str| {
+            crate::parse::parse(source, Path::new("a.js"), |_, semantic| {
+                super::opaque(semantic)
+            })
+            .unwrap()
+        };
+        assert!(opaque("import(name);"));
+        assert!(opaque("require(name);"));
+        assert!(opaque("require();"));
+        assert!(!opaque("import('./a'); require('./b'); require(`./c`);"));
+        assert!(!opaque("const require = f; require(name); load(name);"));
     }
 
     #[test]

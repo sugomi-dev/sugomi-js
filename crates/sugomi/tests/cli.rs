@@ -202,7 +202,15 @@ fn schema_prints_the_published_schema_of_sugomi_json() {
     let sections: Vec<&String> = schema["properties"].as_object().unwrap().keys().collect();
     assert_eq!(
         sections,
-        ["$schema", "conventions", "decisions", "dead", "layers"]
+        [
+            "$schema",
+            "extends",
+            "conventions",
+            "decisions",
+            "governance",
+            "dead",
+            "layers"
+        ]
     );
     assert_eq!(schema["additionalProperties"], false);
     assert_eq!(

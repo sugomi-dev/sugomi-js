@@ -120,7 +120,15 @@ fn pre_tool_use(root: &Path, event: &Value) -> Option<Value> {
         Ok(rules) => rules,
         Err(why) => return Some(unchecked(&why)),
     };
-    let checked = match crate::check::file(&rules, root, &file, Some(&text)) {
+    let checked = crate::check::file(&rules, root, &file, Some(&text)).and_then(|mut checked| {
+        let baseline = sugomi_core::baseline::load(root)?.unwrap_or_default();
+        checked.findings.retain(|f| !baseline.accepts(f));
+        let findings = std::mem::take(&mut checked.findings);
+        let planted = Some((file.as_str(), text.as_str()));
+        checked.findings = sugomi_core::allow::split(root, findings, planted).0;
+        Ok(checked)
+    });
+    let checked = match checked {
         Ok(checked) => checked,
         Err(why) => return Some(unchecked(&why)),
     };
@@ -145,7 +153,8 @@ fn pre_tool_use(root: &Path, event: &Value) -> Option<Value> {
         reason.extend(errors.iter().map(|f| line(f)));
         reason.push(
             "Change the write to keep the rules; `sugomi explain <rule>` says what a rule is \
-             for. If a rule is wrong, ask the user before you change sugomi.json."
+             for. If a rule is wrong, or this line should be an exception, ask the user before \
+             you change sugomi.json or add a `// sugomi-allow <rule>: reason` comment."
                 .to_string(),
         );
         reason.extend(said);
@@ -191,8 +200,10 @@ fn stop(root: &Path) -> Option<Value> {
     let changed = sugomi_core::changes::since(root, "HEAD").ok()?;
     let rules = Rules::load(root).ok()?;
     let findings = rules.findings(root).ok()?;
+    let baseline = sugomi_core::baseline::load(root).ok()?.unwrap_or_default();
+    let findings = sugomi_core::allow::split(root, findings, None).0;
     let broken: Vec<String> = (findings.iter())
-        .filter(|f| f.level == Level::Error)
+        .filter(|f| f.level == Level::Error && !baseline.accepts(f))
         .filter(|f| changed.iter().any(|file| concerns(&f.file, file)))
         .map(line)
         .collect();

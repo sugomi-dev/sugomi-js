@@ -218,7 +218,10 @@ fn verify_plants_a_violation_of_each_rule_of_conventions() {
             { "type": "chokepoint", "id": "nothing", "roots": "pkg/*", "onlyIn": [] },
             { "type": "presence", "id": "nowhere", "roots": "nowhere", "require": ["a"] }
         ] } }"#,
-        &[("pkg/one/index.ts", ""), ("pkg/_hidden/x.ts", "")],
+        &[
+            ("pkg/one/index.ts", ""),
+            ("pkg/_hidden/x.ts", "export const x = 1;\nf();"),
+        ],
     );
     let (code, out, err) = run(dir.path(), &["doctor", "--verify"]);
     assert_eq!((code, err.as_str()), (2, ""));
@@ -353,4 +356,68 @@ fn explain_with_one_command_configured_and_a_rule_that_says_nothing_of_itself() 
     let (code, _, err) = run(dir.path(), &["explain", "bare"]);
     assert_eq!(code, 2);
     assert!(err.contains("invalid sugomi.json: conventions"), "{err}");
+}
+
+#[test]
+fn verify_plants_a_violation_of_each_new_kind_of_conventions() {
+    let dir = project(
+        r#"{ "conventions": { "rules": [
+            { "type": "pair", "id": "notes", "roots": "docs/*", "filePattern": "^lesson\\.md$", "mustExist": "notes.md" },
+            { "type": "pair", "id": "no-pair", "roots": "docs/*", "filePattern": "^zzz$", "mustExist": "notes.md" },
+            { "type": "mirror", "id": "tests", "roots": "src", "filePattern": "^(?<n>\\w+)\\.ts$", "mustExist": "test/{{n}}.test.ts" },
+            { "type": "frontmatter", "id": "front", "roots": "docs/*", "filePattern": "^lesson\\.md$", "require": ["id"] },
+            { "type": "frontmatter", "id": "no-front", "roots": "docs/*", "filePattern": "^zzz$" },
+            { "type": "metadata", "id": "owner", "roots": "src", "require": ["owner"] },
+            { "type": "metadata", "id": "stability", "roots": "src", "oneOf": { "stability": ["stable"] } },
+            { "type": "metadata", "id": "expires", "roots": "src", "deadline": ["remove-by"] },
+            { "type": "metadata", "id": "asks-nothing", "roots": "src" },
+            { "type": "export-shape", "id": "no-default", "roots": "src", "forbidDefault": true },
+            { "type": "export-shape", "id": "one", "roots": "src", "maxExports": 1 },
+            { "type": "export-shape", "id": "returns", "roots": "src", "mustReturn": ["^R$"] },
+            { "type": "export-shape", "id": "shapeless", "roots": "src" },
+            { "type": "frozen", "id": "legacy", "roots": "src" },
+            { "type": "call-matches-export", "id": "keys", "roots": "src", "callee": "t", "argument": 1, "declaredIn": "locales/*.ts" }
+        ] } }"#,
+        &[
+            ("docs/a/lesson.md", "---\nid: a\n---\n"),
+            ("docs/a/notes.md", ""),
+            (
+                "src/x.ts",
+                "// sugomi-owner: me\n// sugomi-stability: stable\nexport const x = 1;",
+            ),
+            ("test/x.test.ts", ""),
+        ],
+    );
+    let (code, out, err) = run(dir.path(), &["doctor", "--verify"]);
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert_eq!(
+        out,
+        "✓ notes: fires on `docs/a/lesson.md` without `docs/a/notes.md`\n\
+         ? no-pair: not verified: no file of its roots matches filePattern\n\
+         ✓ tests: fires on `src/x.ts` without `test/x.test.ts`\n\
+         ✓ front: fires on `docs/a/lesson.md` with no frontmatter\n\
+         ? no-front: not verified: no file of its roots matches filePattern\n\
+         ✓ owner: fires on `src/x.ts` declaring nothing\n\
+         ✓ stability: fires on `src/x.ts` declaring // sugomi-stability: sugomi-planted\n\
+         ✓ expires: fires on `src/x.ts` declaring // sugomi-remove-by: 1970-01-01\n\
+         ? asks-nothing: not verified: it asks nothing\n\
+         ✓ no-default: fires on `src/sugomi-planted.ts` exporting a default\n\
+         ✓ one: fires on `src/sugomi-planted.ts` exporting 2 names\n\
+         ✓ returns: fires on `src/sugomi-planted.ts` exporting a function with no return type\n\
+         ? shapeless: not verified: it constrains nothing\n\
+         ✓ legacy: fires on `src/sugomi-planted.ts` added\n\
+         ✓ keys: fires on `src/sugomi-planted.ts` calling t(\"sugomi-planted\")\n\
+         \n11 enforce something, 0 enforce nothing, 4 not verified\n"
+    );
+    let (_, out, _) = run(dir.path(), &["doctor"]);
+    assert!(
+        out.contains(
+            "warning legacy [frozen-with-nothing-accepted] the baseline accepts none of its \
+             files, so each of today's is a finding: run `sugomi baseline`\n"
+        ),
+        "{out}"
+    );
+    run(dir.path(), &["baseline"]);
+    let (_, out, _) = run(dir.path(), &["doctor"]);
+    assert!(!out.contains("frozen-with-nothing-accepted"), "{out}");
 }

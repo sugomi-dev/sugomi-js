@@ -174,6 +174,7 @@ fn every_tool_says_when_to_use_it_takes_an_object_and_only_reads() {
             "describe",
             "scaffold",
             "check",
+            "impact",
             "decisions",
             "env",
             "map"
@@ -613,5 +614,27 @@ fn describe_scaffold_check_and_decisions_answer_before_the_agent_writes() {
     assert!(
         text.starts_with("{\"decisions\":[{\"id\":\"ADR-1\""),
         "{text}"
+    );
+}
+
+#[test]
+fn impact_says_what_a_move_would_change_before_the_agent_moves() {
+    let dir = layered();
+    let root = dir.path();
+    let (text, error) = call(
+        root,
+        "impact",
+        json!({"path": "./domain/secret.js", "to": "service/secret.js"}),
+    );
+    assert!(!error, "{text}");
+    let impact: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(impact["moves"][0]["to"], "service/secret.js");
+    let (text, error) = call(root, "impact", json!({"path": "domain/secret.js"}));
+    assert_eq!(
+        (text.as_str(), error),
+        (
+            "path and to: paths from the root of the project are needed",
+            true
+        )
     );
 }

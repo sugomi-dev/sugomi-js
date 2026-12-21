@@ -24,11 +24,15 @@
     "typescript",
     "cli"
   ],
+  "main": "index.js",
+  "types": "index.d.ts",
   "bin": {
     "sugomi": "bin/sugomi.js"
   },
   "files": [
     "bin/sugomi.js",
+    "index.js",
+    "index.d.ts",
     "schema.json"
   ],
   "engines": {

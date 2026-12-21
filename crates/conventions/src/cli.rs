@@ -9,7 +9,7 @@ use crate::check::{Project, check};
 use crate::config::Conventions;
 
 pub fn usage() -> String {
-    format!("usage: sugomi conventions {FLAGS} | sugomi conventions --help")
+    format!("usage: sugomi conventions [--as-of <day>] {FLAGS} | sugomi conventions --help")
 }
 
 const HELP: &str = r#"sugomi conventions checks the conventions of the project that are not about imports, as
@@ -60,6 +60,7 @@ the "decisions" of sugomi.json.
   --level <level>   show only the errors, or only the warnings
   --paths <glob>    show only the findings in these files
   --since <ref>     show only the findings in the files changed since a git ref
+  --as-of <day>     count the deadlines of metadata from this day, YYYY-MM-DD, not today in UTC
 
 The filters change what is shown, never the exit code: 0 without errors, 1 with them, 2 on an
 error of the command."#;
@@ -72,12 +73,18 @@ pub fn run(args: &[String], root: &Path, out: &mut dyn Write, err: &mut dyn Writ
         let _ = writeln!(out, "{HELP}\n\n{}", usage());
         return 0;
     }
-    let Some(report) = Report::parse(args) else {
+    let parsed = crate::claims::as_of(args).ok();
+    let Some((Some(mut report), day)) = parsed.map(|(args, day)| (Report::parse(&args), day))
+    else {
         let _ = writeln!(err, "{}", usage());
         return 2;
     };
-    let printed = Conventions::load(root).and_then(|conventions| {
+    let printed = Conventions::load(root).and_then(|mut conventions| {
+        if let Some(day) = day {
+            conventions.today = day;
+        }
         let findings = check(&conventions, &Project::load(root, &conventions.ignore));
+        report.rules = Some(conventions.rules.iter().map(|r| r.id.clone()).collect());
         report.print(root, &findings, out)
     });
     printed.unwrap_or_else(|error| {

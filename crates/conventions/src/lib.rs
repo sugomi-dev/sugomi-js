@@ -4,6 +4,7 @@
 //! may use.
 
 pub mod check;
+pub mod claims;
 pub mod cli;
 pub mod config;
 pub mod facts;

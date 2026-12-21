@@ -23,6 +23,10 @@ pub struct Module {
     pub package_imports: BTreeMap<String, (u32, bool)>,
     /// The specifiers of the files it imports that do not exist, as written.
     pub unresolved: Vec<String>,
+    /// The directives it opens with: `use client`, `use strict`.
+    pub directives: BTreeSet<String>,
+    /// Whether it imports a module named only at runtime: `import(name)`, `require(name)`.
+    pub opaque: bool,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -78,11 +82,19 @@ impl Graph {
                     Some((_, text)) => text.clone(),
                     None => std::fs::read_to_string(path).unwrap_or_default(),
                 };
-                let imports = crate::parse::parse(&source, path, |_, semantic| {
-                    crate::imports::imports(semantic)
+                let imports = crate::parse::parse(&source, path, |program, semantic| {
+                    let directives = (program.directives.iter())
+                        .map(|directive| directive.directive.to_string())
+                        .collect();
+                    let opaque = crate::imports::opaque(semantic);
+                    (crate::imports::imports(semantic), directives, opaque)
                 });
-                let module = imports.map(|imports| {
-                    let mut module = Module::default();
+                let module = imports.map(|(imports, directives, opaque)| {
+                    let mut module = Module {
+                        directives,
+                        opaque,
+                        ..Module::default()
+                    };
                     for import in imports {
                         match resolver.resolve(path, &import.specifier) {
                             Target::File(file) => {

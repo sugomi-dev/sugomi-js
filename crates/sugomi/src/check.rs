@@ -11,7 +11,10 @@ use sugomi_core::graph::Graph;
 use crate::rules::Rules;
 
 pub fn usage() -> String {
-    format!("usage: sugomi check [--file <path> [--stdin]] {FLAGS} | sugomi check --help")
+    format!(
+        "usage: sugomi check [--file <path> [--stdin] | --html <file>] [--as-of <day>] {FLAGS} | \
+         sugomi check --help"
+    )
 }
 
 const HELP: &str = "sugomi check runs every rule of sugomi.json, layers and conventions alike, \
@@ -20,7 +23,9 @@ the folders that hold it), with --stdin as the text on stdin, before it is writt
 agent's pre-write hook asks.
 
   --file <path>  check this file only, from the root of the project
-  --stdin        read the text of the file from stdin instead of from disk";
+  --stdin        read the text of the file from stdin instead of from disk
+  --html <file>  also write the rules and their findings as a page for a human: no script, and
+                 no contract (--json is)";
 
 /// What checking one file found: its findings, and the specifiers it imports that point to no
 /// file, which the layers rules could not see.
@@ -103,35 +108,68 @@ pub fn run(
         let _ = writeln!(out, "{HELP}\n\n{}", usage());
         return 0;
     }
-    let (mut target, mut stdin, mut flags) = (None, false, Vec::new());
+    let (mut target, mut stdin, mut html, mut flags) = (None, false, None, Vec::new());
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--file" => target = args.next().cloned(),
             "--stdin" => stdin = true,
+            "--html" => html = Some(args.next().cloned()),
             _ => flags.push(arg.clone()),
         }
     }
-    let (Some(report), false) = (Report::parse(&flags), stdin && target.is_none()) else {
+    let Ok((flags, day)) = conventions::claims::as_of(&flags) else {
         let _ = writeln!(err, "{}", usage());
         return 2;
     };
-    let checked = Rules::load(root).and_then(|rules| match &target {
-        None => Ok(Checked {
-            findings: rules.findings(root)?,
-            unresolved: Vec::new(),
-        }),
-        Some(target) => {
-            let target = relative(root, target)?;
-            let mut text = String::new();
-            if stdin {
-                input
-                    .read_to_string(&mut text)
-                    .map_err(|e| format!("stdin: {e}"))?;
-            }
-            file(&rules, root, &target, stdin.then_some(text.as_str()))
+    let html = match html {
+        Some(Some(file)) if target.is_none() => Some(file),
+        None => None,
+        _ => {
+            let _ = writeln!(err, "{}", usage());
+            return 2;
         }
+    };
+    let (Some(mut report), false) = (Report::parse(&flags), stdin && target.is_none()) else {
+        let _ = writeln!(err, "{}", usage());
+        return 2;
+    };
+    let rules = Rules::load(root).map(|mut rules| {
+        if let (Some(conventions), Some(day)) = (&mut rules.conventions, day) {
+            conventions.today = day;
+        }
+        rules
     });
+    let checked = rules
+        .as_ref()
+        .map_err(Clone::clone)
+        .and_then(|rules| match &target {
+            None => {
+                // Over the whole project, an entry of the baseline no finding matches is gone.
+                let mut ids: Vec<String> = rules.about().iter().map(|r| r.id.to_string()).collect();
+                if rules.governance.is_some() {
+                    ids.push(crate::rules::GOVERNANCE.into());
+                }
+                report.rules = Some(ids);
+                Ok(Checked {
+                    findings: rules.findings(root)?,
+                    unresolved: Vec::new(),
+                })
+            }
+            Some(target) => {
+                let target = relative(root, target)?;
+                let mut text = String::new();
+                if stdin {
+                    input
+                        .read_to_string(&mut text)
+                        .map_err(|e| format!("stdin: {e}"))?;
+                }
+                if stdin {
+                    report.planted = Some((target.clone(), text.clone()));
+                }
+                file(rules, root, &target, stdin.then_some(text.as_str()))
+            }
+        });
     let printed = checked.and_then(|checked| {
         for specifier in &checked.unresolved {
             let _ = writeln!(
@@ -139,7 +177,19 @@ pub fn run(
                 "note: `{specifier}` did not resolve, so the layers rules did not see it"
             );
         }
-        report.print(root, &checked.findings, out)
+        let code = report.print(root, &checked.findings, out)?;
+        if let (Some(file), Ok(rules)) = (&html, &rules) {
+            report.format = sugomi_core::findings::Format::Json;
+            let mut json = Vec::new();
+            report.print(root, &checked.findings, &mut json)?;
+            let json = serde_json::from_slice(&json).expect("check prints JSON");
+            let name = (dunce::canonicalize(root).ok())
+                .and_then(|root| Some(root.file_name()?.to_string_lossy().to_string()))
+                .unwrap_or(String::from("."));
+            let page = crate::html::page(&name, &rules.about(), &json);
+            std::fs::write(root.join(file), page).map_err(|e| format!("{file}: {e}"))?;
+        }
+        Ok(code)
     });
     match printed {
         Ok(code) => code,
