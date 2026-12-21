@@ -1187,6 +1187,7 @@ name = "sugomi-core"
 version = "0.0.0"
 dependencies = [
  "dunce",
+ "globset",
  "ignore",
  "nodejs-built-in-modules",
  "oxc_allocator",
@@ -1196,6 +1197,7 @@ dependencies = [
  "oxc_semantic",
  "oxc_span",
  "rayon",
+ "serde_json",
  "tempfile",
 ]
 

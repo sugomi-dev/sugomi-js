@@ -166,7 +166,7 @@ fn read(root: &Path, name: &str) -> Value {
         return yaml(&source);
     }
     if name.ends_with(".json") || name.ends_with(".jsonc") {
-        let source = crate::workspaces::without_comments(&source);
+        let source = sugomi_core::workspaces::without_comments(&source);
         return serde_json::from_str(&source).unwrap_or_default();
     }
     super::static_config(&source, Path::new(name)).unwrap_or_default()

@@ -81,7 +81,7 @@ fn knip_config(root: &Path) -> Result<Option<(String, serde_json::Value)>, Strin
         };
         let config = match name.ends_with(".json") || name.ends_with(".jsonc") {
             true => {
-                let text = crate::workspaces::without_comments(&text);
+                let text = sugomi_core::workspaces::without_comments(&text);
                 let trailing = regex::Regex::new(r",(\s*[}\]])").expect("the pattern compiles");
                 serde_json::from_str(&trailing.replace_all(&text, "$1")).ok()
             }

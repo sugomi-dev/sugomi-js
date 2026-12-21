@@ -40,7 +40,7 @@ impl Plugin for Mcp {
             let config: Value = match name.ends_with(".toml") {
                 true => toml::from_str(&source).unwrap_or_default(),
                 false => {
-                    let json = crate::workspaces::without_comments(&source);
+                    let json = sugomi_core::workspaces::without_comments(&source);
                     serde_json::from_str(&json).unwrap_or_default()
                 }
             };

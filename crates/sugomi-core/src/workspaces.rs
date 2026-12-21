@@ -122,7 +122,7 @@ fn yaml_packages(text: &str) -> Vec<String> {
 
 /// JSON with its `//` and `/* */` comments taken out (rush.json allows them), and the commas
 /// before a `}` or `]` (`wrangler.jsonc`, `tsconfig.json`).
-pub(crate) fn without_comments(text: &str) -> String {
+pub fn without_comments(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
     let mut in_string = false;
@@ -199,7 +199,7 @@ mod tests {
         let mut files = PACKAGES.to_vec();
         files.push(declaration);
         let dir = repository(&files);
-        discover(dir.path(), &sugomi_core::walk::files(dir.path()))
+        discover(dir.path(), &crate::walk::files(dir.path()))
     }
 
     fn dirs(items: &[&str]) -> Vec<String> {
@@ -209,7 +209,7 @@ mod tests {
     #[test]
     fn a_repository_of_one_package_has_no_workspaces() {
         let dir = repository(&[("package.json", "{}")]);
-        assert!(discover(dir.path(), &sugomi_core::walk::files(dir.path())).is_empty());
+        assert!(discover(dir.path(), &crate::walk::files(dir.path())).is_empty());
     }
 
     #[test]
@@ -335,7 +335,7 @@ mod tests {
         files.push(("pnpm-workspace.yaml", "packages:\n  - packages/b\n"));
         let dir = repository(&files);
         assert_eq!(
-            discover(dir.path(), &sugomi_core::walk::files(dir.path())),
+            discover(dir.path(), &crate::walk::files(dir.path())),
             dirs(&["apps/web", "packages/a", "packages/b"])
         );
     }

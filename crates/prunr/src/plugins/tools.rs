@@ -1549,7 +1549,7 @@ fn load(root: &Path, name: &str, contribution: &mut Contribution) -> Option<Valu
     if name.ends_with(".toml") {
         return Some(toml(&source));
     }
-    let json = crate::workspaces::without_comments(&source);
+    let json = sugomi_core::workspaces::without_comments(&source);
     Some(serde_json::from_str(&json).unwrap_or_else(|_| super::mocha::yaml(&source)))
 }
 

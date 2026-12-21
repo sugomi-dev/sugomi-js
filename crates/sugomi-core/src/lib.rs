@@ -10,3 +10,4 @@ pub mod parse;
 pub mod resolve;
 pub mod source;
 pub mod walk;
+pub mod workspaces;

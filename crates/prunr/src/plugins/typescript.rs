@@ -117,7 +117,7 @@ fn json_file(path: &Path) -> PathBuf {
 /// A tsconfig: JSON with comments and trailing commas. `None` when it cannot be read.
 fn read(path: &Path) -> Option<Value> {
     let text = std::fs::read_to_string(path).ok()?;
-    let text = crate::workspaces::without_comments(text.trim_start_matches('\u{feff}'));
+    let text = sugomi_core::workspaces::without_comments(text.trim_start_matches('\u{feff}'));
     let trailing = regex::Regex::new(r",(\s*[}\]])").expect("the pattern compiles");
     serde_json::from_str(&trailing.replace_all(&text, "$1")).ok()
 }

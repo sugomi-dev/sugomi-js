@@ -83,7 +83,7 @@ fn package(name: Option<&str>, contribution: &mut Contribution) {
 /// A JSON file, comments allowed; `None` when there is none or it does not parse.
 fn read(path: &Path) -> Option<Value> {
     let text = std::fs::read_to_string(path).ok()?;
-    serde_json::from_str(&crate::workspaces::without_comments(&text)).ok()
+    serde_json::from_str(&sugomi_core::workspaces::without_comments(&text)).ok()
 }
 
 /// Each `project.json` of the repository outside `node_modules`, with its folder relative to the

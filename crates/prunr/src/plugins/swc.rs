@@ -17,7 +17,7 @@ impl Plugin for Swc {
             return;
         };
         contribution.packages.insert(self.name().to_string());
-        let source = crate::workspaces::without_comments(&source);
+        let source = sugomi_core::workspaces::without_comments(&source);
         let config: Value = serde_json::from_str(&source).unwrap_or_default();
         // One config, or a list of them.
         let single = std::slice::from_ref(&config);

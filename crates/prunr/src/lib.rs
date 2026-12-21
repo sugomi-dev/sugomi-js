@@ -16,4 +16,3 @@ pub mod scripts;
 pub mod stylesheets;
 pub mod watch;
 pub mod why;
-pub mod workspaces;
