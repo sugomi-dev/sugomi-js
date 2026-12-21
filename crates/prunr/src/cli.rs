@@ -146,7 +146,7 @@ fn check_options<'a>(args: &[&'a str]) -> Option<CheckOptions<'a>> {
 
 /// Runs the command in `root` and returns the exit code: 0 without errors, 1 with findings
 /// that are errors, 2 when the check could not run.
-pub fn run(args: &[String], root: &Path, out: &mut impl Write, err: &mut impl Write) -> u8 {
+pub fn run(args: &[String], root: &Path, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let result = match args.as_slice() {
         ["check", rest @ ..] if let Some(options) = check_options(rest) => match options.watch {
@@ -280,7 +280,7 @@ pub(crate) fn analysis(root: &Path, kinds: &Kinds, strict: bool) -> Result<Analy
     })
 }
 
-fn check_command(root: &Path, options: &CheckOptions, out: &mut impl Write) -> Result<u8, String> {
+fn check_command(root: &Path, options: &CheckOptions, out: &mut dyn Write) -> Result<u8, String> {
     options.kinds.validate()?;
     let Analysis {
         config,
@@ -336,7 +336,7 @@ const WATCH_INTERVAL: std::time::Duration = std::time::Duration::from_millis(300
 fn watch_command(
     root: &Path,
     options: &CheckOptions,
-    out: &mut impl Write,
+    out: &mut dyn Write,
     changes: impl Iterator<Item = ()>,
 ) -> Result<u8, String> {
     watch_round(root, options, out);
@@ -347,13 +347,13 @@ fn watch_command(
     Ok(0)
 }
 
-fn watch_round(root: &Path, options: &CheckOptions, out: &mut impl Write) {
+fn watch_round(root: &Path, options: &CheckOptions, out: &mut dyn Write) {
     if let Err(message) = check_command(root, options, out) {
         let _ = writeln!(out, "error: {message}");
     }
 }
 
-fn fix_command(root: &Path, options: &FixOptions, out: &mut impl Write) -> Result<u8, String> {
+fn fix_command(root: &Path, options: &FixOptions, out: &mut dyn Write) -> Result<u8, String> {
     let (dry_run, kinds) = (options.dry_run, &options.kinds);
     kinds.validate()?;
     let formatter = match options.format {
@@ -434,7 +434,7 @@ fn fix_command(root: &Path, options: &FixOptions, out: &mut impl Write) -> Resul
 }
 
 /// The imports of tests that `prunr fix --test-only` breaks, for whoever reviews the fix.
-fn review(out: &mut impl Write, title: &str, broken: &BTreeSet<String>) {
+fn review(out: &mut dyn Write, title: &str, broken: &BTreeSet<String>) {
     if broken.is_empty() {
         return;
     }
@@ -449,7 +449,7 @@ fn changed(path: &Path, result: std::io::Result<()>) -> Result<(), String> {
     result.map_err(|e| format!("{}: {e}", path.display()))
 }
 
-fn baseline_command(root: &Path, out: &mut impl Write) -> Result<u8, String> {
+fn baseline_command(root: &Path, out: &mut dyn Write) -> Result<u8, String> {
     let config = Config::load(root).map_err(|e| e.to_string())?;
     let (project, mut findings) = analyze(root, &config, false)?;
     let kinds = Kinds::default();
@@ -469,7 +469,7 @@ fn baseline_command(root: &Path, out: &mut impl Write) -> Result<u8, String> {
     Ok(0)
 }
 
-fn why_command(root: &Path, target: &str, out: &mut impl Write) -> Result<u8, String> {
+fn why_command(root: &Path, target: &str, out: &mut dyn Write) -> Result<u8, String> {
     let config = Config::load(root).map_err(|e| e.to_string())?;
     let (project, production, tests) = graph(root, &config)?;
     let target = target.trim_start_matches("./");
