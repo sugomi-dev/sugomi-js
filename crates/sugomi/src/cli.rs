@@ -21,6 +21,7 @@ Commands:
   explain   what a rule or a decision is for, what it governs and what it finds
   hook      what an agent's hooks run (claude-code)
   hooks     install the hooks of an agent that keep the rules (--claude-code)
+  init      sugomi.json from the config of another tool (--from archwarden)
   layers    the imports that go against the layers the project declares
   map       the module graph, as a Mermaid diagram kept in the docs
   mcp       the tools above for an agent, as an MCP server on stdio
@@ -72,6 +73,7 @@ pub fn run(
         [command, args @ ..] if command == "agent-guide" => {
             crate::describe::guide(args, root, out, err)
         }
+        [command, args @ ..] if command == "init" => crate::init::run(args, root, out, err),
         [command, args @ ..] if command == "env" => envdrift::cli::run(args, root, color, out, err),
         [command, args @ ..] if command == "layers" => layers::cli::run(args, root, out, err),
         [command, args @ ..] if command == "map" => modmap::cli::run(args, root, out, err),

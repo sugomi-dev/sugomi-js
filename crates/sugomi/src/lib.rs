@@ -9,6 +9,7 @@ pub mod describe;
 pub mod doctor;
 pub mod explain;
 pub mod hook;
+pub mod init;
 pub mod mcp;
 pub mod rules;
 pub mod schema;
