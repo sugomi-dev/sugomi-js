@@ -360,6 +360,14 @@ impl Files {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
+
+    /// Its globs that hold none of `files`, as written.
+    pub fn unmatched<'a>(&self, files: impl Iterator<Item = &'a String> + Clone) -> Vec<String> {
+        (self.0.iter())
+            .filter(|glob| !files.clone().any(|file| glob.is_match(file)))
+            .map(|glob| glob.glob().glob().to_string())
+            .collect()
+    }
 }
 
 pub fn regex(text: &str) -> Result<Regex, String> {
