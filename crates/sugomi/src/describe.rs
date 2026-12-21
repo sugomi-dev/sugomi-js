@@ -184,7 +184,7 @@ fn says(rule: &Rule, file: &str) -> String {
 }
 
 /// The rules that apply to `file`, each with what it asks of it.
-fn applying<'a>(rules: &'a Rules, file: &str) -> Vec<(About<'a>, String)> {
+pub(crate) fn applying<'a>(rules: &'a Rules, file: &str) -> Vec<(About<'a>, String)> {
     let mut applying = Vec::new();
     let about = rules.about();
     if let Some(layers) = &rules.layers {

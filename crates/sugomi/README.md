@@ -142,6 +142,36 @@ a wrong call says how to make the right one.
 The tools only read. Each call reads the files on disk, so the answers follow the agent's own
 edits; a project of 17,000 files takes about half a second a call.
 
+## Before you move a file: `sugomi impact`
+
+```sh
+sugomi impact src/domain/order/total.ts --to src/app/billing/total.ts
+sugomi impact 'src/*/shared' --to ../calcs --apply
+```
+
+An editor moves a file and rewrites its imports. It says nothing about whether the architecture
+lets the file be there, and it cannot rewrite an import written by package name or by alias.
+`sugomi impact` reports:
+
+- the rules that would start and stop applying to what moves;
+- the files that import it, and which imports would newly cross a boundary;
+- the imports to rewrite;
+- the files that import a module named only at runtime (`import(name)`), which may be one of
+  these: check them by hand.
+
+A spec beside a file goes with it, renamed as it is. A folder, or a glob of folders, moves with
+everything under it. For a folder, a `--to` that starts with `.` is a step from each folder
+it matches.
+
+`--apply` carries the move out: `git mv`, then every import of what moved is rewritten, those
+written by package name or by alias included, and the folders it empties are removed. It
+changes nothing when it refuses:
+
+- the working tree has changes;
+- a file would land on another;
+- an import cannot be rewritten;
+- some files import a module named only at runtime (`--force` to move anyway).
+
 ## Presets: `extends`
 
 A `sugomi.json` can build on presets, shared by the projects of a team:

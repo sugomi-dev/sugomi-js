@@ -25,6 +25,8 @@ pub struct Module {
     pub unresolved: Vec<String>,
     /// The directives it opens with: `use client`, `use strict`.
     pub directives: BTreeSet<String>,
+    /// Whether it imports a module named only at runtime: `import(name)`, `require(name)`.
+    pub opaque: bool,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -84,11 +86,13 @@ impl Graph {
                     let directives = (program.directives.iter())
                         .map(|directive| directive.directive.to_string())
                         .collect();
-                    (crate::imports::imports(semantic), directives)
+                    let opaque = crate::imports::opaque(semantic);
+                    (crate::imports::imports(semantic), directives, opaque)
                 });
-                let module = imports.map(|(imports, directives)| {
+                let module = imports.map(|(imports, directives, opaque)| {
                     let mut module = Module {
                         directives,
+                        opaque,
                         ..Module::default()
                     };
                     for import in imports {

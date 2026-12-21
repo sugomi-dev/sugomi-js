@@ -22,6 +22,7 @@ Commands:
   explain   what a rule or a decision is for, what it governs and what it finds
   hook      what an agent's hooks run (claude-code)
   hooks     install the hooks of an agent that keep the rules (--claude-code)
+  impact    what moving a file or a folder would change, and the move itself (--apply)
   init      sugomi.json from the config of another tool (--from archwarden)
   layers    the imports that go against the layers the project declares
   map       the module graph, as a Mermaid diagram kept in the docs
@@ -75,6 +76,7 @@ pub fn run(
             crate::describe::guide(args, root, out, err)
         }
         [command, args @ ..] if command == "baseline" => crate::baseline::run(args, root, out, err),
+        [command, args @ ..] if command == "impact" => crate::impact::run(args, root, out, err),
         [command, args @ ..] if command == "init" => crate::init::run(args, root, out, err),
         [command, args @ ..] if command == "env" => envdrift::cli::run(args, root, color, out, err),
         [command, args @ ..] if command == "layers" => layers::cli::run(args, root, out, err),
