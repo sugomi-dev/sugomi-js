@@ -16,6 +16,11 @@ and TypeScript do: `tsconfig` `paths`, `package.json` `imports` and `exports`, `
 | ---------- | -------------------------------------------------------------------------------- |
 | `dead`     | the files, exports, types and dependencies nothing uses ([prunr](../../README.md)) |
 | `affected` | the files and tests a change reaches through the imports                         |
+| `check`    | every rule of `layers` and `conventions`, over the project or one file (`--file`, `--stdin`) |
+| `describe` | the rules that apply to a path, which need not exist yet, and what each asks of it |
+| `scaffold` | the shape a new file at a path must have: its exports, its spec, its calls      |
+| `agent-guide` | every rule as a short Markdown digest for `AGENTS.md` or `CLAUDE.md` (`--json`) |
+| `hooks`    | `install --claude-code`: the hooks that keep the rules while an agent writes      |
 | `doctor`   | whether `sugomi.json` means what you think (`--strict`), and whether each rule fires on a planted violation (`--verify`) |
 | `env`      | the environment variables the code reads and `.env.example` does not document ([envdrift](../envdrift/README.md)) |
 | `conventions` | the folders, files, specs, export names and calls the project's conventions ask for ([conventions](../conventions/README.md)) |
@@ -125,8 +130,31 @@ a wrong call says how to make the right one.
 | `dead`      | to clean up: unused files, exports, types and dependencies (needs `sugomi.json`) |
 | `layers`    | before it adds an import or creates a file: whether the layers allow it, and why not (needs a `layers` section) |
 | `conventions` | after it creates or moves files: what breaks a convention, and why (needs a `conventions` section) |
+| `describe`  | before it creates or moves a file: the rules of its path, with their why        |
+| `scaffold`  | before it writes a new file: the exports, spec and calls it needs               |
+| `check`     | before or after a write: what it breaks, with the new text of the file          |
+| `decisions` | when a rule puzzles it: the decision behind it, and what was rejected            |
 | `env`       | when it reads a new environment variable: what `.env.example` is missing        |
 | `map`       | for an overview of a folder: its module graph in Mermaid                        |
 
 The tools only read. Each call reads the files on disk, so the answers follow the agent's own
 edits; a project of 17,000 files takes about half a second a call.
+
+## `sugomi hooks install --claude-code`
+
+**Keeps the rules while the agent writes, not only when it asks.** It writes three hooks in
+`.claude/settings.json`, all running `sugomi hook claude-code`, and the MCP server in `.mcp.json`:
+
+| Event          | Matcher               | What it does                                                         |
+| -------------- | --------------------- | -------------------------------------------------------------------- |
+| `PreToolUse`   | `Write\|Edit\|MultiEdit` | refuses a write that breaks a rule, judged on the file as the write would leave it |
+| `SessionStart` | none                  | tells the agent which rules govern the repository, after a compaction too |
+| `Stop`         | none                  | reports what the turn's changes broke, without blocking              |
+
+A write into a folder that still misses a required file passes with a note, so a folder of
+several required files can be created in any order. The hook never blocks by failing: an
+unreadable event or a broken `sugomi.json` lets the write through and says that sugomi did not
+check it. It edits only the `hooks` and `mcpServers` keys, keeps the order of the rest, and
+`sugomi hooks remove --claude-code` takes it all out again. The hooks name sugomi as the project
+runs it (`./node_modules/.bin/sugomi`, else `npx sugomi`); if the dependencies live only in a
+container, point them at a wrapper that runs sugomi there.

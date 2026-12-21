@@ -2,10 +2,13 @@
 //! command of one binary.
 
 pub mod affected;
+pub mod check;
 pub mod cli;
 pub mod decisions;
+pub mod describe;
 pub mod doctor;
 pub mod explain;
+pub mod hook;
 pub mod mcp;
 pub mod rules;
 pub mod schema;

@@ -16,7 +16,7 @@ pub struct Rules {
 }
 
 /// What a rule says about itself, whatever its command.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct About<'a> {
     pub id: &'a str,
     /// `layers` or `conventions`.

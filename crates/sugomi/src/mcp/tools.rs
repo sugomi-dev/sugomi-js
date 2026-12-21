@@ -14,6 +14,7 @@ const FILE: &str = "The path of a source from the root of the project, such as s
 /// The tools, as `tools/list` gives them.
 pub fn list() -> Value {
     let file = json!({"type": "object", "properties": {"file": {"type": "string", "description": FILE}}, "required": ["file"]});
+    let path = json!({"type": "object", "properties": {"path": {"type": "string", "description": "A path from the root of the project, such as src/users/user.service.ts; it need not exist."}}, "required": ["path"]});
     let tools = [
         (
             "importers",
@@ -88,6 +89,42 @@ pub fn list() -> Value {
             }}),
         ),
         (
+            "describe",
+            "The rules of sugomi.json that apply to a path, which need not exist yet: what \
+             each asks of it, why, and the architecture decision it keeps; for layers, the \
+             layer of the path and the layers it may import. Use it before you create or move \
+             a file, and follow what it says.",
+            path.clone(),
+        ),
+        (
+            "scaffold",
+            "The shape a new file at a path must have: what the rules would tell an empty file \
+             there (the exports it needs, the spec beside it, the calls it must make, a name \
+             its folder does not allow), and the imports it may not have. Use it before you \
+             write a new file.",
+            path,
+        ),
+        (
+            "check",
+            "Every rule of sugomi.json, layers and conventions, over the project or one file. \
+             With file and text, the file is checked as text would leave it, before you write \
+             it: what a pre-write hook asks. Use it to see whether a write keeps the rules.",
+            json!({"type": "object", "properties": {
+                "file": {"type": "string", "description": FILE},
+                "text": {"type": "string", "description": "The text the file would have; by default the file on disk."},
+            }}),
+        ),
+        (
+            "decisions",
+            "The architecture decisions of sugomi.json: what each chose, why, what it \
+             rejected and why not, and the rules that keep it. With id, one decision in full. \
+             Use it when a rule or a choice of the codebase puzzles you, before you argue \
+             with it.",
+            json!({"type": "object", "properties": {
+                "id": {"type": "string", "description": "The id of one decision, such as ADR-1."},
+            }}),
+        ),
+        (
             "env",
             "The environment variables the code reads that .env.example does not document \
              (missing, with where each is read), and the documented ones nothing reads \
@@ -132,6 +169,10 @@ pub fn call(root: &Path, params: &Value) -> Result<Value, String> {
         "dead" => dead(root, arguments),
         "layers" => layers(root, arguments),
         "conventions" => conventions(root, arguments),
+        "describe" => described(root, arguments, crate::describe::describe),
+        "scaffold" => described(root, arguments, crate::describe::scaffold),
+        "check" => check(root, arguments),
+        "decisions" => decisions(root, arguments),
         "env" => env(root, arguments),
         "map" => map(root, arguments),
         _ => return Err(format!("no tool {name}")),
@@ -295,6 +336,38 @@ fn conventions(root: &Path, arguments: &Value) -> Answer {
         }
     }
     command(&mut |out, err| conventions::cli::run(&args, root, out, err))
+}
+
+/// A command of a path, such as describe and scaffold, as JSON.
+type PathCommand = fn(&[String], &Path, &mut dyn std::io::Write, &mut dyn std::io::Write) -> u8;
+
+fn described(root: &Path, arguments: &Value, run: PathCommand) -> Answer {
+    let path = arguments["path"]
+        .as_str()
+        .ok_or("path: a path from the root of the project is needed")?;
+    let args = [normalize(path), "--json".to_string()];
+    command(&mut |out, err| run(&args, root, out, err))
+}
+
+fn check(root: &Path, arguments: &Value) -> Answer {
+    let mut args = vec!["--json".to_string()];
+    if let Some(file) = arguments["file"].as_str() {
+        args.extend(["--file".to_string(), normalize(file)]);
+    }
+    let text = arguments["text"].as_str();
+    if text.is_some() {
+        args.push("--stdin".to_string());
+    }
+    let mut input = text.unwrap_or_default().as_bytes();
+    command(&mut |out, err| crate::check::run(&args, root, &mut input, out, err))
+}
+
+fn decisions(root: &Path, arguments: &Value) -> Answer {
+    let mut args = vec!["--json".to_string()];
+    if let Some(id) = arguments["id"].as_str() {
+        args.insert(0, id.to_string());
+    }
+    command(&mut |out, err| crate::decisions::run(&args, root, out, err))
 }
 
 fn env(root: &Path, arguments: &Value) -> Answer {

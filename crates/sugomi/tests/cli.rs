@@ -27,15 +27,21 @@ fn help_lists_the_commands() {
     assert_eq!((code, err.as_str()), (0, ""));
     for command in [
         "affected",
+        "agent-guide",
+        "check",
         "conventions",
         "dead",
         "decisions",
+        "describe",
         "doctor",
         "env",
         "explain",
+        "hook",
+        "hooks",
         "layers",
         "map",
         "mcp",
+        "scaffold",
         "schema",
     ] {
         assert!(out.contains(&format!("\n  {command} ")), "{command}: {out}");

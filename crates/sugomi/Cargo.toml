@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 conventions = { path = "../conventions" }
+dunce.workspace = true
 envdrift = { path = "../envdrift" }
 layers = { path = "../layers" }
 modmap = { path = "../modmap" }

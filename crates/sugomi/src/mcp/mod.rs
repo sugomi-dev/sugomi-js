@@ -47,6 +47,9 @@ declares no layers.
 the conventions of the project (folders, required files, specs, export names, required calls, \
 forwarding files, capabilities kept to some folders), each with its why; with paths, only those \
 files. It needs a conventions section in sugomi.json.
+- Before you create or move a file: `describe` lists the rules that apply to its path (which need not exist yet), with what each asks, its why and the decision it keeps; `scaffold` says the shape the new file must have (its exports, the spec beside it, the calls it must make). Follow them; if a rule seems wrong for what the user asked, ask the user before you write against it or change sugomi.json.
+- Before you write a file, or after: `check` with the file (and its new text, if not written yet) lists what the write breaks.
+- When a rule or a choice of the codebase puzzles you: `decisions` lists the architecture decisions, what each chose and rejected, and the rules that keep them.
 - When the code reads a new environment variable: `env` lists the variables the code reads that \
 .env.example does not document, and the documented ones nothing reads.
 - For an overview of how a folder is organized: `map` draws its module graph as a Mermaid \

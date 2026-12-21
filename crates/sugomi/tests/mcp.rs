@@ -171,6 +171,10 @@ fn every_tool_says_when_to_use_it_takes_an_object_and_only_reads() {
             "dead",
             "layers",
             "conventions",
+            "describe",
+            "scaffold",
+            "check",
+            "decisions",
             "env",
             "map"
         ]
@@ -567,5 +571,47 @@ fn conventions_lists_what_breaks_a_convention_in_some_paths() {
             .unwrap()
             .len(),
         2
+    );
+}
+
+#[test]
+fn describe_scaffold_check_and_decisions_answer_before_the_agent_writes() {
+    let dir = layered();
+    let root = dir.path();
+    let (text, error) = call(root, "describe", json!({"path": "./controller/new.js"}));
+    assert!(!error, "{text}");
+    let described: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(described["rules"][0]["id"], "secret");
+    assert_eq!(described["rules"][0]["decision"]["title"], "Secrets");
+    let (text, error) = call(root, "scaffold", json!({"path": "service/new.js"}));
+    assert!(!error, "{text}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&text).unwrap()["path"],
+        "service/new.js"
+    );
+    let (text, error) = call(root, "describe", json!({}));
+    assert_eq!(
+        (text.as_str(), error),
+        ("path: a path from the root of the project is needed", true)
+    );
+    let (text, error) = call(
+        root,
+        "check",
+        json!({"file": "controller/user.js", "text": "require('../domain/secret');"}),
+    );
+    assert!(!error, "{text}");
+    let findings: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(findings["findings"][0]["rule"], "secret");
+    let (text, _) = call(root, "check", json!({"file": "controller/user.js"}));
+    assert_eq!(text, "{\"findings\":[]}");
+    let (text, _) = call(root, "check", json!({}));
+    assert!(text.contains("\"rule\":\"order\""), "{text}");
+    let (text, error) = call(root, "decisions", json!({"id": "ADR-1"}));
+    assert!(!error, "{text}");
+    assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["id"], "ADR-1");
+    let (text, _) = call(root, "decisions", json!({}));
+    assert!(
+        text.starts_with("{\"decisions\":[{\"id\":\"ADR-1\""),
+        "{text}"
     );
 }
