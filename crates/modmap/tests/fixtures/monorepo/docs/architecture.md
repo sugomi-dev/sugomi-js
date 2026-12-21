@@ -1,4 +1,4 @@
 # Architecture
 
-<!-- modmap:start .. --depth 2 -->
-<!-- modmap:end -->
+<!-- sugomi:map:start .. --depth 2 -->
+<!-- sugomi:map:end -->

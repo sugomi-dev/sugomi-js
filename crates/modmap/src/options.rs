@@ -1,4 +1,4 @@
-//! What one diagram shows, written as flags: in its marker (`<!-- modmap:start src --depth 2 -->`)
+//! What one diagram shows, written as flags: in its marker (`<!-- sugomi:map:start src --depth 2 -->`)
 //! or on the command line.
 
 /// What one diagram shows.

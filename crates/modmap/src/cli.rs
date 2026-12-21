@@ -17,15 +17,15 @@ pub const USAGE: &str = "usage: sugomi map [<file.md>...] [--check [--github]] |
 [--tests] | sugomi map --help";
 
 const HELP: &str = "sugomi map draws the module graph of a JavaScript or TypeScript project as a \
-Mermaid diagram, and keeps it in the project's Markdown files, between <!-- modmap:start --> and \
-<!-- modmap:end -->.
+Mermaid diagram, and keeps it in the project's Markdown files, between <!-- sugomi:map:start --> and \
+<!-- sugomi:map:end -->.
 
   <file.md>...        only these files (default: every Markdown file of the project)
   --check             write nothing, and exit 1 when a diagram is stale
   --github            with --check, print GitHub Actions annotations
   --print [<folder>]  print the diagram of a folder (default: this one)
 
-What a diagram shows, in its marker (<!-- modmap:start src --depth 2 -->) or after --print:
+What a diagram shows, in its marker (<!-- sugomi:map:start src --depth 2 -->) or after --print:
 
   <folder>          the folder drawn, from the Markdown file's (default: the file's own)
   --depth <n>       a node per folder, <n> levels down (default: a node per file up to 30 of
@@ -39,7 +39,7 @@ What a diagram shows, in its marker (<!-- modmap:start src --depth 2 -->) or aft
 Exit code: 0 when the diagrams are drawn or up to date, 1 when --check finds one stale, 2 on an
 error.";
 
-const START: &str = "<!-- modmap:start -->";
+const START: &str = "<!-- sugomi:map:start -->";
 
 enum Mode<'a> {
     /// The diagrams of the Markdown files.
@@ -235,7 +235,7 @@ fn docs(
         let _ = writeln!(
             err,
             "sugomi map: no diagram in the Markdown files here, so this is the one of the project. \
-             To keep it in a file, write {START} and <!-- modmap:end --> in it, on lines of \
+             To keep it in a file, write {START} and <!-- sugomi:map:end --> in it, on lines of \
              their own, and run sugomi map again."
         );
         return Ok(0);

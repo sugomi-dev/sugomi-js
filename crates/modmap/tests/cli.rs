@@ -87,8 +87,8 @@ fn the_diagram_of_a_commonjs_api_is_written_between_the_markers() {
     assert_eq!(
         read(dir.path(), "README.md"),
         format!(
-            "# commonjs-api\n\n<!-- modmap:start -->\n```mermaid\n{COMMONJS_API}```\n\
-             <!-- modmap:end -->\n"
+            "# commonjs-api\n\n<!-- sugomi:map:start -->\n```mermaid\n{COMMONJS_API}```\n\
+             <!-- sugomi:map:end -->\n"
         )
     );
     let (code, out, _) = run(dir.path(), &[]);
@@ -187,7 +187,7 @@ fn without_a_diagram_in_the_docs_it_prints_one_and_says_how_to_keep_it() {
     assert_eq!(
         err,
         "sugomi map: no diagram in the Markdown files here, so this is the one of the project. \
-         To keep it in a file, write <!-- modmap:start --> and <!-- modmap:end --> in it, on \
+         To keep it in a file, write <!-- sugomi:map:start --> and <!-- sugomi:map:end --> in it, on \
          lines of their own, and run sugomi map again.\n"
     );
     assert_eq!(code, 0);
@@ -195,7 +195,7 @@ fn without_a_diagram_in_the_docs_it_prints_one_and_says_how_to_keep_it() {
     assert_eq!(out, "");
     assert_eq!(
         err,
-        "sugomi map: no diagram to check: no Markdown file here has <!-- modmap:start -->\n"
+        "sugomi map: no diagram to check: no Markdown file here has <!-- sugomi:map:start -->\n"
     );
     assert_eq!(code, 2);
 }
@@ -244,7 +244,7 @@ fn only_the_markdown_files_named_are_drawn() {
     let (code, _, err) = run(dir.path(), &["package.json"]);
     assert_eq!(
         err,
-        "sugomi map: no diagram to draw: package.json has no <!-- modmap:start -->\n"
+        "sugomi map: no diagram to draw: package.json has no <!-- sugomi:map:start -->\n"
     );
     assert_eq!(code, 2);
     let (code, _, err) = run(dir.path(), &["nope.md"]);
@@ -260,7 +260,7 @@ fn a_wrong_diagram_says_its_file_and_line_and_nothing_is_written() {
     let dir = copy("monorepo");
     std::fs::write(
         dir.path().join("docs/architecture.md"),
-        "<!-- modmap:start --depth 0 -->\n<!-- modmap:end -->\n",
+        "<!-- sugomi:map:start --depth 0 -->\n<!-- sugomi:map:end -->\n",
     )
     .unwrap();
     let (code, out, err) = run(dir.path(), &[]);
@@ -278,7 +278,7 @@ fn a_wrong_diagram_says_its_file_and_line_and_nothing_is_written() {
     ] {
         std::fs::write(
             dir.path().join("docs/architecture.md"),
-            format!("<!-- modmap:start {path} -->\n<!-- modmap:end -->\n"),
+            format!("<!-- sugomi:map:start {path} -->\n<!-- sugomi:map:end -->\n"),
         )
         .unwrap();
         let (code, _, err) = run(dir.path(), &["docs/architecture.md"]);
