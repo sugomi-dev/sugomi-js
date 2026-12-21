@@ -105,6 +105,7 @@ fn initialize_agrees_on_a_version_and_teaches_the_agent_when_to_use_sugomi() {
         "why",
         "dead",
         "layers",
+        "conventions",
         "env",
         "map",
     ] {
@@ -169,6 +170,7 @@ fn every_tool_says_when_to_use_it_takes_an_object_and_only_reads() {
             "why",
             "dead",
             "layers",
+            "conventions",
             "env",
             "map"
         ]
@@ -534,4 +536,36 @@ fn layers_without_its_section_or_with_to_alone_says_what_is_needed() {
     let (text, error) = call(layered().path(), "layers", json!({"to": "domain/user.js"}));
     assert!(error);
     assert_eq!(text, "from: the file that would import `to` is needed");
+}
+
+#[test]
+fn conventions_lists_what_breaks_a_convention_in_some_paths() {
+    let dir = tempfile::tempdir().unwrap();
+    for (path, source) in [
+        (
+            "sugomi.json",
+            r#"{ "conventions": { "rules": [{ "id": "readme", "type": "presence", "roots": "pkg/*", "require": ["README.md"] }] } }"#,
+        ),
+        ("pkg/a/index.js", ""),
+        ("pkg/b/index.js", ""),
+    ] {
+        let path = dir.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, source).unwrap();
+    }
+    let (text, error) = call(dir.path(), "conventions", json!({"paths": ["./pkg/b", 1]}));
+    assert!(!error, "{text}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&text).unwrap(),
+        json!({"findings": [{"rule": "readme", "level": "error", "file": "pkg/b", "message": "misses README.md"}]})
+    );
+    let (text, error) = call(dir.path(), "conventions", json!({}));
+    assert!(!error);
+    assert_eq!(
+        serde_json::from_str::<Value>(&text).unwrap()["findings"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
 }

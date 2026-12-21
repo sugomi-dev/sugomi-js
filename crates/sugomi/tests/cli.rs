@@ -191,7 +191,10 @@ fn schema_prints_the_published_schema_of_sugomi_json() {
     let schema: serde_json::Value = serde_json::from_str(&out).unwrap();
     assert_eq!(schema["title"], "sugomi.json");
     let sections: Vec<&String> = schema["properties"].as_object().unwrap().keys().collect();
-    assert_eq!(sections, ["$schema", "decisions", "dead", "layers"]);
+    assert_eq!(
+        sections,
+        ["$schema", "conventions", "decisions", "dead", "layers"]
+    );
     assert_eq!(schema["additionalProperties"], false);
     assert_eq!(
         schema.get("required"),
@@ -257,6 +260,10 @@ fn decided() -> tempfile::TempDir {
                 { "id": "pure", "from": "domain", "packages": ["axios"], "decision": "ADR-1" },
                 { "id": "pure-fs", "from": "domain", "packages": ["fs"], "decision": "ADR-1" },
                 { "id": "loose", "from": "domain", "packages": ["got"] }
+            ] },
+            "conventions": { "rules": [
+                { "type": "presence", "id": "declared", "roots": "domain", "require": [], "decision": "ADR-1" },
+                { "type": "presence", "id": "free", "roots": "domain", "require": [] }
             ] }
         }"#,
     )
@@ -272,7 +279,7 @@ fn decisions_lists_each_decision_with_the_rules_that_keep_it() {
         run(decided().path(), &["decisions"]),
         (
             0,
-            "ADR-1  The domain is pure [accepted]\n  kept by pure, pure-fs\n\
+            "ADR-1  The domain is pure [accepted]\n  kept by pure, pure-fs, declared\n\
              ADR-2  Reviews keep naming\n  no rule can keep it: taste\n\
              ADR-3  Nothing yet\n  no rule keeps it\n"
                 .into(),
@@ -290,7 +297,7 @@ fn decisions_lists_each_decision_with_the_rules_that_keep_it() {
 fn decisions_shows_one_in_full() {
     assert_eq!(
         run(decided().path(), &["decisions", "ADR-1"]).1,
-        "ADR-1  The domain is pure [accepted]\n  kept by pure, pure-fs\n\
+        "ADR-1  The domain is pure [accepted]\n  kept by pure, pure-fs, declared\n\
          \x20 why: it is published\n  link: docs/adr/1.md\n  supersedes: ADR-0\n\
          \x20 enforcement: layers\n  not yet: later\n  scope: domain, lib\n\
          \x20 rejected: axios in the domain: consumers inherit it (refused by pure)\n\
@@ -317,7 +324,7 @@ fn decisions_as_json() {
     let json: serde_json::Value = serde_json::from_str(&out).unwrap();
     assert_eq!(
         json["decisions"][0]["keptBy"],
-        serde_json::json!(["pure", "pure-fs"])
+        serde_json::json!(["pure", "pure-fs", "declared"])
     );
     assert_eq!(json["decisions"][1]["whyNotEnforceable"], "taste");
     assert_eq!(json["decisions"][2]["keptBy"], serde_json::json!([]));
@@ -345,4 +352,17 @@ fn decisions_errors_and_help() {
     let (code, out, _) = run(dir.path(), &["decisions", "--help"]);
     assert_eq!(code, 0);
     assert!(out.contains("\"refusedBy\""), "{out}");
+}
+
+#[test]
+fn conventions_checks_the_conventions() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("sugomi.json"),
+        r#"{ "conventions": { "rules": [{ "type": "presence", "roots": ".", "require": ["README.md"] }] } }"#,
+    )
+    .unwrap();
+    let (code, out, _) = run(dir.path(), &["conventions", "--json"]);
+    assert_eq!(code, 1);
+    assert!(out.contains("\"message\":\"misses README.md\""), "{out}");
 }

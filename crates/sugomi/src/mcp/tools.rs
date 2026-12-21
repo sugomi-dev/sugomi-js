@@ -76,6 +76,18 @@ pub fn list() -> Value {
             }}),
         ),
         (
+            "conventions",
+            "The conventions of the project that are not about imports, as the conventions \
+             section of sugomi.json declares them: the folders and files a directory may and \
+             must hold, the spec each unit needs, the name each file exports, the calls it \
+             must make, files that only forward another, and capabilities kept to some \
+             folders. Use it after you create, rename or move files, with the paths you \
+             touched, to see what breaks a convention and why.",
+            json!({"type": "object", "properties": {
+                "paths": {"type": "array", "items": {"type": "string"}, "description": "Only the findings in these files or globs, from the root of the project."},
+            }}),
+        ),
+        (
             "env",
             "The environment variables the code reads that .env.example does not document \
              (missing, with where each is read), and the documented ones nothing reads \
@@ -119,6 +131,7 @@ pub fn call(root: &Path, params: &Value) -> Result<Value, String> {
         "why" => why(root, arguments),
         "dead" => dead(root, arguments),
         "layers" => layers(root, arguments),
+        "conventions" => conventions(root, arguments),
         "env" => env(root, arguments),
         "map" => map(root, arguments),
         _ => return Err(format!("no tool {name}")),
@@ -272,6 +285,16 @@ fn layers(root: &Path, arguments: &Value) -> Answer {
         verdict["why"] = json!(why);
     }
     Ok(verdict.to_string())
+}
+
+fn conventions(root: &Path, arguments: &Value) -> Answer {
+    let mut args = vec!["--json".to_string()];
+    for path in arguments["paths"].as_array().into_iter().flatten() {
+        if let Some(path) = path.as_str() {
+            args.extend(["--paths".to_string(), normalize(path)]);
+        }
+    }
+    command(&mut |out, err| conventions::cli::run(&args, root, out, err))
 }
 
 fn env(root: &Path, arguments: &Value) -> Answer {

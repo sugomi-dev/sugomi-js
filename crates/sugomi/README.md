@@ -17,6 +17,7 @@ and TypeScript do: `tsconfig` `paths`, `package.json` `imports` and `exports`, `
 | `dead`     | the files, exports, types and dependencies nothing uses ([prunr](../../README.md)) |
 | `affected` | the files and tests a change reaches through the imports                         |
 | `env`      | the environment variables the code reads and `.env.example` does not document ([envdrift](../envdrift/README.md)) |
+| `conventions` | the folders, files, specs, export names and calls the project's conventions ask for ([conventions](../conventions/README.md)) |
 | `decisions`| the architecture decisions of `sugomi.json`, and the rules that keep them        |
 | `layers`   | the imports that go against the layers the project declares ([layers](../layers/README.md)) |
 | `map`      | the module graph as a Mermaid diagram, kept up to date in your docs ([modmap](../modmap/README.md)) |
@@ -121,6 +122,7 @@ a wrong call says how to make the right one.
 | `why`       | before it deletes code that looks unused: the chain of imports that keeps it    |
 | `dead`      | to clean up: unused files, exports, types and dependencies (needs `sugomi.json`) |
 | `layers`    | before it adds an import or creates a file: whether the layers allow it, and why not (needs a `layers` section) |
+| `conventions` | after it creates or moves files: what breaks a convention, and why (needs a `conventions` section) |
 | `env`       | when it reads a new environment variable: what `.env.example` is missing        |
 | `map`       | for an overview of a folder: its module graph in Mermaid                        |
 
