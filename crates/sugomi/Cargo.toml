@@ -8,6 +8,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+conventions = { path = "../conventions" }
 envdrift = { path = "../envdrift" }
 layers = { path = "../layers" }
 modmap = { path = "../modmap" }

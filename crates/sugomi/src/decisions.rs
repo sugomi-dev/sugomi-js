@@ -38,6 +38,15 @@ pub fn kept_by(root: &Path) -> BTreeMap<String, Vec<String>> {
             }
         }
     }
+    if let Ok(conventions) = conventions::config::Conventions::load(root) {
+        for rule in &conventions.rules {
+            if let Some(decision) = &rule.decision {
+                kept.entry(decision.clone())
+                    .or_default()
+                    .push(rule.id.clone());
+            }
+        }
+    }
     kept
 }
 
