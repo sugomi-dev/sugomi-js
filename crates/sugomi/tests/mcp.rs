@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 fn serve(root: &Path, messages: &[Value]) -> Vec<Value> {
     let input: String = messages.iter().map(|m| format!("{m}\n")).collect();
     let mut output = Vec::new();
-    sugomi::mcp::serve(root, &mut input.as_bytes(), &mut output);
+    sugomi::mcp::serve(root, None, &mut input.as_bytes(), &mut output);
     String::from_utf8(output)
         .unwrap()
         .lines()
@@ -149,7 +149,12 @@ fn notifications_get_no_answer_and_wrong_messages_get_a_json_rpc_error() {
         ]
     );
     let mut output = Vec::new();
-    sugomi::mcp::serve(dir.path(), &mut "not json\n\n".as_bytes(), &mut output);
+    sugomi::mcp::serve(
+        dir.path(),
+        None,
+        &mut "not json\n\n".as_bytes(),
+        &mut output,
+    );
     let response: Value = serde_json::from_slice(&output).unwrap();
     assert_eq!(response["error"]["code"], -32700);
     assert_eq!(response["id"], Value::Null);
@@ -346,8 +351,19 @@ fn sugomi_mcp_serves_on_stdio_until_its_input_ends() {
     assert_eq!((code, out.len()), (2, 0));
     assert_eq!(err, format!("{}\n", sugomi::mcp::USAGE));
 
+    // In a container, the agent names files by their path on the host.
+    let host = if cfg!(windows) {
+        "C:\\host\\repo"
+    } else {
+        "/host/repo"
+    };
+    let file = if cfg!(windows) {
+        "C:\\host\\repo\\src\\db.js"
+    } else {
+        "/host/repo/src/db.js"
+    };
     let mut child = Command::new(env!("CARGO_BIN_EXE_sugomi"))
-        .arg("mcp")
+        .args(["mcp", "--host", host])
         .current_dir(dir.path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -357,7 +373,7 @@ fn sugomi_mcp_serves_on_stdio_until_its_input_ends() {
     writeln!(
         stdin,
         "{}",
-        json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "importers", "arguments": {"file": "src/db.js"}}})
+        json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "importers", "arguments": {"file": file, "n": 1}}})
     )
     .unwrap();
     drop(stdin);

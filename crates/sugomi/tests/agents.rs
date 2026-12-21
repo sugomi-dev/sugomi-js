@@ -900,3 +900,39 @@ fn describe_says_which_directives_narrow_a_layers_rule() {
         assert!(out.contains(says), "{says}\n{out}");
     }
 }
+
+#[test]
+fn a_hook_run_in_a_container_reads_the_host_path_from_the_cwd_of_the_payload() {
+    // The harness runs on the host and sends host paths; sugomi runs where the repo is /app.
+    let dir = fixture();
+    let root = dir.path();
+    let host = if cfg!(windows) {
+        "C:\\host\\repo"
+    } else {
+        "/host/repo"
+    };
+    let path = if cfg!(windows) {
+        "C:\\host\\repo\\src\\domain\\model.ts"
+    } else {
+        "/host/repo/src/domain/model.ts"
+    };
+    let event = |path: &str| {
+        json!({"hook_event_name": "PreToolUse", "tool_name": "Write", "cwd": host,
+               "tool_input": {"file_path": path, "content": "import '../service/user.service';"}})
+    };
+    let answer = hook(root, event(path)).unwrap();
+    assert_eq!(answer["hookSpecificOutput"]["permissionDecision"], "deny");
+    let elsewhere = if cfg!(windows) {
+        "C:\\other\\a.ts"
+    } else {
+        "/other/a.ts"
+    };
+    let answer = hook(root, event(elsewhere)).unwrap();
+    assert!(
+        answer["systemMessage"]
+            .as_str()
+            .unwrap()
+            .ends_with("is outside the project"),
+        "{answer}"
+    );
+}

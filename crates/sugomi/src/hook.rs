@@ -107,11 +107,22 @@ fn line(finding: &Finding) -> String {
     format!("  {at} {} [{}]{why}", finding.message, finding.rule)
 }
 
+/// `path` from the root of the project. sugomi may run where the project is somewhere else than
+/// where the harness sees it (in a container, at `/app`): a path under the `cwd` of the payload
+/// is read from there.
+fn inside(root: &Path, cwd: Option<&str>, path: &str) -> Result<String, String> {
+    relative(root, path).or_else(|why| {
+        let host = cwd.map(Path::new).ok_or(why.clone())?;
+        let file = Path::new(path).strip_prefix(host).map_err(|_| why)?;
+        relative(root, &file.to_string_lossy())
+    })
+}
+
 fn pre_tool_use(root: &Path, event: &Value) -> Option<Value> {
     let tool = event["tool_name"].as_str().unwrap_or_default();
     let input = &event["tool_input"];
     let path = input["file_path"].as_str()?;
-    let file = match relative(root, path) {
+    let file = match inside(root, event["cwd"].as_str(), path) {
         Ok(file) => file,
         Err(why) => return Some(unchecked(&why)),
     };

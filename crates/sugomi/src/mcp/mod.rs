@@ -9,14 +9,17 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-pub const USAGE: &str = "usage: sugomi mcp | sugomi mcp --help";
+pub const USAGE: &str = "usage: sugomi mcp [--host <dir>] | sugomi mcp --help";
 
 const HELP: &str =
     "sugomi mcp serves the tools of sugomi to an agent, as a Model Context Protocol \
 server on stdio, for the project in the current directory. The tools only read.
 
 Claude Code:  claude mcp add sugomi -- npx sugomi mcp
-Other agents: a stdio server whose command is npx sugomi mcp, started in the project";
+Other agents: a stdio server whose command is npx sugomi mcp, started in the project
+
+  --host <dir>  where the agent sees the project, when sugomi runs elsewhere (in a container,
+                at /app): a path under it is read from the project";
 
 /// The versions of the protocol it speaks, the latest first.
 pub const PROTOCOL_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -63,8 +66,9 @@ writes anything.";
 /// Runs `sugomi mcp <args>` in `root`, serving on stdin and stdout; its exit code.
 pub fn run(args: &[String], root: &Path, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     match args {
-        [] => {
-            serve(root, &mut std::io::stdin().lock(), out);
+        [] | [_, _] if args.first().is_none_or(|flag| flag == "--host") => {
+            let host = args.get(1).map(Path::new);
+            serve(root, host, &mut std::io::stdin().lock(), out);
             0
         }
         [arg] if arg == "--help" => {
@@ -78,8 +82,9 @@ pub fn run(args: &[String], root: &Path, out: &mut dyn Write, err: &mut dyn Writ
     }
 }
 
-/// Answers the JSON-RPC messages of `input`, one a line, on `output`, until `input` ends.
-pub fn serve(root: &Path, input: &mut dyn BufRead, output: &mut dyn Write) {
+/// Answers the JSON-RPC messages of `input`, one a line, on `output`, until `input` ends. With
+/// `host`, where the agent sees the project, a path under it names the file of the project.
+pub fn serve(root: &Path, host: Option<&Path>, input: &mut dyn BufRead, output: &mut dyn Write) {
     for line in input.lines() {
         let Ok(line) = line else { break };
         if line.trim().is_empty() {
@@ -87,11 +92,30 @@ pub fn serve(root: &Path, input: &mut dyn BufRead, output: &mut dyn Write) {
         }
         let response = match serde_json::from_str::<Value>(&line) {
             Err(error) => Some(failure(&Value::Null, -32700, &format!("not JSON: {error}"))),
-            Ok(message) => answer(root, &message),
+            Ok(mut message) => {
+                if let Some(host) = host {
+                    from_host(host, &mut message["params"]["arguments"]);
+                }
+                answer(root, &message)
+            }
         };
         if let Some(response) = response {
             let _ = writeln!(output, "{response}");
             let _ = output.flush();
+        }
+    }
+}
+
+/// The string arguments that name a path under `host`, as paths from the root of the project.
+fn from_host(host: &Path, arguments: &mut Value) {
+    for value in arguments
+        .as_object_mut()
+        .into_iter()
+        .flat_map(|map| map.values_mut())
+    {
+        let inside = (value.as_str()).and_then(|path| Path::new(path).strip_prefix(host).ok());
+        if let Some(inside) = inside {
+            *value = Value::String(inside.to_string_lossy().replace('\\', "/"));
         }
     }
 }
