@@ -104,6 +104,7 @@ fn initialize_agrees_on_a_version_and_teaches_the_agent_when_to_use_sugomi() {
         "affected",
         "why",
         "dead",
+        "layers",
         "env",
         "map",
     ] {
@@ -167,6 +168,7 @@ fn every_tool_says_when_to_use_it_takes_an_object_and_only_reads() {
             "affected",
             "why",
             "dead",
+            "layers",
             "env",
             "map"
         ]
@@ -374,4 +376,114 @@ fn help_says_how_to_add_it_to_an_agent() {
         "{out}"
     );
     assert!(out.ends_with(&format!("{}\n", sugomi::mcp::USAGE)), "{out}");
+}
+
+/// A project with layers: controller above service above domain, and a rule.
+fn layered() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    for (path, source) in [
+        (
+            "sugomi.json",
+            r#"{ "layers": {
+                "order": [["controller", "queue"], "service", "domain"],
+                "forbid": [{ "from": "controller", "to": "domain/secret.js", "reason": "the secret stays in services" }],
+                "ignore": ["**/__mocks__/**"]
+            } }"#,
+        ),
+        ("controller/user.js", "require('../service/user');"),
+        ("queue/user.js", ""),
+        ("service/user.js", "require('../domain/user');"),
+        ("domain/user.js", "\nrequire('../service/user');"),
+        ("domain/secret.js", ""),
+    ] {
+        let path = dir.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, source).unwrap();
+    }
+    dir
+}
+
+fn answer(root: &Path, arguments: Value) -> Value {
+    let (text, error) = call(root, "layers", arguments);
+    assert!(!error, "{text}");
+    serde_json::from_str(&text).unwrap()
+}
+
+#[test]
+fn layers_says_whether_a_file_may_import_another_and_why_not() {
+    let dir = layered();
+    assert_eq!(
+        answer(dir.path(), json!({"from": "controller/user.js", "to": "./domain/user.js"})),
+        json!({"from": "controller/user.js", "to": "domain/user.js", "allowed": true, "fromLayer": "controller", "toLayer": "domain"})
+    );
+    // A file not written yet is in the layer of its folder.
+    assert_eq!(
+        answer(dir.path(), json!({"from": "domain/invoice.js", "to": "service/user.js"})),
+        json!({
+            "from": "domain/invoice.js",
+            "to": "service/user.js",
+            "allowed": false,
+            "reason": "domain is below service in layers.order",
+            "fromLayer": "domain",
+            "toLayer": "service"
+        })
+    );
+    assert_eq!(
+        answer(dir.path(), json!({"from": "controller/user.js", "to": "domain/secret.js"}))["reason"],
+        "the secret stays in services"
+    );
+    for (from, to) in [("lib/a.js", "controller/user.js"), ("domain/__mocks__/a.js", "service/user.js")] {
+        let verdict = answer(dir.path(), json!({"from": from, "to": to}));
+        assert_eq!(verdict["allowed"], true, "{from}");
+        assert_eq!(verdict["fromLayer"], Value::Null, "{from}");
+    }
+}
+
+#[test]
+fn layers_of_one_file_is_what_it_may_import() {
+    let dir = layered();
+    assert_eq!(
+        answer(dir.path(), json!({"from": "controller/new.js"})),
+        json!({
+            "file": "controller/new.js",
+            "layer": "controller",
+            "mayImport": ["controller", "queue", "service", "domain"],
+            "forbidden": [{"to": ["domain/secret.js"], "reason": "the secret stays in services"}]
+        })
+    );
+    assert_eq!(
+        answer(dir.path(), json!({"from": "service/new.js"})),
+        json!({"file": "service/new.js", "layer": "service", "mayImport": ["service", "domain"], "forbidden": []})
+    );
+    assert_eq!(
+        answer(dir.path(), json!({"from": "lib/a.js"})),
+        json!({"file": "lib/a.js", "layer": null, "mayImport": [], "forbidden": []})
+    );
+}
+
+#[test]
+fn layers_without_a_file_lists_the_forbidden_imports() {
+    let dir = layered();
+    assert_eq!(
+        answer(dir.path(), json!({})),
+        json!({"forbidden": [{
+            "file": "domain/user.js",
+            "line": 2,
+            "imports": "service/user.js",
+            "reason": "domain is below service in layers.order"
+        }]})
+    );
+}
+
+#[test]
+fn layers_without_its_section_or_with_to_alone_says_what_is_needed() {
+    let (text, error) = call(project().path(), "layers", json!({"from": "src/db.js"}));
+    assert!(error);
+    assert!(text.contains("sugomi.json has no `layers` section"), "{text}");
+    let (text, error) = call(project().path(), "layers", json!({}));
+    assert!(error);
+    assert!(text.contains("no `layers` section"), "{text}");
+    let (text, error) = call(layered().path(), "layers", json!({"to": "domain/user.js"}));
+    assert!(error);
+    assert_eq!(text, "from: the file that would import `to` is needed");
 }
