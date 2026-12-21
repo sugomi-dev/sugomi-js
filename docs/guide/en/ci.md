@@ -13,7 +13,7 @@ consumer shows up even in a file the PR did not touch.
   with:
     fetch-depth: 0 # --since needs the base commit
 - run: npm ci
-- run: npx prunr check --github --since origin/${{ github.base_ref }}
+- run: npx sugomi dead --github --since origin/${{ github.base_ref }}
 ```
 
 Run it from the repository root: annotation paths are relative to the project root.
@@ -34,7 +34,7 @@ step:
 
 | Input | Default | What for |
 |---|---|---|
-| `version` | `latest` | The version of `@prunr/prunr`. |
+| `version` | `latest` | The version of `sugomi`. |
 | `working-directory` | `.` | The project folder, the one with `prunr.json`. |
 | `format` | `github` | `github` (annotations on the diff), `sarif` (the repository's code scanning; the job needs `security-events: write`) or `markdown` (a table in the job summary). |
 | `since` | | Only what that ref did not have. |
@@ -59,7 +59,7 @@ check. Stale baseline entries show up as `stale-baseline`.
 ```yaml
 # GitLab
 prunr:
-  script: npx prunr check --codeclimate > gl-code-quality-report.json
+  script: npx sugomi dead --codeclimate > gl-code-quality-report.json
   artifacts:
     reports:
       codequality: gl-code-quality-report.json
@@ -67,7 +67,7 @@ prunr:
 
 ## Only what ships to production
 
-`prunr check --production` answers whether what goes to the deploy is clean, without the noise of
+`sugomi dead --production` answers whether what goes to the deploy is clean, without the noise of
 development code:
 
 - unused files and exports (including those only the tests use) and misplaced dependencies stay;
@@ -82,13 +82,13 @@ leaves out do not become `stale-baseline`).
 
 ## Adopting on legacy code
 
-With `"baseline": ".prunr-baseline.json"` in `prunr.json`, `prunr baseline` records the current
+With `"baseline": ".prunr-baseline.json"` in `prunr.json`, `sugomi dead baseline` records the current
 findings in that file (commit it). From then on:
 
 - the findings listed in the baseline do not fail the check;
 - a **new** finding fails;
 - a baseline entry that is no longer found shows up as `stale-baseline` and also fails, until
-  you run `prunr baseline` again. That way the list only shrinks.
+  you run `sugomi dead baseline` again. That way the list only shrinks.
 
 Each entry is identified by type, file and symbol (or package, or cycle), with no line number:
 moving code does not invalidate the baseline. In the JSON, stale entries come in `"stale"`.
@@ -96,7 +96,7 @@ moving code does not invalidate the baseline. In the JSON, stale entries come in
 The baseline records only what the check would report as an error: it follows the `rules` (a kind
 that is `off` or `warn` is left out) and the `ignore` of `prunr.json`.
 
-When you upgrade prunr, a new or reclassified kind of finding calls for running `prunr baseline`
+When you upgrade prunr, a new or reclassified kind of finding calls for running `sugomi dead baseline`
 again. From 0.7.0 on, an unused exported `type` or `interface` is reported as `unused-type`, no
 longer as `unused-export`: the old entries become `stale-baseline` and the same findings show up as
 new until the baseline is written again.
@@ -112,6 +112,6 @@ kind without failing the check, and `"off"` hides it until its turn comes:
 }
 ```
 
-For a job that watches only some kinds, `prunr check --include unused-file,unused-dependency` (or
+For a job that watches only some kinds, `sugomi dead --include unused-file,unused-dependency` (or
 `--exclude circular-import`) applies to that run. Baseline entries go through the same filter:
 those of a kind left out do not become `stale-baseline`.

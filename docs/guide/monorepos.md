@@ -19,7 +19,7 @@ pacote. Ele acha os pacotes pela declaração de cada ferramenta, somando o que 
   pelo nome, e os arquivos do pacote raiz (testes de integração, scripts de desenvolvimento),
   porque a raiz não é publicada e o gerenciador linka nela os pacotes do repositório.
 - As dependências de cada pacote são checadas nele: `unused-dependency` e `misplaced-dependency`
-  dizem o pacote (`left-pad (packages/shared)`), e o `prunr fix` edita o `package.json` dele. O
+  dizem o pacote (`left-pad (packages/shared)`), e o `sugomi dead fix` edita o `package.json` dele. O
   que o `package.json` raiz declara vale para todos os pacotes (dependências içadas e
   ferramentas), e conta como usado por qualquer arquivo ou script do repositório, menos os de
   um pacote que declara a mesma dependência: nele, quem instala é a declaração dele, e a da raiz
@@ -54,9 +54,9 @@ em todos.
 Num monorepo com milhares de achados, dá para resolver pacote por pacote:
 
 ```sh
-prunr check --summary                      # quantos achados há de cada tipo e em cada pacote
-prunr check --workspace packages/api       # só os achados de packages/api
-prunr check --workspace .                  # só os do pacote raiz
+sugomi dead --summary                      # quantos achados há de cada tipo e em cada pacote
+sugomi dead --workspace packages/api       # só os achados de packages/api
+sugomi dead --workspace .                  # só os do pacote raiz
 ```
 
 O `--summary` conta os achados por tipo e por pacote (`.` é o pacote raiz) e termina com o mesmo
@@ -69,7 +69,7 @@ eles contam para o código de saída. Os dois combinam entre si, com `--include`
 
 No repositório, o hoisting faz tudo funcionar: um pacote usa o que a raiz declara, e as
 `devDependencies` de um pacote estão instaladas enquanto você o desenvolve. Quem instala o
-pacote sozinho não tem nada disso. O `prunr check --strict` checa cada pacote como ele fica
+pacote sozinho não tem nada disso. O `sugomi dead --strict` checa cada pacote como ele fica
 instalado sozinho, como o `--strict` do Knip:
 
 - o código de produção de um pacote precisa que o próprio pacote declare o que importa: o que a

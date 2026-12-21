@@ -1,17 +1,17 @@
-# `prunr fix`
+# `sugomi dead fix`
 
-`prunr fix` removes what `prunr check` reports, and runs again until there is nothing left to
+`sugomi dead fix` removes what `sugomi dead` reports, and runs again until there is nothing left to
 remove (deleting an import can leave a file unused, which goes in the next round). At the end, it
-prints what is still left, like `check`. `prunr fix --dry-run` shows what it would do, without
+prints what is still left, like `check`. `sugomi dead fix --dry-run` shows what it would do, without
 changing anything.
 
-`prunr fix --format` runs the project's formatter on the files fix changed (those still there,
+`sugomi dead fix --format` runs the project's formatter on the files fix changed (those still there,
 and the `package.json` files), so they keep the project's style: Biome if it is installed in
 `node_modules`, else Prettier, run by Node.js from the script the package's `bin` names. With
 neither installed, it stops before changing anything.
 
 As in `check`, `--include` and `--exclude` pick the kinds of findings (comma-separated lists):
-`prunr fix --include unused-import,unused-dependency` only removes imports and dependencies. fix
+`sugomi dead fix --include unused-import,unused-dependency` only removes imports and dependencies. fix
 also follows the `rules` and `ignore` of `prunr.json`: a kind that is `off` or an ignored file is
 left alone.
 
@@ -38,12 +38,12 @@ fix does not touch what needs a decision:
 ## What only tests use: `--test-only`
 
 A file or export that only tests use is dead code in production, but deleting it breaks the tests
-that import it. `prunr fix --test-only` deletes that code too, never edits or deletes a test, and
+that import it. `sugomi dead fix --test-only` deletes that code too, never edits or deletes a test, and
 lists each test import left without a target, with its file and line, so whoever reviews decides
 what to do with the test:
 
 ```
-$ prunr fix --test-only
+$ sugomi dead fix --test-only
 fixed unused-file           src/shutdown.js (only tests use it)
 fixed unused-export         src/math.js: mul (only tests use it)
 

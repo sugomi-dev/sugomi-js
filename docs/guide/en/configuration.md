@@ -1,9 +1,9 @@
 # Configuration
 
-Create a `prunr.json` at the project root (`prunr init` generates a first one, from
-`package.json`) and run `prunr check` there.
+Create a `prunr.json` at the project root (`sugomi dead init` generates a first one, from
+`package.json`) and run `sugomi dead` there.
 
-Coming from Knip, `prunr init` translates its config (`knip.json`, `knip.jsonc`, `knip.ts`,
+Coming from Knip, `sugomi dead init` translates its config (`knip.json`, `knip.jsonc`, `knip.ts`,
 `knip.config.ts`... or the `knip` key of `package.json`, read without being executed):
 
 - `entry` becomes `entries.production`, or `entries.test` when the pattern is a test one
@@ -30,7 +30,7 @@ every source file, and a file that is unused on purpose needs a `// prunr-ignore
 
 ```json
 {
-  "$schema": "https://unpkg.com/@prunr/prunr/schema.json",
+  "$schema": "https://unpkg.com/sugomi/schema.json",
   "entries": {
     "production": ["src/index.js", "bin/cli.js"],
     "test": ["test/**", "**/*.test.js"]
@@ -59,7 +59,7 @@ every source file, and a file that is unused on purpose needs a `// prunr-ignore
 | `ignore` | no | Paths or globs of files whose findings are never reported (generated code, vendored files). They stay in the graph: what they use is still used. A dependency finding is never ignored by this key, and a `circular-import` only when every file of the cycle is in it. For a single export or file, prefer a comment ([Ignoring in code](ignore.md)). |
 | `testSupport` | no | Paths or globs of test code that is not an entry: mocks, fakes and in-memory implementations kept next to production code (`["**/*.in-memory.ts", "**/mocks/**"]`). What tests use of them is not reported, unlike production code only tests use (`only tests use it`); what no test uses either is still `unused-file` or `unused-export`. A file that, besides the tests, only this code uses (a mock's helper) is support code too. It also works inside `workspaces`. |
 | `rules` | no | The severity of each kind of finding, as in `{ "unused-class-member": "warn", "circular-import": "off" }`: `error` reports and fails the check, `warn` reports without failing, `off` does not report. The kinds left out keep their own (`unresolved-require` and `unparsed-file` are warnings, the rest are errors), and `error` also turns those two warnings into errors. `namespace-export` is off by default: `error` or `warn` turn it on. An unknown kind is an error. The names are in [Findings](checks.md). |
-| `exports.reportUsedInFile` | no | `true` reports as `unused-export` (or `unused-type`) an export only its own file uses (`export const a = 1; f(a)`): the value is used, the `export` is not. Off by default. `prunr fix` leaves these alone: removing the export would remove what the file uses. |
+| `exports.reportUsedInFile` | no | `true` reports as `unused-export` (or `unused-type`) an export only its own file uses (`export const a = 1; f(a)`): the value is used, the `export` is not. Off by default. `sugomi dead fix` leaves these alone: removing the export would remove what the file uses. |
 | `workspaces` | no | Options of a package of the monorepo, by its folder: `{ "packages/api": { "entries": { "production": ["src/main.ts"] }, "ignore": ["src/gen/**"], "dependencies": { "ignore": ["pg-native"] } } }`. The paths are relative to the folder, and the ignored dependencies apply only in that package. A folder that is not a package of the repository is an error. See [Monorepos](monorepos.md). |
 | `baseline` | no | Baseline file, relative to the root. See [CI and legacy code](ci.md#adopting-on-legacy-code). |
 

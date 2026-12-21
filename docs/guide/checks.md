@@ -10,7 +10,7 @@ todas as verificações sobre esse mesmo grafo.
 | `unused-type` | Um tipo (`type`) ou interface exportado que nenhum arquivo de produção usa, nem o próprio arquivo. Um valor com o mesmo nome (`interface C` junto de `class C`) continua `unused-export`. Também marca `(only tests use it)`. |
 | `unused-enum-member` | Nenhum arquivo de produção lê o membro de um enum exportado (`Color.Blue`), nem o próprio arquivo. Ler o enum inteiro (`Object.values(Color)`, `Color[chave]`, passá-lo adiante) usa todos os membros. Também marca `(only tests use it)`. |
 | `unused-class-member` | Um método público de uma classe exportada (`Cart.legacyTotal`) que nenhum arquivo de produção chama. Sem tipos, a análise é conservadora: qualquer leitura de uma propriedade com o mesmo nome, em qualquer objeto (`cache.clear()`), conta como uso. Ficam de fora os métodos de uma classe que estende ou implementa outra (podem ser chamados pelo que sobrescrevem), os com decorator, os privados e protegidos, o `constructor`, os de nome convencional (`toString`, `toJSON`, `then`...), os de uma classe sem uso (já reportada inteira) ou de uma entrada, e todos os de um pacote publicado: lá, uma classe que o código alcança pode chegar a quem instala o pacote. Também marca `(only tests use it)`. |
-| `namespace-export` | Desligado por padrão: ligue com `rules` ou `--include namespace-export`. Um export que nenhum arquivo cita pelo nome e que só está vivo porque o módulo é usado inteiro por um namespace (`import * as ns` passado adiante, `Object.keys(ns)`, `ns[chave]`), como o `nsExports` e o `nsTypes` do Knip. Pode estar vivo de verdade (uma tabela lida por chave), por isso não sai sem pedir, e o `prunr fix` não mexe nele. |
+| `namespace-export` | Desligado por padrão: ligue com `rules` ou `--include namespace-export`. Um export que nenhum arquivo cita pelo nome e que só está vivo porque o módulo é usado inteiro por um namespace (`import * as ns` passado adiante, `Object.keys(ns)`, `ns[chave]`), como o `nsExports` e o `nsTypes` do Knip. Pode estar vivo de verdade (uma tabela lida por chave), por isso não sai sem pedir, e o `sugomi dead fix` não mexe nele. |
 | `duplicate-export` | Dois ou mais exports ESM de um arquivo são o mesmo binding (`export { format, format as formatDate }`): quem importa escolhe um nome, e os outros são interface à toa. `default` junto de um nome (`export default a; export { a }`) não conta, nem os exports de uma entrada (os `GET` e `POST` de uma rota, um apelido de compatibilidade de uma lib) ou de um objeto CommonJS, que costuma ser uma tabela. Um `prunr-ignore-next-line` antes de um dos nomes mantém o apelido. |
 | `unused-import` | Um `require` ou `import` declara um binding que o arquivo nunca usa (`const x = require("./x")`, uma propriedade desestruturada, `import { a } from "./x"`). Um `require("./x");` ou `import "./x";` sozinho, por efeito colateral, não conta. |
 | `unused-ignore` | Um comentário `prunr-ignore-next-line` ou `prunr-ignore-file` não impede nenhum achado. Veja [Ignorar no código](ignore.md). |
@@ -31,12 +31,12 @@ neles é reportado.
 Cada tipo de achado tem uma severidade que as `rules` do `prunr.json` mudam (`error`, `warn` ou
 `off`), e o `ignore` deixa de fora os achados de arquivos gerados
 ([Configuração](configuration.md)).
-Para conferir enquanto edita, `prunr check --watch` olha os arquivos do projeto a cada 300 ms e
+Para conferir enquanto edita, `sugomi dead --watch` olha os arquivos do projeto a cada 300 ms e
 imprime um relatório novo a cada mudança (um `prunr.json` inválido no meio da edição sai como erro
 e a vigia continua; ela termina quando o `prunr.json` some). No editor, o
 [language server](editors.md) faz o mesmo a cada vez que você salva.
 
-Para uma rodada só, `prunr check --include unused-file,unused-export` reporta só esses tipos e
+Para uma rodada só, `sugomi dead --include unused-file,unused-export` reporta só esses tipos e
 `--exclude circular-import` tira um; as duas opções aceitam uma lista separada por vírgulas e
 podem se repetir. Um tipo desconhecido é erro (código `2`).
 
@@ -56,21 +56,21 @@ export morto do que reportar um vivo. O que dá para provar não conta: uma chav
 `if (ns)`) não lê export nenhum. O `namespace-export` mostra o que só o modo conservador mantém
 vivo.
 
-## Por que algo está vivo: `prunr why`
+## Por que algo está vivo: `sugomi dead why`
 
-`prunr why` responde com o mesmo grafo do check, antes de você apagar (ou manter) algo:
+`sugomi dead why` responde com o mesmo grafo do check, antes de você apagar (ou manter) algo:
 
 ```console
-$ prunr why src/money.js
+$ sugomi dead why src/money.js
 src/money.js is used in production:
   src/index.js (entry)
   -> src/money.js (src/index.js:4)
 
-$ prunr why src/money.js:Money.format
+$ sugomi dead why src/money.js:Money.format
 src/money.js: Money.format is used by:
   src/invoices.js:1 (production)
 
-$ prunr why express
+$ sugomi dead why express
 express is used by:
   src/index.js:1 (production)
 ```

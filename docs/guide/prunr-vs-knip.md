@@ -68,10 +68,10 @@ Cada falso positivo que essa conferência achou no prunr virou uma fixture e uma
 
 ## O que o prunr tem a mais
 
-- `prunr why`: a cadeia de imports até uma entrada, quem usa um export, por que um pacote é
+- `sugomi dead why`: a cadeia de imports até uma entrada, quem usa um export, por que um pacote é
   usado.
 - `--since <ref>`, baseline e `--workspace <pasta>` para adotar num código existente.
-- `prunr fix --test-only`, que apaga o que só os testes usam e lista os imports de teste que
+- `sugomi dead fix --test-only`, que apaga o que só os testes usam e lista os imports de teste que
   quebram.
 - `misplaced-dependency` (em `dependencies`, mas só os testes usam) e `circular-import`.
 - `namespace-export`, o equivalente ao `nsExports`, separa o que só o modo conservador mantém

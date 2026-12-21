@@ -18,11 +18,11 @@ more. The reasons are in the README, under
 ### 1. Install and create `prunr.json`
 
 ```sh
-npm i -D @prunr/prunr   # or pnpm add -D / yarn add -D / bun add -d
-npx prunr init
+npm i -D sugomi   # or pnpm add -D / yarn add -D / bun add -d
+npx sugomi dead init
 ```
 
-`prunr init` reads the Knip config (`knip.json`, `knip.jsonc`, `.knip.json`, `.knip.jsonc`,
+`sugomi dead init` reads the Knip config (`knip.json`, `knip.jsonc`, `.knip.json`, `.knip.jsonc`,
 `knip.ts`, `knip.js`, `knip.config.ts`, `knip.config.js`, or the `knip` key of `package.json`).
 A TypeScript or JavaScript config is read as text, never executed. It translates:
 
@@ -50,11 +50,11 @@ Everything else is listed, for you to decide. With this `knip.jsonc`:
 }
 ```
 
-`prunr init` writes:
+`sugomi dead init` writes:
 
 ```json
 {
-  "$schema": "https://unpkg.com/@prunr/prunr/schema.json",
+  "$schema": "https://unpkg.com/sugomi/schema.json",
   "entries": {
     "production": ["!src/gen/**", "scripts/*.ts", "src/server.ts"],
     "test": ["test/**/*.test.ts"]
@@ -73,7 +73,7 @@ created prunr.json from knip.jsonc
 not translated (no equivalent in prunr): jest.project
 ```
 
-`prunr init` stops if a `prunr.json` already exists.
+`sugomi dead init` stops if a `prunr.json` already exists.
 
 ### 2. Review the entries
 
@@ -107,15 +107,15 @@ For each item in the "not translated" line:
 ### 3. Run the check
 
 ```sh
-npx prunr check
+npx sugomi dead
 ```
 
 If something looks alive to you, ask before deleting it:
 
 ```sh
-npx prunr why src/money.js            # the chain of imports from an entry
-npx prunr why src/money.js:Money.format   # who uses the export
-npx prunr why express                 # the files, scripts and tools that need the package
+npx sugomi dead why src/money.js            # the chain of imports from an entry
+npx sugomi dead why src/money.js:Money.format   # who uses the export
+npx sugomi dead why express                 # the files, scripts and tools that need the package
 ```
 
 A package named only in the config of a tool prunr does not know shows up as
@@ -124,12 +124,12 @@ A package named only in the config of a tool prunr does not know shows up as
 ### 4. Record a baseline
 
 To adopt prunr without fixing everything at once, add `"baseline": ".prunr-baseline.json"` to
-`prunr.json`, run `npx prunr baseline` and commit the file. Known findings stop failing the
+`prunr.json`, run `npx sugomi dead baseline` and commit the file. Known findings stop failing the
 check; new ones fail, and so do entries that are no longer found, until you run
-`prunr baseline` again. See [CI and legacy code](ci.md#adopting-on-legacy-code).
+`sugomi dead baseline` again. See [CI and legacy code](ci.md#adopting-on-legacy-code).
 
-`prunr fix` deletes what is dead and cleans up `package.json` when you want to pay the list down
-([`prunr fix`](fix.md)).
+`sugomi dead fix` deletes what is dead and cleans up `package.json` when you want to pay the list down
+([`sugomi dead fix`](fix.md)).
 
 ### 5. Replace Knip in CI
 
@@ -138,7 +138,7 @@ check; new ones fail, and so do entries that are no longer found, until you run
   with:
     fetch-depth: 0
 - run: npm ci
-- run: npx prunr check --github --since origin/${{ github.base_ref }}
+- run: npx sugomi dead --github --since origin/${{ github.base_ref }}
 ```
 
 Or with the Action, which needs no install step:
@@ -162,7 +162,7 @@ Only what exists in prunr today. "No equivalent" means there is no option or fin
 
 | Knip | prunr |
 |---|---|
-| `knip.json`, `knip.ts`, the `knip` key... | `prunr.json` (`prunr init` translates the Knip config) |
+| `knip.json`, `knip.ts`, the `knip` key... | `prunr.json` (`sugomi dead init` translates the Knip config) |
 | `entry` | `entries.production` and `entries.test` |
 | `entry` with a trailing `!` (production) | `entries.production` |
 | a negated pattern in `entry` (`!src/gen/**`) | The same negated pattern in `entries` (or `ignore`) |
@@ -171,8 +171,8 @@ Only what exists in prunr today. "No equivalent" means there is no option or fin
 | `ignoreDependencies` | `dependencies.ignore` |
 | `ignoreBinaries` | No equivalent; commands no installed package provides (`git`, `docker`) are never reported |
 | `ignoreExportsUsedInFile` | On by default; `"exports": { "reportUsedInFile": true }` reports them, like Knip's default |
-| `workspaces` | Packages are found from the package manager's declarations ([Monorepos](monorepos.md)); `workspaces.<folder>` in `prunr.json` takes `entries`, `ignore` and `dependencies.ignore` per package; `prunr init` moves each package's `entry` into the root `entries` |
-| `rules` | `rules`, with `error`, `warn` and `off` per kind of finding, for the whole repository (`prunr init` translates the root ones) |
+| `workspaces` | Packages are found from the package manager's declarations ([Monorepos](monorepos.md)); `workspaces.<folder>` in `prunr.json` takes `entries`, `ignore` and `dependencies.ignore` per package; `sugomi dead init` moves each package's `entry` into the root `entries` |
+| `rules` | `rules`, with `error`, `warn` and `off` per kind of finding, for the whole repository (`sugomi dead init` translates the root ones) |
 | plugin options (`jest: { config, entry }`) | `plugins` with the same `config` and `entry` (`{ "jest": { "config": [...], "entry": [...] } }`); a plugin's other options have no equivalent |
 | JSDoc `@public` | JSDoc `@public` |
 
@@ -180,18 +180,18 @@ Only what exists in prunr today. "No equivalent" means there is no option or fin
 
 | Knip | prunr |
 |---|---|
-| `knip` | `prunr check` |
-| `knip --production` | `prunr check --production` |
-| `knip --strict` | `prunr check --strict` ([strict mode](monorepos.md#strict-mode)) |
-| `knip --fix` | `prunr fix` (`--dry-run` to see the changes first) |
-| `knip --fix --format` | `prunr fix --format` (Biome or Prettier, installed in `node_modules`) |
+| `knip` | `sugomi dead` |
+| `knip --production` | `sugomi dead --production` |
+| `knip --strict` | `sugomi dead --strict` ([strict mode](monorepos.md#strict-mode)) |
+| `knip --fix` | `sugomi dead fix` (`--dry-run` to see the changes first) |
+| `knip --fix --format` | `sugomi dead fix --format` (Biome or Prettier, installed in `node_modules`) |
 | `--reporter` | One flag per format: `--json`, `--github`, `--sarif`, `--codeclimate`, `--markdown` |
-| the trace options | `prunr why <file>`, `prunr why <file>:<export>`, `prunr why <package>` |
-| `--workspace` | `prunr check --workspace <folder>`: the whole repository is analyzed, only that package's findings are shown ([Monorepos](monorepos.md#one-package-at-a-time)) |
+| the trace options | `sugomi dead why <file>`, `sugomi dead why <file>:<export>`, `sugomi dead why <package>` |
+| `--workspace` | `sugomi dead --workspace <folder>`: the whole repository is analyzed, only that package's findings are shown ([Monorepos](monorepos.md#one-package-at-a-time)) |
 | `--include`, `--exclude` | `--include`, `--exclude` with prunr's kinds (`--include unused-file,unused-export`), in `check` and `fix` |
-| `--watch` | `prunr check --watch` |
+| `--watch` | `sugomi dead --watch` |
 | `--cache` | No equivalent: a check takes milliseconds |
-| the VS Code extension and language server | `prunr lsp`, a language server for any editor with an LSP client, and a [VS Code extension](https://marketplace.visualstudio.com/items?itemName=sugomi-dev.prunr) ([Editors](editors.md)) |
+| the VS Code extension and language server | `sugomi dead lsp`, a language server for any editor with an LSP client, and a [VS Code extension](https://marketplace.visualstudio.com/items?itemName=sugomi-dev.prunr) ([Editors](editors.md)) |
 
 ### Issue types
 
@@ -225,7 +225,7 @@ left without a category, [roadmap item 33](../../roadmap/33-knip-only-triage.md)
   import counts as a use, but nothing in them is reported. In the benchmark, 19,996 of the files
   only Knip reports are in such a folder.
 - **Exports used in their own file are not reported.** In the benchmark, 997 of the exports only
-  Knip reports. `prunr why file:export` says when an export is used in its own file.
+  Knip reports. `sugomi dead why file:export` says when an export is used in its own file.
 - **The exports of an entry are its interface,** and are not reported (233 in the benchmark).
 - **When in doubt, the whole module counts as used.** A module passed along or read by a computed
   key (`ErrorCodeToName[code]`) keeps all its exports alive (3,817 in the benchmark, mostly the
@@ -244,7 +244,7 @@ left without a category, [roadmap item 33](../../roadmap/33-knip-only-triage.md)
   run without the dependencies; prunr ran on all 100. Some checks do read `node_modules`:
   `missing-binary`, the `bin` field of a package and peer dependencies.
 - **Tests do not keep code alive.** What only the tests use is reported with
-  `(only tests use it)` (`"testOnly": true` in the JSON). `prunr fix` leaves these alone.
+  `(only tests use it)` (`"testOnly": true` in the JSON). `sugomi dead fix` leaves these alone.
 - **`.d.ts` files are not in the graph,** so they are never reported.
 - **Test runners Knip does not know.** In the benchmark, 5,337 files only Knip reports are test
   files a runner runs (borp, the Mocha of node-redis, tsd).

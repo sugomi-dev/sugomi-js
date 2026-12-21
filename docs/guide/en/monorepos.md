@@ -20,7 +20,7 @@ each package. It finds the packages through each tool's declaration, adding up w
   scripts), because the root is not published and the package manager links the repository's
   packages into it.
 - Each package's dependencies are checked in it: `unused-dependency` and `misplaced-dependency`
-  name the package (`left-pad (packages/shared)`), and `prunr fix` edits its `package.json`. What
+  name the package (`left-pad (packages/shared)`), and `sugomi dead fix` edits its `package.json`. What
   the root `package.json` declares applies to every package (hoisted dependencies and tools), and
   counts as used by any file or script in the repository, except those of a package that declares
   the same dependency: there, what installs it is that package's declaration, and the root's is
@@ -56,9 +56,9 @@ apply in all of them.
 In a monorepo with thousands of findings, you can work through them package by package:
 
 ```sh
-prunr check --summary                      # how many findings of each kind, in each package
-prunr check --workspace packages/api       # only the findings of packages/api
-prunr check --workspace .                  # only those of the root package
+sugomi dead --summary                      # how many findings of each kind, in each package
+sugomi dead --workspace packages/api       # only the findings of packages/api
+sugomi dead --workspace .                  # only those of the root package
 ```
 
 `--summary` counts the findings by kind and by package (`.` is the root package) and ends with the
@@ -71,7 +71,7 @@ with `--include`/`--exclude`, with `--production` and with the baseline.
 
 In the repository, hoisting makes everything work: a package can use what the root declares, and
 a package's `devDependencies` are installed while you develop it. Whoever installs the package
-alone has none of that. `prunr check --strict` checks each package as it is once installed on
+alone has none of that. `sugomi dead --strict` checks each package as it is once installed on
 its own, like Knip's `--strict`:
 
 - the production code of a package needs the package itself to declare what it imports: what the

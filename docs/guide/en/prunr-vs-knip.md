@@ -67,9 +67,9 @@ Every false positive this check found in prunr became a fixture and a fix.
 
 ## What prunr has that Knip does not
 
-- `prunr why`: the chain of imports from an entry, who uses an export, why a package is used.
+- `sugomi dead why`: the chain of imports from an entry, who uses an export, why a package is used.
 - `--since <ref>`, a baseline and `--workspace <folder>` to adopt it on existing code.
-- `prunr fix --test-only`, which deletes what only tests use and lists the test imports it breaks.
+- `sugomi dead fix --test-only`, which deletes what only tests use and lists the test imports it breaks.
 - `misplaced-dependency` (in `dependencies`, but only tests use it) and `circular-import`.
 - `namespace-export`, the equivalent of `nsExports`, sets apart what only the conservative mode
   keeps alive: Knip reports those exports by default, prunr only when asked.

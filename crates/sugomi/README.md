@@ -12,9 +12,16 @@ Every `require()` and `import` is parsed (with [oxc](https://oxc.rs)) and resolv
 and TypeScript do: `tsconfig` `paths`, `package.json` `imports` and `exports`, `.js` written for a
 `.ts`, and the packages of a monorepo, installed or not. Nothing is matched by name.
 
-| Command    | What it does                                                         |
-| ---------- | -------------------------------------------------------------------- |
-| `affected` | the files and tests a change reaches through the imports             |
+| Command    | What it does                                                                     |
+| ---------- | -------------------------------------------------------------------------------- |
+| `dead`     | the files, exports, types and dependencies nothing uses ([prunr](../../README.md)) |
+| `affected` | the files and tests a change reaches through the imports                         |
+| `env`      | the environment variables the code reads and `.env.example` does not document ([envdrift](../envdrift/README.md)) |
+| `map`      | the module graph as a Mermaid diagram, kept up to date in your docs ([modmap](../modmap/README.md)) |
+
+`sugomi dead` alone checks the project; `sugomi dead fix`, `why`, `init`, `baseline`, `lsp` and
+`schema` are its other commands. They used to be the `prunr`, `envdrift` and `modmap` packages:
+the options and the config files (`prunr.json`, the `<!-- modmap:start -->` markers) are the same.
 
 Run `sugomi --help`, or `sugomi <command> --help` for the options of a command.
 

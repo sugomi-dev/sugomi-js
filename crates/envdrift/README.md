@@ -6,7 +6,7 @@ does not document, and which ones it documents that nothing reads anymore. Every
 `file:line`.
 
 ```console
-$ npx @sugomi-js/envdrift
+$ npx sugomi env
 Missing from .env.example: read by the code, not documented
   DB_POOL_SIZE    src/db.js:3:23
   SMTP_PASS       src/mailer.js:7:38
@@ -86,10 +86,10 @@ export PORT=3000
 ## Usage
 
 ```sh
-npx @sugomi-js/envdrift                    # in the root of the project
-npx @sugomi-js/envdrift --example config/.env.defaults   # one file for the whole project
-npx @sugomi-js/envdrift --json             # for scripts
-npx @sugomi-js/envdrift --github           # GitHub Actions annotations
+npx sugomi env                    # in the root of the project
+npx sugomi env --example config/.env.defaults   # one file for the whole project
+npx sugomi env --json             # for scripts
+npx sugomi env --github           # GitHub Actions annotations
 ```
 
 | Exit code | Meaning |
@@ -115,7 +115,7 @@ Each missing variable is an error on the line that reads it, each orphan a warni
 | --- | --- | --- |
 | `working-directory` | `.` | The root of the project |
 | `example` | | The file that documents the variables, if not the default |
-| `version` | `latest` | The version of `@sugomi-js/envdrift` to run |
+| `version` | `latest` | The version of `sugomi` to run |
 
 ## What it leaves out, for now
 

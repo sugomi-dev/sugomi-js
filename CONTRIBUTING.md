@@ -30,11 +30,12 @@ cargo llvm-cov --workspace --fail-under-lines 100 --fail-under-functions 100
   `envdrift/action.yml` (`uses: sugomi-dev/sugomi-js/envdrift@v0`).
 - `crates/modmap/`: o modmap, com as fixtures dele em `tests/fixtures/`; a Action fica em
   `modmap/action.yml` (`uses: sugomi-dev/sugomi-js/modmap@v0`). Depois de mudar o desenho, rode
-  `cargo run -p modmap -- README.md` em `crates/modmap` para redesenhar o exemplo do README.
-- `crates/sugomi/`: o binário único das ferramentas, cada uma um comando (`src/<comando>/`):
-  `sugomi affected`, os arquivos e testes que uma mudança alcança pelos imports. Uma ferramenta
-  nova é um comando dele, sem pacote npm próprio.
-- `npm/`: o pacote `@prunr/prunr`, o launcher que executa o binário da plataforma e o script que
+  `cargo run -p sugomi -- map README.md` em `crates/modmap` para redesenhar o exemplo do README.
+- `crates/sugomi/`: o binário único, o único publicado: `sugomi dead` (o prunr), `sugomi map`
+  (o modmap), `sugomi env` (o envdrift) e `sugomi affected` (`src/affected/`, os arquivos e testes
+  que uma mudança alcança pelos imports). As outras ferramentas são bibliotecas que ele chama
+  (`<ferramenta>::cli::run`). Uma ferramenta nova é um comando dele, sem pacote npm próprio.
+- `npm/`: o pacote `sugomi`, o launcher que executa o binário da plataforma e o script que
   publica tudo.
 - `assets/brand/`: o logo, gerado por `generate.py`.
 
@@ -47,24 +48,28 @@ e o `npm pack` de cada pacote. A `main` só aceita PRs com tudo verde, por squas
 ## Releases
 
 O [release-please](https://github.com/googleapis/release-please) mantém um PR de release aberto
-para cada ferramenta com commits novos na pasta dela (`crates/prunr`, `crates/envdrift`,
-`crates/modmap`, `crates/sugomi`), com a próxima versão e o CHANGELOG. As tags são `v0.x.y` para o prunr e
-`<ferramenta>-v0.x.y` para as outras (`envdrift-v0.1.0`). Ao fazer merge de um deles, o workflow `release`:
+para o sugomi, o único pacote dele, na raiz do repositório: um `feat` ou `fix` em qualquer crate
+entra na próxima versão e no `crates/sugomi/CHANGELOG.md`. As tags são `sugomi-v0.x.y` (a versão
+continua a do prunr, para a extensão do VS Code seguir subindo). Ao fazer merge dele, o workflow
+`release`:
 
-1. compila os 5 binários de cada ferramenta e confere que os de Linux rodam em Alpine e Debian 11;
-2. anexa os binários da ferramenta lançada e os `.sha256` ao release dela no GitHub;
-3. publica no npm, com *trusted publishing* (OIDC, sem token), só a ferramenta lançada:
-   `@prunr/<plataforma>` e `@prunr/prunr` e, enquanto o escopo `@prunr` não é aposentado, também
-   `@sugomi-js/prunr-<plataforma>` e `@sugomi-js/prunr`; ou, para as outras,
-   `@sugomi-js/<ferramenta>-<plataforma>` e `@sugomi-js/<ferramenta>`;
-4. instala do npm o pacote lançado em Linux, macOS e Windows e roda `npx <ferramenta> --version`;
-5. move a tag `v0` para o release, que é a versão das Actions de todas as ferramentas.
+1. compila os 5 binários do sugomi e confere que os de Linux rodam em Alpine e Debian 11;
+2. anexa os binários e os `.sha256` ao release no GitHub;
+3. publica no npm, com *trusted publishing* (OIDC, sem token), `@sugomi-js/sugomi-<plataforma>` e
+   `sugomi`, este com o `schema.json` do `prunr.json`;
+4. instala do npm o pacote lançado em Linux, macOS e Windows e roda `npx sugomi --version`;
+5. publica a extensão do VS Code com a mesma versão;
+6. move a tag `v0` para o release, que é a versão das Actions (`sugomi dead`, `env` e `map`).
+
+Os pacotes antigos (`@prunr/prunr`, `@sugomi-js/prunr`, `@sugomi-js/envdrift`,
+`@sugomi-js/modmap` e os de plataforma deles) não são mais publicados: ficam como `deprecated`,
+apontando para o `sugomi`.
 
 ### Um pacote npm novo
 
 O npm só aceita configurar *trusted publishing* num pacote que já existe. Por isso, um pacote
 novo (por exemplo, o de uma plataforma nova) é criado uma vez, à mão, por um dono da org
-(`@prunr` ou `@sugomi-js`), antes do release que o publica:
+(`@sugomi-js`, ou o dono do `sugomi`), antes do release que o publica:
 
 1. Publicar um placeholder `0.0.0`: numa pasta vazia, um `package.json` com `name`,
    `"version": "0.0.0"`, `license` e `repository`, e `npm publish --access public`.

@@ -1,11 +1,11 @@
 # Editores
 
-`prunr lsp` é um language server: fala o protocolo LSP por stdin e stdout, e qualquer editor com
+`sugomi dead lsp` é um language server: fala o protocolo LSP por stdin e stdout, e qualquer editor com
 cliente LSP mostra os achados como diagnósticos. No VS Code, uma extensão pequena só o inicia.
 
 - **Quando roda:** ao iniciar, e cada vez que o editor abre ou salva um arquivo, o servidor roda
   o check no projeto inteiro (alterações ainda não salvas não contam).
-- **Com a mesma configuração:** o `prunr.json` do projeto vale como no `prunr check`, com as
+- **Com a mesma configuração:** o `prunr.json` do projeto vale como no `sugomi dead`, com as
   `rules`, o `ignore` e o baseline: o que o baseline já tem não aparece.
 - **Onde aparece:** cada achado fica na linha dele, ou na primeira linha do arquivo quando não tem
   linha (um `unused-file`). Os achados de dependência ficam no `package.json`, e os de catálogo
@@ -16,23 +16,23 @@ cliente LSP mostra os achados como diagnósticos. No VS Code, uma extensão pequ
 - **Quando não roda:** um `prunr.json` ausente ou inválido vira uma mensagem na janela do editor
   (`prunr: ...`), em vez de diagnósticos.
 - **Correções rápidas:** na linha de um achado, o editor oferece "Fix with prunr", que faz o que o
-  `prunr fix` faria só com aquele achado (tira o export ou o import, apaga o arquivo, edita o
+  `sugomi dead fix` faria só com aquele achado (tira o export ou o import, apaga o arquivo, edita o
   `package.json`), e, para um export, tipo ou arquivo sem uso, ignorá-lo com um comentário
   `prunr-ignore-next-line` ou `prunr-ignore-file`. O que só os testes usam não tem correção, como
-  no `prunr fix`.
+  no `sugomi dead fix`.
 - **Ao passar o mouse:** sobre um arquivo, export ou dependência reportado, aparece o que o
-  `prunr why` diz dele: quem o usa, ou que ninguém usa.
+  `sugomi dead why` diz dele: quem o usa, ou que ninguém usa.
 
 A raiz do projeto é a pasta que o editor abriu (o `rootUri`, ou a primeira pasta do workspace);
 sem nenhuma, a pasta onde o servidor foi iniciado. Ela precisa ter o `prunr.json`.
 
-O comando é `npx prunr lsp` (ou o caminho do binário). Os exemplos abaixo são um ponto de
+O comando é `npx sugomi dead lsp` (ou o caminho do binário). Os exemplos abaixo são um ponto de
 partida: ajuste os tipos de arquivo e o comando ao seu projeto.
 
 ## VS Code
 
 Instale a extensão [prunr](https://marketplace.visualstudio.com/items?itemName=sugomi-dev.prunr)
-do Marketplace (`ext install sugomi-dev.prunr`). Ela só inicia o `prunr lsp` num workspace com
+do Marketplace (`ext install sugomi-dev.prunr`). Ela só inicia o `sugomi dead lsp` num workspace com
 `prunr.json`. Cada release também anexa o `prunr.vsix` à
 [página da release](https://github.com/sugomi-dev/sugomi-js/releases), para instalar com "Extensions:
 Install from VSIX...". A configuração `prunr.path` aponta para um binário; vazia, roda o prunr do
@@ -72,5 +72,5 @@ language-servers = ["typescript-language-server", "prunr"]
 
 ## Outros editores
 
-Qualquer cliente LSP genérico serve: configure o comando `npx prunr lsp`, com a raiz na pasta do
+Qualquer cliente LSP genérico serve: configure o comando `npx sugomi dead lsp`, com a raiz na pasta do
 `prunr.json`.

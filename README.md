@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@prunr/prunr"><img src="https://img.shields.io/npm/v/@prunr/prunr" alt="npm"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/npm/l/@prunr/prunr" alt="MIT license"></a>
+  <a href="https://www.npmjs.com/package/sugomi"><img src="https://img.shields.io/npm/v/sugomi" alt="npm"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/npm/l/sugomi" alt="MIT license"></a>
 </p>
 
 <p align="center">
@@ -28,6 +28,10 @@ circular imports and `require` calls it cannot follow.
 It is one Rust binary, one config file and one command, in place of depcheck + madge + custom
 scripts.
 
+prunr ships as `sugomi dead`, a command of [sugomi](crates/sugomi/README.md): the one binary of
+the sugomi tools, in the `sugomi` npm package. It used to be the `@prunr/prunr` package and the
+`prunr` command; the options and `prunr.json` are the same.
+
 - **Real CommonJS:** `module.exports`, `exports.x`, destructured `require`, static methods and
   `require` with a built path (`` require(`./handlers/${name}`) ``).
 - **ESM and TypeScript in the same graph**, with `tsconfig.json` `paths` and CJS/ESM interop the
@@ -40,20 +44,20 @@ scripts.
   changesets, semantic-release, release-it, Knex, Sequelize CLI, TypeORM, PM2, nodemon,
   Serverless, GraphQL Code Generator, Docusaurus, Gatsby, Eleventy, Electron, electron-builder,
   Expo, Sentry and monorepos (npm, yarn, pnpm, bun, lerna, rush, nx, turbo).
-- **Fixes it for you:** `prunr fix` deletes what is dead and cleans up `package.json`.
+- **Fixes it for you:** `sugomi dead fix` deletes what is dead and cleans up `package.json`.
 - **Built for CI:** annotations on the PR diff, only new findings with `--since`, and a baseline
   for adopting it on legacy code.
 
 ## Quick start
 
 ```sh
-npm i -D @prunr/prunr   # or pnpm add -D / yarn add -D / bun add -d
-npx prunr init          # creates a prunr.json from package.json
-npx prunr check
+npm i -D sugomi   # or pnpm add -D / yarn add -D / bun add -d
+npx sugomi dead init          # creates a prunr.json from package.json
+npx sugomi dead
 ```
 
 ```console
-$ npx prunr check
+$ npx sugomi dead
 unused-file           src/legacy-report.js
 unused-export         src/invoices.js: cancelInvoice
 unused-export         src/money.js: Money.fromCents
@@ -79,7 +83,7 @@ the tests reach is dead in production.
 
 ```json
 {
-  "$schema": "https://unpkg.com/@prunr/prunr/schema.json",
+  "$schema": "https://unpkg.com/sugomi/schema.json",
   "entries": {
     "production": ["src/index.js", "bin/cli.js"],
     "test": ["test/**"]
@@ -95,13 +99,13 @@ on its own. Every option is in [Configuration](docs/guide/en/configuration.md).
 
 | Command | What it does |
 |---|---|
-| `prunr check` | Lists the findings. `--json` for machines, `--github` for PR annotations, `--sarif` for code scanning, `--codeclimate` for GitLab Code Quality, `--markdown` for a PR comment, `--since <ref>` for only what is new, `--production` for only what ships, `--strict` to also hold each package of a monorepo to its own dependencies, `--include`/`--exclude <kinds>` to pick the kinds of findings, `--workspace <folder>` for one package of a monorepo, `--summary` for counts by kind and package, `--watch` to check again after each change. |
-| `prunr fix` | Removes dead code and unused dependencies. `--dry-run` shows the changes without making them; `--format` runs the project's Biome or Prettier on what it changed; `--test-only` also removes what only tests use and lists the test imports it breaks; `--include`/`--exclude <kinds>` as in `check`. |
-| `prunr why <target>` | Explains a file (the chain of imports from an entry), a `file:export` (who uses it) or a package (the files, scripts and tools that need it). |
-| `prunr init` | Creates a `prunr.json` from `package.json`, and from the Knip config when there is one. |
-| `prunr baseline` | Records the current findings, to adopt prunr without fixing everything at once. |
-| `prunr lsp` | A language server over stdio: the findings become diagnostics in the editor, with quick fixes and `prunr why` on hover. |
-| `prunr schema` | Prints the JSON Schema of `prunr.json`. |
+| `sugomi dead` | Lists the findings. `--json` for machines, `--github` for PR annotations, `--sarif` for code scanning, `--codeclimate` for GitLab Code Quality, `--markdown` for a PR comment, `--since <ref>` for only what is new, `--production` for only what ships, `--strict` to also hold each package of a monorepo to its own dependencies, `--include`/`--exclude <kinds>` to pick the kinds of findings, `--workspace <folder>` for one package of a monorepo, `--summary` for counts by kind and package, `--watch` to check again after each change. |
+| `sugomi dead fix` | Removes dead code and unused dependencies. `--dry-run` shows the changes without making them; `--format` runs the project's Biome or Prettier on what it changed; `--test-only` also removes what only tests use and lists the test imports it breaks; `--include`/`--exclude <kinds>` as in `check`. |
+| `sugomi dead why <target>` | Explains a file (the chain of imports from an entry), a `file:export` (who uses it) or a package (the files, scripts and tools that need it). |
+| `sugomi dead init` | Creates a `prunr.json` from `package.json`, and from the Knip config when there is one. |
+| `sugomi dead baseline` | Records the current findings, to adopt prunr without fixing everything at once. |
+| `sugomi dead lsp` | A language server over stdio: the findings become diagnostics in the editor, with quick fixes and `sugomi dead why` on hover. |
+| `sugomi dead schema` | Prints the JSON Schema of `prunr.json`. |
 
 `check` exits with `0` when there are no findings (or only warnings), `1` when there are
 findings, and `2` when it cannot run.
@@ -138,7 +142,7 @@ each are in [Findings](docs/guide/en/checks.md).
   with:
     fetch-depth: 0
 - run: npm ci
-- run: npx prunr check --github --since origin/${{ github.base_ref }}
+- run: npx sugomi dead --github --since origin/${{ github.base_ref }}
 ```
 
 Or with the Action, which needs no install step:
@@ -149,7 +153,7 @@ Or with the Action, which needs no install step:
 ```
 
 Each new finding becomes an annotation on the right line of the diff. For legacy code, start
-with `prunr baseline`: what is already there does not fail, and anything that shows up later
+with `sugomi dead baseline`: what is already there does not fail, and anything that shows up later
 does. See [CI and legacy code](docs/guide/en/ci.md).
 
 ## Guide
@@ -158,14 +162,14 @@ does. See [CI and legacy code](docs/guide/en/ci.md).
   `package.json`.
 - [Findings](docs/guide/en/checks.md): what each one means, ESM and TypeScript, dynamic
   `require`.
-- [`prunr fix`](docs/guide/en/fix.md): what it removes and what it leaves to you.
+- [`sugomi dead fix`](docs/guide/en/fix.md): what it removes and what it leaves to you.
 - [Frameworks and tools](docs/guide/en/frameworks.md): test runners, frameworks, single-file
   components and the tool configs prunr reads.
 - [Monorepos](docs/guide/en/monorepos.md): how packages are found and checked.
 - [Ignoring in code](docs/guide/en/ignore.md): exports that are public on purpose.
 - [CI and legacy code](docs/guide/en/ci.md): annotations, `--since` and the baseline.
-- [Editors](docs/guide/en/editors.md): `prunr lsp` in VS Code, Neovim, Helix and other editors.
-- [Migrating from Knip](docs/guide/en/migrating-from-knip.md): what `prunr init` translates, the
+- [Editors](docs/guide/en/editors.md): `sugomi dead lsp` in VS Code, Neovim, Helix and other editors.
+- [Migrating from Knip](docs/guide/en/migrating-from-knip.md): what `sugomi dead init` translates, the
   options and findings side by side, and what changes in behavior.
 - [prunr and Knip in numbers](docs/guide/en/prunr-vs-knip.md): time and findings on the same 100
   open source projects.
@@ -232,7 +236,7 @@ script. On a monorepo of 13,000 files, the check takes 0.6 s. Tool configs (Jest
 Playwright, Vite...) are read as text, never executed.
 
 **Built to adopt on existing code.** A baseline so you do not have to fix everything at once,
-`--since` and diff annotations to block only what is new in the PR, and a `prunr fix` that
+`--since` and diff annotations to block only what is new in the PR, and a `sugomi dead fix` that
 deletes dead code and cleans up `package.json`.
 
 **When Knip is the better choice.** On a project that is only ESM and TypeScript, Knip has more
