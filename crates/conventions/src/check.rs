@@ -404,7 +404,11 @@ pub fn check_rule(conventions: &Conventions, rule: &Rule, project: &Project) -> 
                         false => BTreeSet::new(),
                     };
                     for file in project.child_files(dir) {
-                        if !is_source(file) || except.holds(file) || entrypoints.contains(file) {
+                        // A barrel is the entry of its folder, as the file a package.json
+                        // points at is the entry of its package: forwarding is its job.
+                        let entry = *allow_package_entrypoints
+                            && (entrypoints.contains(file) || is_barrel(file));
+                        if !is_source(file) || except.holds(file) || entry {
                             continue;
                         }
                         let Some(facts) = project.facts(file) else {

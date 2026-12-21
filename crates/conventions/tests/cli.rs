@@ -307,6 +307,9 @@ fn no_passthrough_reports_the_files_that_only_forward_another() {
             ("package.json", "not json"),
             ("src/index.ts", "export * from './a';"),
             ("src/entry.ts", "export * from './a';"),
+            // A barrel is the entry of its folder, as a package's main is of the package.
+            ("src/sub/index.ts", "export * from '../a';"),
+            ("lib/index.ts", "export * from './a';"),
             (
                 "src/barrel.ts",
                 "export { a } from './a';\nexport * from './b';",
@@ -336,6 +339,7 @@ fn no_passthrough_reports_the_files_that_only_forward_another() {
     assert_eq!(
         findings(dir.path()),
         [
+            "lib/index.ts forwards * (reexport) (partial)",
             "lib/mixed.ts forwards * (reexport) (partial)",
             "src/alias.ts only forwards: b (alias) (whole)",
             "src/barrel.ts only forwards: a (reexport), * (reexport) (whole)",
