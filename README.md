@@ -30,7 +30,7 @@ scripts.
 
 prunr ships as `sugomi dead`, a command of [sugomi](crates/sugomi/README.md): the one binary of
 the sugomi tools, in the `sugomi` npm package. It used to be the `@prunr/prunr` package and the
-`prunr` command; the options and `prunr.json` are the same.
+`prunr` command; the options and `sugomi.json` are the same.
 
 - **Real CommonJS:** `module.exports`, `exports.x`, destructured `require`, static methods and
   `require` with a built path (`` require(`./handlers/${name}`) ``).
@@ -52,7 +52,7 @@ the sugomi tools, in the `sugomi` npm package. It used to be the `@prunr/prunr` 
 
 ```sh
 npm i -D sugomi   # or pnpm add -D / yarn add -D / bun add -d
-npx sugomi dead init          # creates a prunr.json from package.json
+npx sugomi dead init          # creates a sugomi.json from package.json
 npx sugomi dead
 ```
 
@@ -78,15 +78,17 @@ Windows x64), with no install script. The binaries are also attached to every
 
 ## Configuration
 
-`prunr.json` says where the program starts. Everything those entries reach is alive; what only
+`sugomi.json` says where the program starts. Everything those entries reach is alive; what only
 the tests reach is dead in production.
 
 ```json
 {
   "$schema": "https://unpkg.com/sugomi/schema.json",
-  "entries": {
-    "production": ["src/index.js", "bin/cli.js"],
-    "test": ["test/**"]
+  "dead": {
+    "entries": {
+      "production": ["src/index.js", "bin/cli.js"],
+      "test": ["test/**"]
+    }
   }
 }
 ```
@@ -102,10 +104,10 @@ on its own. Every option is in [Configuration](docs/guide/en/configuration.md).
 | `sugomi dead` | Lists the findings. `--json` for machines, `--github` for PR annotations, `--sarif` for code scanning, `--codeclimate` for GitLab Code Quality, `--markdown` for a PR comment, `--since <ref>` for only what is new, `--production` for only what ships, `--strict` to also hold each package of a monorepo to its own dependencies, `--include`/`--exclude <kinds>` to pick the kinds of findings, `--workspace <folder>` for one package of a monorepo, `--summary` for counts by kind and package, `--watch` to check again after each change. |
 | `sugomi dead fix` | Removes dead code and unused dependencies. `--dry-run` shows the changes without making them; `--format` runs the project's Biome or Prettier on what it changed; `--test-only` also removes what only tests use and lists the test imports it breaks; `--include`/`--exclude <kinds>` as in `check`. |
 | `sugomi dead why <target>` | Explains a file (the chain of imports from an entry), a `file:export` (who uses it) or a package (the files, scripts and tools that need it). |
-| `sugomi dead init` | Creates a `prunr.json` from `package.json`, and from the Knip config when there is one. |
+| `sugomi dead init` | Creates a `sugomi.json` from `package.json`, and from the Knip config when there is one. |
 | `sugomi dead baseline` | Records the current findings, to adopt prunr without fixing everything at once. |
 | `sugomi dead lsp` | A language server over stdio: the findings become diagnostics in the editor, with quick fixes and `sugomi dead why` on hover. |
-| `sugomi dead schema` | Prints the JSON Schema of `prunr.json`. |
+| `sugomi dead schema` | Prints the JSON Schema of `sugomi.json`. |
 
 `check` exits with `0` when there are no findings (or only warnings), `1` when there are
 findings, and `2` when it cannot run.
@@ -158,7 +160,7 @@ does. See [CI and legacy code](docs/guide/en/ci.md).
 
 ## Guide
 
-- [Configuration](docs/guide/en/configuration.md): `prunr.json` and the `scripts` of
+- [Configuration](docs/guide/en/configuration.md): `sugomi.json` and the `scripts` of
   `package.json`.
 - [Findings](docs/guide/en/checks.md): what each one means, ESM and TypeScript, dynamic
   `require`.

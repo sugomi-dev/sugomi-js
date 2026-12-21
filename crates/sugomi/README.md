@@ -22,7 +22,8 @@ and TypeScript do: `tsconfig` `paths`, `package.json` `imports` and `exports`, `
 
 `sugomi dead` alone checks the project; `sugomi dead fix`, `why`, `init`, `baseline`, `lsp` and
 `schema` are its other commands. They used to be the `prunr`, `envdrift` and `modmap` packages:
-the options and the config files (`prunr.json`, the `<!-- modmap:start -->` markers) are the same.
+the options are the same, and the config of prunr, `prunr.json`, is now the `dead` section of a
+`sugomi.json`.
 
 Run `sugomi --help`, or `sugomi <command> --help` for the options of a command.
 
@@ -110,7 +111,7 @@ a wrong call says how to make the right one.
 | `imports`   | to understand a file: the files and packages it imports, and broken imports     |
 | `affected`  | after it edits: what the change reaches, or with `tests` the tests to run       |
 | `why`       | before it deletes code that looks unused: the chain of imports that keeps it    |
-| `dead`      | to clean up: unused files, exports, types and dependencies (needs `prunr.json`) |
+| `dead`      | to clean up: unused files, exports, types and dependencies (needs `sugomi.json`) |
 | `env`       | when it reads a new environment variable: what `.env.example` is missing        |
 | `map`       | for an overview of a folder: its module graph in Mermaid                        |
 

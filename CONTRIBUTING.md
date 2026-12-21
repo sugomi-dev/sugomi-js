@@ -15,7 +15,7 @@ cargo llvm-cov --workspace --fail-under-lines 100 --fail-under-functions 100
 
 ## Estrutura
 
-- `crates/prunr/src/`: `config` (prunr.json), `facts` (o que um arquivo exige, importa e exporta),
+- `crates/prunr/src/`: `config` (sugomi.json), `facts` (o que um arquivo exige, importa e exporta),
   `scripts` (o que os `scripts` do `package.json` rodam), `workspaces` (os pacotes de um monorepo), `plugins` (o que cada
   ferramenta, como Jest e Next.js, carrega por convenção ou configuração), `project` (o grafo),
   `checks`, `fix`, `report` e `cli`.
@@ -56,7 +56,7 @@ continua a do prunr, para a extensão do VS Code seguir subindo). Ao fazer merge
 1. compila os 5 binários do sugomi e confere que os de Linux rodam em Alpine e Debian 11;
 2. anexa os binários e os `.sha256` ao release no GitHub;
 3. publica no npm, com *trusted publishing* (OIDC, sem token), `@sugomi-js/sugomi-<plataforma>` e
-   `sugomi`, este com o `schema.json` do `prunr.json`;
+   `sugomi`, este com o `schema.json` do `sugomi.json`;
 4. instala do npm o pacote lançado em Linux, macOS e Windows e roda `npx sugomi --version`;
 5. publica a extensão do VS Code com a mesma versão;
 6. move a tag `v0` para o release, que é a versão das Actions (`sugomi dead`, `env` e `map`).

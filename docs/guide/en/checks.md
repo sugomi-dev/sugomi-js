@@ -28,11 +28,11 @@ The files in a fixtures folder inside a test folder (`test/fixtures/`, `__tests_
 `test/samples/`) are data the tests read: what they import counts as a use, but nothing in them
 is reported.
 
-Each kind of finding has a severity the `rules` of `prunr.json` change (`error`, `warn` or
+Each kind of finding has a severity the `dead.rules` of `sugomi.json` change (`error`, `warn` or
 `off`), and `ignore` leaves out the findings of generated files ([Configuration](configuration.md)).
 To check while you edit, `sugomi dead --watch` looks at the project's files every 300 ms and
-prints a new report after each change (an invalid `prunr.json` mid-edit is reported as an error
-and the watch goes on; it ends when `prunr.json` is gone). In an editor, the
+prints a new report after each change (an invalid `sugomi.json` mid-edit is reported as an error
+and the watch goes on; it ends when `sugomi.json` is gone). In an editor, the
 [language server](editors.md) does the same each time you save.
 
 For a single run, `sugomi dead --include unused-file,unused-export` reports only those kinds and

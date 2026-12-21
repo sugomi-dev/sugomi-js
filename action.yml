@@ -10,7 +10,7 @@ inputs:
     description: The version of sugomi to run.
     default: latest
   working-directory:
-    description: The project's folder, the one with prunr.json.
+    description: The project's folder, the one with sugomi.json.
     default: .
   format:
     description: >-

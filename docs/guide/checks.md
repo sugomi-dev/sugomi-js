@@ -28,12 +28,12 @@ Os arquivos de uma pasta de fixtures de uma pasta de teste (`test/fixtures/`, `_
 `test/samples/`) são dados que os testes leem: o que eles importam conta como uso, mas nada
 neles é reportado.
 
-Cada tipo de achado tem uma severidade que as `rules` do `prunr.json` mudam (`error`, `warn` ou
+Cada tipo de achado tem uma severidade que as `dead.rules` do `sugomi.json` mudam (`error`, `warn` ou
 `off`), e o `ignore` deixa de fora os achados de arquivos gerados
 ([Configuração](configuration.md)).
 Para conferir enquanto edita, `sugomi dead --watch` olha os arquivos do projeto a cada 300 ms e
-imprime um relatório novo a cada mudança (um `prunr.json` inválido no meio da edição sai como erro
-e a vigia continua; ela termina quando o `prunr.json` some). No editor, o
+imprime um relatório novo a cada mudança (um `sugomi.json` inválido no meio da edição sai como erro
+e a vigia continua; ela termina quando o `sugomi.json` some). No editor, o
 [language server](editors.md) faz o mesmo a cada vez que você salva.
 
 Para uma rodada só, `sugomi dead --include unused-file,unused-export` reporta só esses tipos e

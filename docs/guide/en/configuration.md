@@ -1,7 +1,11 @@
 # Configuration
 
-Create a `prunr.json` at the project root (`sugomi dead init` generates a first one, from
+Create a `sugomi.json` at the project root (`sugomi dead init` generates a first one, from
 `package.json`) and run `sugomi dead` there.
+
+The config of `sugomi dead` is the `dead` section of `sugomi.json`: every key in this guide
+(`entries`, `rules`, `ignore`...) goes inside it. The other commands will have sections of their
+own.
 
 Coming from Knip, `sugomi dead init` translates its config (`knip.json`, `knip.jsonc`, `knip.ts`,
 `knip.config.ts`... or the `knip` key of `package.json`, read without being executed):
@@ -24,26 +28,28 @@ Coming from Knip, `sugomi dead init` translates its config (`knip.json`, `knip.j
 
 What has no equivalent (`project`, other plugin options, an issue type with no
 matching finding or with a severity that is not a string, the `rules` inside a `workspaces`
-package) is listed after `created prunr.json from knip.json`, for you to decide: prunr reads
+package) is listed after `created sugomi.json from knip.json`, for you to decide: prunr reads
 every source file, and a file that is unused on purpose needs a `// prunr-ignore-file`. See
 [Migrating from Knip](migrating-from-knip.md).
 
 ```json
 {
   "$schema": "https://unpkg.com/sugomi/schema.json",
-  "entries": {
-    "production": ["src/index.js", "bin/cli.js"],
-    "test": ["test/**", "**/*.test.js"]
-  },
-  "dependencies": {
-    "ignore": ["eslint-plugin-import"]
-  },
-  "ignore": ["src/generated/**"],
-  "rules": {
-    "unused-class-member": "warn",
-    "circular-import": "off"
-  },
-  "baseline": ".prunr-baseline.json"
+  "dead": {
+    "entries": {
+      "production": ["src/index.js", "bin/cli.js"],
+      "test": ["test/**", "**/*.test.js"]
+    },
+    "dependencies": {
+      "ignore": ["eslint-plugin-import"]
+    },
+    "ignore": ["src/generated/**"],
+    "rules": {
+      "unused-class-member": "warn",
+      "circular-import": "off"
+    },
+    "baseline": ".prunr-baseline.json"
+  }
 }
 ```
 
@@ -76,7 +82,7 @@ typo does not pass silently.
 ### The files they run
 
 The file a script runs with `node`, `tsx`, `ts-node`, `bun`, `nodemon`, `babel-node`, `vite-node`
-or `jiti` is an entry, without listing it in `prunr.json`:
+or `jiti` is an entry, without listing it in `sugomi.json`:
 
 ```json
 {
@@ -119,4 +125,4 @@ with no declared package (`docker`, `git`) is not `missing-dependency`.
 |---|---|
 | `0` | No findings, or only warnings. |
 | `1` | There are new findings, or stale entries in the baseline. |
-| `2` | The command could not run: `prunr.json` missing or invalid, `package.json` invalid or an unknown argument. A file with a syntax error does not stop the check (see `unparsed-file` in [Findings](checks.md)). |
+| `2` | The command could not run: `sugomi.json` missing or invalid, `package.json` invalid or an unknown argument. A file with a syntax error does not stop the check (see `unparsed-file` in [Findings](checks.md)). |

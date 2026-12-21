@@ -12,7 +12,7 @@ neither installed, it stops before changing anything.
 
 As in `check`, `--include` and `--exclude` pick the kinds of findings (comma-separated lists):
 `sugomi dead fix --include unused-import,unused-dependency` only removes imports and dependencies. fix
-also follows the `rules` and `ignore` of `prunr.json`: a kind that is `off` or an ignored file is
+also follows the `dead.rules` and `dead.ignore` of `sugomi.json`: a kind that is `off` or an ignored file is
 left alone.
 
 | Finding | What fix does |

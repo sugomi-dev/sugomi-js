@@ -15,7 +15,7 @@ more. The reasons are in the README, under
 
 ## Step by step
 
-### 1. Install and create `prunr.json`
+### 1. Install and create `sugomi.json`
 
 ```sh
 npm i -D sugomi   # or pnpm add -D / yarn add -D / bun add -d
@@ -55,25 +55,27 @@ Everything else is listed, for you to decide. With this `knip.jsonc`:
 ```json
 {
   "$schema": "https://unpkg.com/sugomi/schema.json",
-  "entries": {
-    "production": ["!src/gen/**", "scripts/*.ts", "src/server.ts"],
-    "test": ["test/**/*.test.ts"]
-  },
-  "dependencies": { "ignore": ["left-pad"] },
-  "ignore": ["dist/**"],
-  "plugins": { "jest": { "config": ["config/jest.config.js"] } },
-  "rules": { "unused-type": "off", "unused-dependency": "warn", "optional-peer-import": "off" }
+  "dead": {
+    "entries": {
+      "production": ["!src/gen/**", "scripts/*.ts", "src/server.ts"],
+      "test": ["test/**/*.test.ts"]
+    },
+    "dependencies": { "ignore": ["left-pad"] },
+    "ignore": ["dist/**"],
+    "plugins": { "jest": { "config": ["config/jest.config.js"] } },
+    "rules": { "unused-type": "off", "unused-dependency": "warn", "optional-peer-import": "off" }
+  }
 }
 ```
 
 and prints:
 
 ```console
-created prunr.json from knip.jsonc
+created sugomi.json from knip.jsonc
 not translated (no equivalent in prunr): jest.project
 ```
 
-`sugomi dead init` stops if a `prunr.json` already exists.
+`sugomi dead init` stops if a `sugomi.json` already exists.
 
 ### 2. Review the entries
 
@@ -124,7 +126,7 @@ A package named only in the config of a tool prunr does not know shows up as
 ### 4. Record a baseline
 
 To adopt prunr without fixing everything at once, add `"baseline": ".prunr-baseline.json"` to
-`prunr.json`, run `npx sugomi dead baseline` and commit the file. Known findings stop failing the
+`sugomi.json`, run `npx sugomi dead baseline` and commit the file. Known findings stop failing the
 check; new ones fail, and so do entries that are no longer found, until you run
 `sugomi dead baseline` again. See [CI and legacy code](ci.md#adopting-on-legacy-code).
 
@@ -162,7 +164,7 @@ Only what exists in prunr today. "No equivalent" means there is no option or fin
 
 | Knip | prunr |
 |---|---|
-| `knip.json`, `knip.ts`, the `knip` key... | `prunr.json` (`sugomi dead init` translates the Knip config) |
+| `knip.json`, `knip.ts`, the `knip` key... | `sugomi.json` (`sugomi dead init` translates the Knip config) |
 | `entry` | `entries.production` and `entries.test` |
 | `entry` with a trailing `!` (production) | `entries.production` |
 | a negated pattern in `entry` (`!src/gen/**`) | The same negated pattern in `entries` (or `ignore`) |
@@ -171,7 +173,7 @@ Only what exists in prunr today. "No equivalent" means there is no option or fin
 | `ignoreDependencies` | `dependencies.ignore` |
 | `ignoreBinaries` | No equivalent; commands no installed package provides (`git`, `docker`) are never reported |
 | `ignoreExportsUsedInFile` | On by default; `"exports": { "reportUsedInFile": true }` reports them, like Knip's default |
-| `workspaces` | Packages are found from the package manager's declarations ([Monorepos](monorepos.md)); `workspaces.<folder>` in `prunr.json` takes `entries`, `ignore` and `dependencies.ignore` per package; `sugomi dead init` moves each package's `entry` into the root `entries` |
+| `workspaces` | Packages are found from the package manager's declarations ([Monorepos](monorepos.md)); `workspaces.<folder>` in `sugomi.json` takes `entries`, `ignore` and `dependencies.ignore` per package; `sugomi dead init` moves each package's `entry` into the root `entries` |
 | `rules` | `rules`, with `error`, `warn` and `off` per kind of finding, for the whole repository (`sugomi dead init` translates the root ones) |
 | plugin options (`jest: { config, entry }`) | `plugins` with the same `config` and `entry` (`{ "jest": { "config": [...], "entry": [...] } }`); a plugin's other options have no equivalent |
 | JSDoc `@public` | JSDoc `@public` |

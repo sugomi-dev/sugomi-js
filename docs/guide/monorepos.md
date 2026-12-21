@@ -30,17 +30,19 @@ pacote. Ele acha os pacotes pela declaração de cada ferramenta, somando o que 
 
 ## Opções por pacote
 
-Cada pacote pode ter as próprias opções na chave `workspaces` do `prunr.json` da raiz, pela pasta
+Cada pacote pode ter as próprias opções na chave `dead.workspaces` do `sugomi.json` da raiz, pela pasta
 dele, com os caminhos relativos a ela:
 
 ```json
 {
-  "entries": { "production": [] },
-  "workspaces": {
-    "packages/api": {
-      "entries": { "production": ["src/main.ts"], "test": ["test/**"] },
-      "ignore": ["src/gen/**"],
-      "dependencies": { "ignore": ["pg-native"] }
+  "dead": {
+    "entries": { "production": [] },
+    "workspaces": {
+      "packages/api": {
+        "entries": { "production": ["src/main.ts"], "test": ["test/**"] },
+        "ignore": ["src/gen/**"],
+        "dependencies": { "ignore": ["pg-native"] }
+      }
     }
   }
 }

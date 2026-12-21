@@ -32,17 +32,19 @@ each package. It finds the packages through each tool's declaration, adding up w
 
 ## Options per package
 
-Each package can have its own options in the `workspaces` key of the root `prunr.json`, by its
+Each package can have its own options in the `dead.workspaces` key of the root `sugomi.json`, by its
 folder, with paths relative to it:
 
 ```json
 {
-  "entries": { "production": [] },
-  "workspaces": {
-    "packages/api": {
-      "entries": { "production": ["src/main.ts"], "test": ["test/**"] },
-      "ignore": ["src/gen/**"],
-      "dependencies": { "ignore": ["pg-native"] }
+  "dead": {
+    "entries": { "production": [] },
+    "workspaces": {
+      "packages/api": {
+        "entries": { "production": ["src/main.ts"], "test": ["test/**"] },
+        "ignore": ["src/gen/**"],
+        "dependencies": { "ignore": ["pg-native"] }
+      }
     }
   }
 }

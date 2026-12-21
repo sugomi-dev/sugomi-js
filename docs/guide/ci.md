@@ -34,7 +34,7 @@ A Action do prunr baixa a versão pedida do npm e roda o check, sem passo de ins
 | Entrada | Padrão | Para quê |
 |---|---|---|
 | `version` | `latest` | A versão do `sugomi`. |
-| `working-directory` | `.` | A pasta do projeto, a do `prunr.json`. |
+| `working-directory` | `.` | A pasta do projeto, a do `sugomi.json`. |
 | `format` | `github` | `github` (anotações no diff), `sarif` (o code scanning do repositório; o job precisa de `security-events: write`) ou `markdown` (uma tabela no resumo do job). |
 | `since` | | Só o que esse ref não tinha. |
 | `production` | `false` | Só o que vai para produção. |
@@ -83,7 +83,7 @@ deixa de fora não viram `stale-baseline`).
 
 ## Adotando num código legado
 
-Com `"baseline": ".prunr-baseline.json"` no `prunr.json`, `sugomi dead baseline` grava os achados
+Com `"baseline": ".prunr-baseline.json"` no `sugomi.json`, `sugomi dead baseline` grava os achados
 atuais nesse arquivo (versione-o). A partir daí:
 
 - os achados listados no baseline não falham o check;
@@ -95,7 +95,7 @@ Cada entrada é identificada pelo tipo, arquivo e símbolo (ou pacote, ou ciclo)
 linha: mover código não invalida o baseline. No JSON, as entradas obsoletas vêm em `"stale"`.
 
 O baseline grava só o que o check reportaria como erro: respeita as `rules` (um tipo `off` ou
-`warn` fica de fora) e o `ignore` do `prunr.json`.
+`warn` fica de fora) e o `dead.ignore` do `sugomi.json`.
 
 Ao atualizar o prunr, um tipo de achado novo ou reclassificado pede um `sugomi dead baseline` de novo.
 A partir da 0.7.0, um `type` ou `interface` exportado sem uso sai como `unused-type`, e não mais
@@ -104,12 +104,14 @@ mesmos achados aparecem como novos até o baseline ser regravado.
 
 ### Um tipo de achado de cada vez
 
-Outro caminho é ligar os tipos aos poucos. Nas `rules` do `prunr.json`, `"warn"` mostra um tipo
+Outro caminho é ligar os tipos aos poucos. Nas `dead.rules` do `sugomi.json`, `"warn"` mostra um tipo
 sem falhar o check, e `"off"` o esconde até chegar a vez dele:
 
 ```json
 {
-  "rules": { "unused-export": "warn", "unused-class-member": "off" }
+  "dead": {
+    "rules": { "unused-export": "warn", "unused-class-member": "off" }
+  }
 }
 ```
 

@@ -102,7 +102,7 @@ count as a production use: the config runs in the build, and these dependencies 
 
 With `vite` declared, the production entries are the `<script type="module" src="...">` of the
 project's `.html` pages (`index.html`, and the others of a multi-page app), without listing them
-in `prunr.json`. A `src` that starts with `/` starts from the `root` of `vite.config.*`; a
+in `sugomi.json`. A `src` that starts with `/` starts from the `root` of `vite.config.*`; a
 relative one, from the page's folder. Scripts from another host and scripts without `src` are
 left out.
 
@@ -122,7 +122,7 @@ With `react` declared, `react` counts as used in production: JSX turns into impo
 ## Next.js
 
 With `next` declared, routes are production entries by convention, without listing them in
-`prunr.json`: `pages/**`, the app router files (`page`, `layout`, `route`, `loading`, `error`,
+`sugomi.json`: `pages/**`, the app router files (`page`, `layout`, `route`, `loading`, `error`,
 `not-found`, `template`, `default`, `sitemap`, `robots`...), `middleware` (`proxy` since
 Next.js 16), `instrumentation` and `next.config`, also inside `src/`.
 

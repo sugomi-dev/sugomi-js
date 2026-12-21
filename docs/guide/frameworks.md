@@ -107,7 +107,7 @@ dependências ficarem em `dependencies`.
 
 Com `vite` declarado, as entradas de produção são os `<script type="module" src="...">` das
 páginas `.html` do projeto (o `index.html`, e as outras de um app com várias páginas), sem
-listá-las no `prunr.json`. Um `src` que começa com `/` parte do `root` do `vite.config.*`; um
+listá-las no `sugomi.json`. Um `src` que começa com `/` parte do `root` do `vite.config.*`; um
 relativo, da pasta da página. Scripts de outro host e scripts sem `src` ficam de fora.
 
 O `vite.config.*` é código de ferramenta: os plugins que ele importa (`@vitejs/plugin-react`...)
@@ -127,7 +127,7 @@ Com `react` declarado, o `react` conta como usado em produção: o JSX vira impo
 ## Next.js
 
 Com `next` declarado, as rotas são entradas de produção por convenção, sem listá-las no
-`prunr.json`: `pages/**`, os arquivos do app router (`page`, `layout`, `route`, `loading`,
+`sugomi.json`: `pages/**`, os arquivos do app router (`page`, `layout`, `route`, `loading`,
 `error`, `not-found`, `template`, `default`, `sitemap`, `robots`...), `middleware` (`proxy`
 desde o Next.js 16), `instrumentation` e `next.config`, também dentro de `src/`.
 

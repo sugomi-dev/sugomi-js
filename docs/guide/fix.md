@@ -11,7 +11,7 @@ Sem nenhum dos dois instalado, o comando para antes de mudar qualquer coisa.
 
 Como no `check`, `--include` e `--exclude` escolhem os tipos de achado (listas separadas por
 vírgulas): `sugomi dead fix --include unused-import,unused-dependency` só tira imports e dependências.
-O fix também respeita as `rules` e o `ignore` do `prunr.json`: um tipo `off` ou um arquivo
+O fix também respeita as `rules` e o `dead.ignore` do `sugomi.json`: um tipo `off` ou um arquivo
 ignorado não é tocado.
 
 | Achado | O que o fix faz |
