@@ -343,9 +343,19 @@ fn example(patterns: &[Pattern], file: &str) -> Option<String> {
 }
 
 /// A source of the graph the patterns hold and the exceptions do not, else an example of them.
-fn importer(graph: &Graph, from: &[Pattern], except: &[Pattern], not: &str) -> Option<String> {
+/// A file of `from` to plant an import in or to import, other than `not`: one that `except` and
+/// the files layers ignores leave in, since a violation there would say nothing of the rule.
+fn importer(
+    layers: &Layers,
+    graph: &Graph,
+    from: &[Pattern],
+    except: &[Pattern],
+    not: &str,
+) -> Option<String> {
     let held = |file: &String| {
-        file != not && from.iter().any(|p| p.holds(file)) && !except.iter().any(|p| p.holds(file))
+        file != not
+            && from.iter().any(|p| p.holds(file))
+            && !except.iter().chain(&layers.ignore).any(|p| p.holds(file))
     };
     (graph.modules.keys().find(|file| held(file)).cloned())
         .or_else(|| example(from, &format!("{PLANTED}.ts")).filter(|file| held(file)))
@@ -355,12 +365,12 @@ fn plant_layers(layers: &Layers, id: &str, graph: &mut Graph) -> Verdict {
     let mut edges: Vec<(String, String)> = Vec::new();
     let mut package: Option<(String, String)> = None;
     if let Some(rule) = layers.forbid.iter().find(|r| r.rule.id == id) {
-        let Some(from) = importer(graph, &rule.from, &rule.except_from, "") else {
+        let Some(from) = importer(layers, graph, &rule.from, &rule.except_from, "") else {
             return Verdict::Unverified("from holds no file to plant an import in".into());
         };
         match (rule.to.first(), rule.packages.first()) {
             (Some(_), _) => {
-                let Some(to) = importer(graph, &rule.to, &rule.except_to, "") else {
+                let Some(to) = importer(layers, graph, &rule.to, &rule.except_to, "") else {
                     return Verdict::Unverified("to holds no file to import".into());
                 };
                 edges.push((from, to));
@@ -372,15 +382,15 @@ fn plant_layers(layers: &Layers, id: &str, graph: &mut Graph) -> Verdict {
             (None, None) => return Verdict::Unverified("it names nothing to forbid".into()),
         }
     } else if let Some(rule) = layers.allow.iter().find(|r| r.rule.id == id) {
-        let Some(from) = importer(graph, &rule.from, &rule.except_from, "") else {
+        let Some(from) = importer(layers, graph, &rule.from, &rule.except_from, "") else {
             return Verdict::Unverified("from holds no file to plant an import in".into());
         };
         edges.push((from, format!("{PLANTED}/outside.ts")));
     } else if let Some(rule) = layers.reaching.iter().find(|r| r.rule.id == id) {
-        let from = importer(graph, &rule.from, &rule.except_from, "");
+        let from = importer(layers, graph, &rule.from, &rule.except_from, "");
         // A file reaching itself is no chain: the end is another file.
-        let to =
-            (from.as_deref()).and_then(|from| importer(graph, &rule.to, &rule.except_to, from));
+        let to = (from.as_deref())
+            .and_then(|from| importer(layers, graph, &rule.to, &rule.except_to, from));
         let (Some(from), Some(to)) = (from, to) else {
             return Verdict::Unverified("from or to holds no file to plant a chain in".into());
         };
@@ -392,7 +402,8 @@ fn plant_layers(layers: &Layers, id: &str, graph: &mut Graph) -> Verdict {
             .iter()
             .find(|r| r.rule.id == id)
             .expect("a rule of layers");
-        let Some(a) = example(&rule.roots, &format!("{PLANTED}-a.ts")) else {
+        let a = example(&rule.roots, &format!("{PLANTED}-a.ts"));
+        let Some(a) = a.filter(|a| !layers.ignore.iter().any(|p| p.holds(a))) else {
             return Verdict::Unverified("roots hold no folder to plant a loop in".into());
         };
         let b = format!("{}/{PLANTED}-b.ts", parent(&a));

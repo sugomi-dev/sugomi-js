@@ -193,6 +193,33 @@ fn verify_plants_a_violation_of_each_rule_of_layers() {
 }
 
 #[test]
+fn verify_plants_in_no_file_layers_ignores() {
+    // An ignored file is neither checked nor counted as imported: a violation planted there would
+    // say nothing of the rule.
+    let dir = project(
+        r#"{ "layers": {
+            "forbid": [{ "id": "pure", "from": "domain", "to": "service" }],
+            "cycles": [{ "id": "cycle", "roots": "service/__mocks__" }],
+            "ignore": ["**/__mocks__/**"]
+        } }"#,
+        &[
+            ("domain/__mocks__/a.ts", ""),
+            ("domain/c.ts", ""),
+            ("service/__mocks__/m.ts", ""),
+            ("service/b.ts", ""),
+        ],
+    );
+    let (code, out, err) = run(dir.path(), &["doctor", "--verify"]);
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert_eq!(
+        out,
+        "✓ pure: fires on `domain/c.ts` importing `service/b.ts`\n\
+         ? cycle: not verified: roots hold no folder to plant a loop in\n\
+         \n1 enforce something, 0 enforce nothing, 1 not verified\n"
+    );
+}
+
+#[test]
 fn verify_plants_a_violation_of_each_rule_of_conventions() {
     let dir = project(
         r#"{ "conventions": { "rules": [
