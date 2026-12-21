@@ -31,7 +31,7 @@ fn run(root: &Path, args: &[&str]) -> (u8, String, String) {
     )
 }
 
-/// What `sugomi layers` prints in `root`, when it finds forbidden imports.
+/// What `sugomi layers` prints in `root`, when it finds errors.
 fn forbidden(root: &Path) -> String {
     let (code, out, err) = run(root, &[]);
     assert_eq!((code, err.as_str()), (1, ""), "{out}");
@@ -40,10 +40,7 @@ fn forbidden(root: &Path) -> String {
 
 /// Asserts that `sugomi layers` finds nothing in `root`.
 fn clean(root: &Path) {
-    assert_eq!(
-        run(root, &[]),
-        (0, "No forbidden imports.\n".into(), String::new())
-    );
+    assert_eq!(run(root, &[]), (0, "No findings.\n".into(), String::new()));
 }
 
 const THREE: &str = r#"{ "order": ["controller", "service", "domain"] }"#;
@@ -70,9 +67,11 @@ fn a_layer_imports_the_layers_below_it_and_never_one_above() {
     );
     assert_eq!(
         forbidden(dir.path()),
-        "domain/email.js:1 imports controller/user.js: domain is below controller in layers.order\n\
-         domain/user.js:2 imports service/user.js: domain is below service in layers.order\n\
-         \n2 forbidden imports\n"
+        "domain/email.js:1 imports controller/user.js, above it: domain is below controller in \
+         layers.order (order)\n\
+         domain/user.js:2 imports service/user.js, above it: domain is below service in \
+         layers.order (order)\n\
+         \nerrors: 2, warnings: 0\n"
     );
 }
 
@@ -104,8 +103,8 @@ fn layers_side_by_side_import_each_other_and_the_ones_below() {
     );
     assert_eq!(
         forbidden(dir.path()),
-        "service/c.js:1 imports queue/b.js: service is below queue in layers.order\n\
-         \n1 forbidden import\n"
+        "service/c.js:1 imports queue/b.js, above it: service is below queue in layers.order \
+         (order)\n\nerrors: 1, warnings: 0\n"
     );
 }
 
@@ -121,8 +120,8 @@ fn a_file_is_in_the_most_specific_layer_that_holds_it() {
     );
     assert_eq!(
         forbidden(dir.path()),
-        "queue/publish.js:1 imports service/pay.js: queue is below service in layers.order\n\
-         \n1 forbidden import\n"
+        "queue/publish.js:1 imports service/pay.js, above it: queue is below service in \
+         layers.order (order)\n\nerrors: 1, warnings: 0\n"
     );
 }
 
@@ -156,26 +155,29 @@ fn imports_of_types_only_are_checked_too() {
     );
     assert_eq!(
         forbidden(dir.path()),
-        "domain/a.ts:1 imports service/b.ts: domain is below service in layers.order\n\
-         domain/c.js:1 imports service/b.ts: domain is below service in layers.order\n\
-         \n2 forbidden imports\n"
+        "domain/a.ts:1 imports service/b.ts, above it: domain is below service in layers.order \
+         (order)\n\
+         domain/c.js:1 imports service/b.ts, above it: domain is below service in layers.order \
+         (order)\n\
+         \nerrors: 2, warnings: 0\n"
     );
 }
 
 #[test]
-fn a_forbidden_import_the_order_allows_says_its_reason_unless_the_file_is_an_exception() {
+fn a_forbidden_import_the_order_allows_says_why_unless_a_file_is_an_exception() {
     let dir = project(
         r#"{
             "order": ["controller", "service", "repository", "domain", "utils"],
             "forbid": [
-                { "from": "controller", "to": "repository", "reason": "a controller goes through a service" },
+                { "id": "via-service", "from": "controller", "to": "repository", "why": "a controller goes through a service" },
                 {
                     "from": "domain",
-                    "to": ["utils/logger.js", "service"],
-                    "except": ["domain/transition.js"],
-                    "reason": "the domain does not log"
+                    "to": ["utils", "service"],
+                    "exceptFrom": ["domain/transition.js"],
+                    "exceptTo": ["utils/date.js"],
+                    "why": "the domain does not log"
                 },
-                { "from": "**", "to": "**/__tests__/**", "except": ["**/__tests__/**"], "reason": "tests stay in __tests__" }
+                { "from": "**", "to": "**/__tests__/**", "exceptFrom": ["**/__tests__/**"] }
             ]
         }"#,
         &[
@@ -201,19 +203,20 @@ fn a_forbidden_import_the_order_allows_says_its_reason_unless_the_file_is_an_exc
     );
     assert_eq!(
         forbidden(dir.path()),
-        "controller/a.js:2 imports repository/c.js: a controller goes through a service\n\
-         domain/d.js:1 imports utils/logger.js: the domain does not log\n\
-         service/b.js:2 imports service/__tests__/helper.js: tests stay in __tests__\n\
-         \n3 forbidden imports\n"
+        "controller/a.js:2 imports repository/c.js (via-service)\n\
+         \x20 why: a controller goes through a service\n\
+         domain/d.js:1 imports utils/logger.js (forbid[1])\n  why: the domain does not log\n\
+         service/b.js:2 imports service/__tests__/helper.js (forbid[2])\n\
+         \nerrors: 3, warnings: 0\n"
     );
 }
 
 #[test]
-fn a_rule_says_its_reason_also_for_an_import_the_order_forbids() {
+fn a_rule_says_why_also_for_an_import_the_order_forbids() {
     let dir = project(
         r#"{
             "order": ["service", "domain"],
-            "forbid": [{ "from": "domain", "to": "service", "reason": "the domain has no I/O" }]
+            "forbid": [{ "from": "domain", "to": "service", "why": "the domain has no I/O" }]
         }"#,
         &[
             ("domain/a.js", "require('../service/b');"),
@@ -222,7 +225,8 @@ fn a_rule_says_its_reason_also_for_an_import_the_order_forbids() {
     );
     assert_eq!(
         forbidden(dir.path()),
-        "domain/a.js:1 imports service/b.js: the domain has no I/O\n\n1 forbidden import\n"
+        "domain/a.js:1 imports service/b.js (forbid[0])\n  why: the domain has no I/O\n\
+         \nerrors: 1, warnings: 0\n"
     );
 }
 
@@ -241,7 +245,7 @@ fn ignored_files_are_neither_checked_nor_imported() {
 }
 
 #[test]
-fn json_lists_the_forbidden_imports() {
+fn json_lists_the_findings() {
     let dir = project(
         THREE,
         &[
@@ -254,11 +258,12 @@ fn json_lists_the_forbidden_imports() {
     assert_eq!((code, err.as_str()), (1, ""));
     assert_eq!(
         serde_json::from_str::<serde_json::Value>(&out).unwrap(),
-        serde_json::json!({ "forbidden": [{
+        serde_json::json!({ "findings": [{
+            "rule": "order",
+            "level": "error",
             "file": "domain/a.js",
             "line": 2,
-            "imports": "service/b.js",
-            "reason": "domain is below service in layers.order"
+            "message": "imports service/b.js, above it: domain is below service in layers.order"
         }] })
     );
     let dir = project(
@@ -271,14 +276,14 @@ fn json_lists_the_forbidden_imports() {
     );
     assert_eq!(
         run(dir.path(), &["--json"]),
-        (0, "{\"forbidden\":[]}\n".into(), String::new())
+        (0, "{\"findings\":[]}\n".into(), String::new())
     );
 }
 
 #[test]
-fn github_annotates_the_line_of_each_forbidden_import() {
+fn github_annotates_the_line_of_each_finding() {
     let dir = project(
-        r#"{ "order": ["service", "domain"], "forbid": [{ "from": "domain", "to": "service", "reason": "no I/O: 100%, really" }] }"#,
+        r#"{ "order": ["service", "domain"], "forbid": [{ "id": "pure", "from": "domain", "to": "service", "why": "no I/O: 100%, really" }] }"#,
         &[
             ("domain/a.js", "require('../service/b');"),
             ("service/b.js", ""),
@@ -288,7 +293,7 @@ fn github_annotates_the_line_of_each_forbidden_import() {
     assert_eq!((code, err.as_str()), (1, ""));
     assert_eq!(
         out,
-        "::error file=domain/a.js,line=1,title=layers::domain/a.js imports service/b.js: no I/O: 100%25, really\n"
+        "::error file=domain/a.js,line=1,title=pure::imports service/b.js: no I/O: 100%25, really\n"
     );
 }
 
@@ -331,14 +336,36 @@ fn a_config_error_says_what_is_wrong() {
             "unknown field `orders`",
         ),
         (
-            r#"{ "order": ["a"], "forbid": [{ "from": "a", "to": "b" }] }"#,
-            "missing field `reason`",
+            r#"{ "order": ["a"], "forbid": [{ "to": "b" }] }"#,
+            "missing field `from`",
+        ),
+        (
+            r#"{ "order": ["a"], "forbid": [{ "from": "a", "reason": "r" }] }"#,
+            "unknown field `reason`",
+        ),
+        (
+            r#"{ "forbid": [{ "id": "x", "from": "a" }], "cycles": [{ "id": "x", "roots": "a" }] }"#,
+            "the id `x` names two rules",
+        ),
+        (
+            r#"{ "allow": [{ "from": "a", "packages": ["b["] }] }"#,
+            "invalid glob `b[`",
+        ),
+        (r#"{ "allow": [{ "from": "a[" }] }"#, "invalid glob `a[`"),
+        (
+            r#"{ "reaching": [{ "from": "a", "to": "a[" }] }"#,
+            "invalid glob `a[`",
+        ),
+        (r#"{ "cycles": [{ "roots": "a[" }] }"#, "invalid glob `a[`"),
+        (
+            r#"{ "forbid": [{ "from": "a", "level": "loud" }] }"#,
+            "unknown variant `loud`",
         ),
         (r#"{ "order": [1] }"#, "data did not match any variant"),
         (r#"{ "order": ["a["] }"#, "invalid glob `a[`"),
         (r#"{ "order": ["a"], "ignore": ["{"] }"#, "invalid glob `{`"),
         (
-            r#"{ "order": ["a"], "forbid": [{ "from": "a", "to": "b[", "reason": "r" }] }"#,
+            r#"{ "order": ["a"], "forbid": [{ "from": "a", "to": "b[" }] }"#,
             "invalid glob `b[`",
         ),
     ] {
@@ -359,17 +386,261 @@ fn help_says_how_the_layers_are_written() {
     let (code, out, err) = run(dir.path(), &["--help"]);
     assert_eq!((code, err.as_str()), (0, ""));
     assert!(out.contains("\"order\""), "{out}");
-    assert!(out.ends_with(&format!("{}\n", layers::cli::USAGE)), "{out}");
+    assert!(
+        out.ends_with(&format!("{}\n", layers::cli::usage())),
+        "{out}"
+    );
 }
 
 #[test]
 fn an_unknown_argument_is_a_usage_error() {
     let dir = project(THREE, &[]);
-    for args in [&["--nope"][..], &["--json", "--github"], &["x"]] {
+    for args in [
+        &["--nope"][..],
+        &["--json", "--github"],
+        &["x"],
+        &["--level"],
+    ] {
         assert_eq!(
             run(dir.path(), args),
-            (2, String::new(), format!("{}\n", layers::cli::USAGE)),
+            (2, String::new(), format!("{}\n", layers::cli::usage())),
             "{args:?}"
         );
     }
+}
+
+#[test]
+fn packages_and_builtins_are_forbidden_by_name() {
+    let dir = project(
+        r#"{
+            "forbid": [
+                { "id": "pure", "from": "domain", "packages": ["axios", "fs", "@aws-sdk/*"], "exceptFrom": ["domain/http.js"] },
+                { "id": "runtime", "from": "service", "packages": ["zod"], "includeTypeOnly": false }
+            ]
+        }"#,
+        &[
+            (
+                "domain/a.ts",
+                "import axios from 'axios/lib/core';\nimport { readFile } from 'node:fs';\n\
+                 import { S3 } from '@aws-sdk/client-s3';\nimport x from 'axios-retry';",
+            ),
+            ("domain/http.js", "require('axios');"),
+            ("service/b.ts", "import type { Z } from 'zod';"),
+            ("service/c.ts", "import { z } from 'zod';"),
+        ],
+    );
+    assert_eq!(
+        forbidden(dir.path()),
+        "domain/a.ts:1 imports axios (pure)\n\
+         domain/a.ts:2 imports node:fs (pure)\n\
+         domain/a.ts:3 imports @aws-sdk/client-s3 (pure)\n\
+         service/c.ts:1 imports zod (runtime)\n\
+         \nerrors: 4, warnings: 0\n"
+    );
+}
+
+#[test]
+fn an_import_of_types_only_counts_but_where_a_rule_says_otherwise() {
+    let dir = project(
+        r#"{ "forbid": [{ "id": "values", "from": "domain", "to": "service", "includeTypeOnly": false }] }"#,
+        &[
+            ("domain/a.ts", "import type { B } from '../service/b';"),
+            ("domain/c.ts", "import { b } from '../service/b';"),
+            ("service/b.ts", "export const b = 1;"),
+        ],
+    );
+    assert_eq!(
+        forbidden(dir.path()),
+        "domain/c.ts:1 imports service/b.ts (values)\n\nerrors: 1, warnings: 0\n"
+    );
+}
+
+#[test]
+fn allow_lets_in_only_its_files_and_packages() {
+    let dir = project(
+        r#"{
+            "allow": [
+                { "id": "utils-alone", "from": "utils", "only": [], "packages": ["dayjs"], "why": "utils stand alone" },
+                { "id": "ui", "from": "ui", "only": ["utils", "ui-kit"], "exceptFrom": ["ui/legacy.js"], "includeTypeOnly": false },
+                { "id": "off", "from": "**", "only": [], "level": "off" }
+            ],
+            "ignore": ["**/__mocks__/**"]
+        }"#,
+        &[
+            (
+                "utils/date.js",
+                "require('dayjs/plugin/utc');\nrequire('./format');\nrequire('lodash');\nrequire('../ui/button');\nrequire('./__mocks__/x');",
+            ),
+            ("utils/format.js", ""),
+            ("utils/__mocks__/x.js", ""),
+            (
+                "ui/button.ts",
+                "import '../utils/date';\nimport '../ui-kit/b';\nimport 'react';\nimport '../service/s';",
+            ),
+            ("ui/kinds.ts", "import type { S } from '../service/s';"),
+            ("ui/legacy.js", "require('../service/s');"),
+            ("ui-kit/b.js", ""),
+            ("service/s.ts", "export type S = 1;"),
+        ],
+    );
+    assert_eq!(
+        forbidden(dir.path()),
+        "ui/button.ts:4 imports service/s.ts, which allow.only leaves out (ui)\n\
+         utils/date.js:3 imports lodash, which allow.packages leaves out (utils-alone)\n\
+         \x20 why: utils stand alone\n\
+         utils/date.js:4 imports ui/button.ts, which allow.only leaves out (utils-alone)\n\
+         \nerrors: 3, warnings: 0\n"
+    );
+}
+
+#[test]
+fn reaching_follows_the_chain_but_leaves_direct_imports_to_forbid() {
+    let dir = project(
+        r#"{
+            "reaching": [
+                { "id": "ui-not-db", "from": "ui", "to": "db", "exceptTo": ["db/types.js"], "exceptFrom": ["ui/admin.js"] },
+                { "id": "values", "from": "ui", "to": "db", "includeTypeOnly": false, "level": "warn" }
+            ]
+        }"#,
+        &[
+            ("ui/button.ts", "import '../orders/cart';"),
+            ("ui/admin.js", "require('../orders/cart');"),
+            ("ui/types.ts", "import type { T } from '../orders/types';"),
+            (
+                "orders/cart.js",
+                "require('../db/client');\nrequire('../db/types');",
+            ),
+            ("orders/types.ts", "import type { C } from '../db/client';"),
+            ("db/client.js", ""),
+            ("db/types.js", ""),
+        ],
+    );
+    assert_eq!(
+        forbidden(dir.path()),
+        "warning: ui/admin.js:1 reaches db/client.js: ui/admin.js → orders/cart.js → \
+         db/client.js (values)\n\
+         warning: ui/admin.js:1 reaches db/types.js: ui/admin.js → orders/cart.js → \
+         db/types.js (values)\n\
+         ui/button.ts:1 reaches db/client.js: ui/button.ts → orders/cart.js → db/client.js \
+         (ui-not-db)\n\
+         warning: ui/button.ts:1 reaches db/client.js: ui/button.ts → orders/cart.js → \
+         db/client.js (values)\n\
+         warning: ui/button.ts:1 reaches db/types.js: ui/button.ts → orders/cart.js → \
+         db/types.js (values)\n\
+         ui/types.ts:1 reaches db/client.js: ui/types.ts → orders/types.ts → db/client.js \
+         (ui-not-db)\n\
+         \nerrors: 2, warnings: 4\n"
+    );
+}
+
+#[test]
+fn every_file_of_an_import_loop_is_reported_with_its_shortest_loop() {
+    let dir = project(
+        r#"{ "cycles": [
+            { "id": "no-loops", "roots": "src", "decision": "ADR-1" },
+            { "id": "values", "roots": "src", "includeTypeOnly": false, "level": "off" }
+        ] }"#,
+        &[
+            ("sugomi.json", ""),
+            ("src/a.js", "require('./b');\nrequire('./c');"),
+            ("src/b.js", "require('./a');"),
+            ("src/c.js", "require('./d');"),
+            ("src/d.js", "require('./a');"),
+            ("src/self.js", "require('./self');"),
+            ("lib/x.js", "require('./y');"),
+            ("lib/y.js", "require('./x');"),
+        ],
+    );
+    write(
+        dir.path(),
+        "sugomi.json",
+        r#"{
+            "decisions": [{ "id": "ADR-1", "title": "No loops" }],
+            "layers": { "cycles": [{ "id": "no-loops", "roots": "src", "decision": "ADR-1" }] }
+        }"#,
+    );
+    assert_eq!(
+        forbidden(dir.path()),
+        "src/a.js:1 sits on an import loop: src/a.js → src/b.js → src/a.js (no-loops, ADR-1)\n\
+         src/b.js:1 sits on an import loop: src/b.js → src/a.js → src/b.js (no-loops, ADR-1)\n\
+         src/c.js:1 sits on an import loop: src/c.js → src/d.js → src/a.js → src/c.js \
+         (no-loops, ADR-1)\n\
+         src/d.js:1 sits on an import loop: src/d.js → src/a.js → src/c.js → src/d.js \
+         (no-loops, ADR-1)\n\
+         \nerrors: 4, warnings: 0\n"
+    );
+}
+
+#[test]
+fn a_loop_longer_than_twelve_files_is_not_followed() {
+    let files: Vec<(String, String)> = (0..13)
+        .map(|i| {
+            (
+                format!("src/f{i}.js"),
+                format!("require('./f{}');", (i + 1) % 13),
+            )
+        })
+        .collect();
+    let files: Vec<(&str, &str)> = files
+        .iter()
+        .map(|(a, b)| (a.as_str(), b.as_str()))
+        .collect();
+    let dir = project(r#"{ "cycles": [{ "roots": "src" }] }"#, &files);
+    clean(dir.path());
+}
+
+#[test]
+fn a_rule_may_only_keep_a_declared_decision() {
+    let dir = project(
+        r#"{ "forbid": [{ "id": "pure", "from": "a", "decision": "ADR-9" }] }"#,
+        &[("a/b.js", "")],
+    );
+    assert_eq!(
+        run(dir.path(), &[]).2,
+        "error: invalid sugomi.json: the rule `pure` keeps the decision `ADR-9`, which decisions \
+         does not declare\n"
+    );
+}
+
+#[test]
+fn warnings_are_shown_without_failing_and_rules_off_are_not_checked() {
+    let dir = project(
+        r#"{ "forbid": [
+            { "id": "soon", "from": "domain", "to": "service", "level": "warn" },
+            { "id": "never", "from": "domain", "to": "service", "level": "off" }
+        ] }"#,
+        &[
+            ("domain/a.js", "require('../service/b');"),
+            ("service/b.js", ""),
+        ],
+    );
+    assert_eq!(
+        run(dir.path(), &[]),
+        (
+            0,
+            "warning: domain/a.js:1 imports service/b.js (soon)\n\nerrors: 0, warnings: 1\n".into(),
+            String::new()
+        )
+    );
+}
+
+#[test]
+fn filters_narrow_the_report_and_a_bad_ref_is_an_error() {
+    let dir = project(
+        THREE,
+        &[
+            ("domain/a.js", "require('../service/b');"),
+            ("domain/c.js", "require('../service/b');"),
+            ("service/b.js", ""),
+            ("controller/d.js", ""),
+        ],
+    );
+    let (code, out, _) = run(dir.path(), &["--paths", "domain/c.js", "--summary"]);
+    assert_eq!(
+        (code, out.as_str()),
+        (1, "    1  order\n\nerrors: 1, warnings: 0\n")
+    );
+    let (code, _, err) = run(dir.path(), &["--since", "main"]);
+    assert_eq!(code, 2);
+    assert!(err.starts_with("error: "), "{err}");
 }

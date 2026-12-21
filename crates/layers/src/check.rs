@@ -1,24 +1,27 @@
-//! The imports of the module graph that go against the layers.
+//! The imports of the module graph that go against the layers: against the order, a rule of
+//! `forbid`, `allow` or `reaching`, or that close a loop where `cycles` forbids one.
 
-use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+use sugomi_core::findings::{Finding, Level};
 use sugomi_core::graph::Graph;
 
-use crate::config::{Layers, Pattern};
+use crate::config::{Layers, Pattern, Rule, any};
 
-/// An import the layers forbid.
-#[derive(Debug, PartialEq, Eq, Serialize)]
-pub struct Forbidden {
-    pub file: String,
-    pub line: u32,
-    pub imports: String,
-    pub reason: String,
-}
+/// Chains longer than this are not followed: nobody reads a forty-file chain.
+const LONGEST_CHAIN: usize = 12;
 
-/// The forbidden imports of `graph`, by file and line; or an error when a layer of the order
-/// holds no source, most likely a misspelled folder.
-pub fn check(graph: &Graph, layers: &Layers) -> Result<Vec<Forbidden>, String> {
-    let ignored = |file: &str| layers.ignore.iter().any(|pattern| pattern.holds(file));
-    let files: Vec<&String> = graph.modules.keys().filter(|file| !ignored(file)).collect();
+/// The id of the order, as a rule.
+pub const ORDER: &str = "order";
+
+/// The findings of `graph` against `layers`, by file and line; or an error when a layer of the
+/// order holds no source, most likely a misspelled folder.
+pub fn check(graph: &Graph, layers: &Layers) -> Result<Vec<Finding>, String> {
+    let files: Vec<&String> = graph
+        .modules
+        .keys()
+        .filter(|file| !any(&layers.ignore, file))
+        .collect();
     if let Some(empty) = layers
         .order
         .iter()
@@ -27,53 +30,273 @@ pub fn check(graph: &Graph, layers: &Layers) -> Result<Vec<Forbidden>, String> {
     {
         return Err(format!("layers.order: {} holds no source file", empty.text));
     }
-    let mut forbidden = Vec::new();
-    for file in files {
-        let module = &graph.modules[file];
-        for target in module.imports.keys().filter(|target| !ignored(target)) {
-            if let Some(reason) = reason(layers, file, target) {
-                forbidden.push(Forbidden {
-                    file: file.clone(),
-                    line: module.lines[target],
-                    imports: target.clone(),
-                    reason,
+    let mut findings = Vec::new();
+    for file in &files {
+        let module = &graph.modules[*file];
+        for (target, &type_only) in &module.imports {
+            if any(&layers.ignore, target) {
+                continue;
+            }
+            let line = module.lines[target];
+            let broken = forbidding(layers, file, target, type_only);
+            for rule in &broken {
+                findings.push(finding(rule, file, line, format!("imports {target}")));
+            }
+            if broken.is_empty()
+                && let Some(message) = order(layers, file, target)
+            {
+                findings.push(Finding {
+                    rule: ORDER.into(),
+                    level: Level::Error,
+                    file: (*file).clone(),
+                    line: Some(line),
+                    message,
+                    why: None,
+                    decision: None,
                 });
             }
         }
+        for (package, &(line, type_only)) in &module.package_imports {
+            for rule in packages_forbidding(layers, file, package, type_only) {
+                findings.push(finding(rule, file, line, format!("imports {package}")));
+            }
+        }
+        findings.extend(allowing(layers, graph, file));
     }
-    forbidden.sort_by(|a, b| (&a.file, a.line).cmp(&(&b.file, b.line)));
-    Ok(forbidden)
+    findings.extend(reaching(layers, graph));
+    findings.extend(cycles(layers, graph));
+    findings.sort_by(|a, b| (&a.file, a.line, &a.rule).cmp(&(&b.file, b.line, &b.rule)));
+    Ok(findings)
 }
 
-fn any(patterns: &[Pattern], file: &str) -> bool {
-    patterns.iter().any(|pattern| pattern.holds(file))
+fn finding(rule: &Rule, file: &str, line: u32, message: String) -> Finding {
+    Finding {
+        rule: rule.id.clone(),
+        level: rule.level,
+        file: file.to_string(),
+        line: Some(line),
+        message,
+        why: rule.why.clone(),
+        decision: rule.decision.clone(),
+    }
 }
 
-/// Why `file` may not import `target`: the reason of a rule of `forbid`, else the order. An
-/// ignored file, or one in no layer, may import what no rule forbids.
-pub fn reason(layers: &Layers, file: &str, target: &str) -> Option<String> {
+fn on(rule: &Rule) -> bool {
+    rule.level != Level::Off
+}
+
+/// The rules of `forbid` that refuse the import of `target` by `file`.
+fn forbidding<'a>(layers: &'a Layers, file: &str, target: &str, type_only: bool) -> Vec<&'a Rule> {
+    layers
+        .forbid
+        .iter()
+        .filter(|r| on(&r.rule) && (r.include_type_only || !type_only))
+        .filter(|r| any(&r.from, file) && !any(&r.except_from, file))
+        .filter(|r| any(&r.to, target) && !any(&r.except_to, target))
+        .map(|r| &r.rule)
+        .collect()
+}
+
+/// The rules of `forbid` that refuse the import of `package` by `file`.
+fn packages_forbidding<'a>(
+    layers: &'a Layers,
+    file: &str,
+    package: &str,
+    type_only: bool,
+) -> Vec<&'a Rule> {
+    layers
+        .forbid
+        .iter()
+        .filter(|r| on(&r.rule) && (r.include_type_only || !type_only))
+        .filter(|r| any(&r.from, file) && !any(&r.except_from, file))
+        .filter(|r| any(&r.packages, package))
+        .map(|r| &r.rule)
+        .collect()
+}
+
+/// What is wrong with the import of `target` by `file` as the order sees it: a layer above.
+fn order(layers: &Layers, file: &str, target: &str) -> Option<String> {
+    let (from, from_layer) = layer(layers, file)?;
+    let (to, to_layer) = layer(layers, target)?;
+    (to < from).then(|| {
+        format!("imports {target}, above it: {from_layer} is below {to_layer} in layers.order")
+    })
+}
+
+/// The imports of `file` that a rule of `allow` leaves out.
+fn allowing(layers: &Layers, graph: &Graph, file: &str) -> Vec<Finding> {
+    let module = &graph.modules[file];
+    let mut findings = Vec::new();
+    let rules = layers.allow.iter().filter(|r| on(&r.rule));
+    for rule in rules.filter(|r| any(&r.from, file) && !any(&r.except_from, file)) {
+        for (target, &type_only) in &module.imports {
+            let counts = rule.include_type_only || !type_only;
+            if counts
+                && !any(&layers.ignore, target)
+                && !any(&rule.from, target)
+                && !any(&rule.only, target)
+            {
+                let message = format!("imports {target}, which allow.only leaves out");
+                findings.push(finding(&rule.rule, file, module.lines[target], message));
+            }
+        }
+        let Some(packages) = &rule.packages else {
+            continue;
+        };
+        for (package, &(line, type_only)) in &module.package_imports {
+            if (rule.include_type_only || !type_only) && !any(packages, package) {
+                let message = format!("imports {package}, which allow.packages leaves out");
+                findings.push(finding(&rule.rule, file, line, message));
+            }
+        }
+    }
+    findings
+}
+
+/// The imports of each file, those of types only when `type_only` counts, but those of ignored
+/// files.
+fn edges(layers: &Layers, graph: &Graph, type_only: bool) -> BTreeMap<String, BTreeSet<String>> {
+    graph
+        .modules
+        .iter()
+        .filter(|(file, _)| !any(&layers.ignore, file))
+        .map(|(file, module)| {
+            let targets = module
+                .imports
+                .iter()
+                .filter(|&(target, &types)| (type_only || !types) && !any(&layers.ignore, target));
+            let targets = targets.map(|(target, _)| target.clone()).collect();
+            (file.clone(), targets)
+        })
+        .collect()
+}
+
+/// The shortest chains from `start`, of at most `LONGEST_CHAIN` files, to each file it reaches.
+fn chains(
+    edges: &BTreeMap<String, BTreeSet<String>>,
+    start: &str,
+) -> BTreeMap<String, Vec<String>> {
+    let mut chains: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut queue = VecDeque::from([vec![start.to_string()]]);
+    while let Some(chain) = queue.pop_front() {
+        if chain.len() == LONGEST_CHAIN {
+            continue;
+        }
+        let last = &chain[chain.len() - 1];
+        for next in edges.get(last).into_iter().flatten() {
+            if next != start && !chains.contains_key(next) {
+                let mut longer = chain.clone();
+                longer.push(next.clone());
+                chains.insert(next.clone(), longer.clone());
+                queue.push_back(longer);
+            }
+        }
+    }
+    chains
+}
+
+/// The files of a rule of `reaching` that reach a file they may not, through files between.
+fn reaching(layers: &Layers, graph: &Graph) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for rule in layers.reaching.iter().filter(|r| on(&r.rule)) {
+        let edges = edges(layers, graph, rule.include_type_only);
+        let starts = edges
+            .keys()
+            .filter(|file| any(&rule.from, file) && !any(&rule.except_from, file));
+        for file in starts {
+            for (target, chain) in chains(&edges, file) {
+                if chain.len() > 2 && any(&rule.to, &target) && !any(&rule.except_to, &target) {
+                    let line = graph.modules[file].lines[&chain[1]];
+                    let message = format!("reaches {target}: {}", chain.join(" → "));
+                    findings.push(finding(&rule.rule, file, line, message));
+                }
+            }
+        }
+    }
+    findings
+}
+
+/// The files of a rule of `cycles` that sit on an import loop, each with the shortest loop
+/// back to itself: a loop has no owner, and every file on it is reported.
+fn cycles(layers: &Layers, graph: &Graph) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for rule in layers.cycles.iter().filter(|r| on(&r.rule)) {
+        let inside = |file: &String| any(&rule.roots, file);
+        let edges: BTreeMap<String, BTreeSet<String>> =
+            edges(layers, graph, rule.include_type_only)
+                .into_iter()
+                .filter(|(file, _)| inside(file))
+                .map(|(file, targets)| (file, targets.into_iter().filter(inside).collect()))
+                .collect();
+        let groups = sugomi_core::cycles::cyclic(&edges);
+        for file in groups.iter().filter(|group| group.len() > 1).flatten() {
+            // Every file of a group reaches itself back through one of its imports.
+            let shortest = edges[file]
+                .iter()
+                .filter_map(|next| {
+                    let mut chain = chains(&edges, next).remove(file)?;
+                    chain.insert(0, file.clone());
+                    Some(chain)
+                })
+                .min_by_key(Vec::len);
+            if let Some(chain) = shortest {
+                let line = graph.modules[file].lines[&chain[1]];
+                let message = format!("sits on an import loop: {}", chain.join(" → "));
+                findings.push(finding(&rule.rule, file, line, message));
+            }
+        }
+    }
+    findings
+}
+
+/// Why `file` may not import `target`, a file: the rule that refuses it and what is wrong. An
+/// ignored file, or one in no layer, may import what no rule forbids. The import is taken to
+/// bring values, not types only.
+pub fn verdict(layers: &Layers, file: &str, target: &str) -> Option<(String, String)> {
     if any(&layers.ignore, file) || any(&layers.ignore, target) {
         return None;
     }
-    if let Some(rule) = layers
-        .forbid
-        .iter()
-        .find(|rule| any(&rule.from, file) && any(&rule.to, target) && !any(&rule.except, file))
-    {
-        return Some(rule.reason.clone());
+    if let Some(rule) = forbidding(layers, file, target, false).first() {
+        let why = rule
+            .why
+            .clone()
+            .unwrap_or_else(|| format!("imports {target}"));
+        return Some((rule.id.clone(), why));
     }
-    let (from, from_layer) = layer(layers, file)?;
-    let (to, to_layer) = layer(layers, target)?;
-    (to < from).then(|| format!("{from_layer} is below {to_layer} in layers.order"))
+    if let Some(rule) = layers.allow.iter().find(|r| {
+        on(&r.rule)
+            && any(&r.from, file)
+            && !any(&r.except_from, file)
+            && !any(&r.from, target)
+            && !any(&r.only, target)
+    }) {
+        let why = (rule.rule.why.clone()).unwrap_or_else(|| "allow.only leaves it out".into());
+        return Some((rule.rule.id.clone(), why));
+    }
+    order(layers, file, target).map(|message| (ORDER.to_string(), message))
+}
+
+/// A rule that applies to a file, and what it refuses.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Applying<'a> {
+    pub rule: &'a Rule,
+    /// `forbid`, `allow`, `reaching` or `cycles`.
+    pub kind: &'static str,
+    /// What it refuses, or for `allow` what alone it lets in; packages included.
+    pub paths: Vec<&'a str>,
 }
 
 /// What a file may import: its layer, the layers it may import (its own level and the ones
-/// below), and the rules of `forbid` that apply to it.
+/// below), and the rules that apply to it.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Allowance<'a> {
     pub layer: Option<&'a str>,
     pub may_import: Vec<&'a str>,
-    pub forbidden: Vec<(Vec<&'a str>, &'a str)>,
+    pub rules: Vec<Applying<'a>>,
+}
+
+fn texts<'a>(patterns: impl IntoIterator<Item = &'a Pattern>) -> Vec<&'a str> {
+    patterns.into_iter().map(|p| p.text.as_str()).collect()
 }
 
 /// What `file` may import; nothing to say of an ignored file, nor of the layers of one in none.
@@ -82,31 +305,59 @@ pub fn allowance<'a>(layers: &'a Layers, file: &str) -> Allowance<'a> {
         return Allowance {
             layer: None,
             may_import: Vec::new(),
-            forbidden: Vec::new(),
+            rules: Vec::new(),
         };
     }
     let layer = layer(layers, file);
     let may_import = layer.map_or_else(Vec::new, |(level, _)| {
-        let below = layers.order[level..].iter().flatten();
-        below.map(|layer| layer.text.as_str()).collect()
+        texts(layers.order[level..].iter().flatten())
     });
-    let forbidden = layers
-        .forbid
-        .iter()
-        .filter(|rule| any(&rule.from, file) && !any(&rule.except, file))
-        .map(|rule| {
-            let to = rule
-                .to
-                .iter()
-                .map(|pattern| pattern.text.as_str())
-                .collect();
-            (to, rule.reason.as_str())
-        })
-        .collect();
+    let applies = |rule: &Rule, from: &[Pattern], except: &[Pattern]| {
+        on(rule) && any(from, file) && !any(except, file)
+    };
+    let mut rules = Vec::new();
+    for r in &layers.forbid {
+        if applies(&r.rule, &r.from, &r.except_from) {
+            let paths = texts(r.to.iter().chain(&r.packages));
+            rules.push(Applying {
+                rule: &r.rule,
+                kind: "forbid",
+                paths,
+            });
+        }
+    }
+    for r in &layers.allow {
+        if applies(&r.rule, &r.from, &r.except_from) {
+            let paths = texts(r.only.iter().chain(r.packages.iter().flatten()));
+            rules.push(Applying {
+                rule: &r.rule,
+                kind: "allow",
+                paths,
+            });
+        }
+    }
+    for r in &layers.reaching {
+        if applies(&r.rule, &r.from, &r.except_from) {
+            rules.push(Applying {
+                rule: &r.rule,
+                kind: "reaching",
+                paths: texts(&r.to),
+            });
+        }
+    }
+    for r in &layers.cycles {
+        if applies(&r.rule, &r.roots, &[]) {
+            rules.push(Applying {
+                rule: &r.rule,
+                kind: "cycles",
+                paths: texts(&r.roots),
+            });
+        }
+    }
     Allowance {
         layer: layer.map(|(_, layer)| layer),
         may_import,
-        forbidden,
+        rules,
     }
 }
 

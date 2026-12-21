@@ -67,8 +67,9 @@ pub fn list() -> Value {
             "The layers of the project, as the layers section of sugomi.json declares them. Use \
              it before you add an import, with from and to, to know whether the layers allow \
              it and why not; from may be a file you are about to create. With from alone it \
-             says the layer of a file and the layers it may import; without arguments it lists \
-             the imports that go against the layers. A file in no layer is not checked.",
+             says the layer of a file, the layers it may import and the rules that apply to it \
+             (forbid, allow, reaching, cycles); without arguments it lists the findings of \
+             sugomi layers. A file in no layer is not checked against the order.",
             json!({"type": "object", "properties": {
                 "from": {"type": "string", "description": "The file that imports, from the root of the project; it may not exist yet."},
                 "to": {"type": "string", "description": "The file it would import, from the root of the project."},
@@ -233,16 +234,27 @@ fn layers(root: &Path, arguments: &Value) -> Answer {
     let layers = layers::config::Layers::load(root)?;
     let Some(to) = to else {
         let allowance = layers::check::allowance(&layers, &from);
-        let forbidden: Vec<Value> = allowance
-            .forbidden
+        let rules: Vec<Value> = allowance
+            .rules
             .iter()
-            .map(|(to, reason)| json!({"to": to, "reason": reason}))
+            .map(|applying| {
+                let rule = applying.rule;
+                let mut rule_json =
+                    json!({"id": rule.id, "kind": applying.kind, "paths": applying.paths});
+                if let Some(why) = &rule.why {
+                    rule_json["why"] = json!(why);
+                }
+                if let Some(decision) = &rule.decision {
+                    rule_json["decision"] = json!(decision);
+                }
+                rule_json
+            })
             .collect();
         return Ok(json!({
             "file": from,
             "layer": allowance.layer,
             "mayImport": allowance.may_import,
-            "forbidden": forbidden,
+            "rules": rules,
         })
         .to_string());
     };
@@ -254,9 +266,10 @@ fn layers(root: &Path, arguments: &Value) -> Answer {
         "fromLayer": layer(&from),
         "toLayer": layer(&to),
     });
-    if let Some(reason) = layers::check::reason(&layers, &from, &to) {
+    if let Some((rule, why)) = layers::check::verdict(&layers, &from, &to) {
         verdict["allowed"] = json!(false);
-        verdict["reason"] = json!(reason);
+        verdict["rule"] = json!(rule);
+        verdict["why"] = json!(why);
     }
     Ok(verdict.to_string())
 }

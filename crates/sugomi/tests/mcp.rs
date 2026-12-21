@@ -384,9 +384,12 @@ fn layered() -> tempfile::TempDir {
     for (path, source) in [
         (
             "sugomi.json",
-            r#"{ "layers": {
+            r#"{ "decisions": [{ "id": "ADR-1", "title": "Secrets" }], "layers": {
                 "order": [["controller", "queue"], "service", "domain"],
-                "forbid": [{ "from": "controller", "to": "domain/secret.js", "reason": "the secret stays in services" }],
+                "forbid": [{ "id": "secret", "from": "controller", "to": "domain/secret.js", "why": "the secret stays in services", "decision": "ADR-1" }, { "id": "no-queue", "from": "service/new.js", "to": "queue" }],
+                "allow": [{ "id": "queue-alone", "from": "queue", "only": ["domain"] }],
+                "reaching": [{ "id": "deep", "from": "controller", "to": "domain/secret.js" }],
+                "cycles": [{ "id": "loops", "roots": "service" }],
                 "ignore": ["**/__mocks__/**"]
             } }"#,
         ),
@@ -429,7 +432,8 @@ fn layers_says_whether_a_file_may_import_another_and_why_not() {
             "from": "domain/invoice.js",
             "to": "service/user.js",
             "allowed": false,
-            "reason": "domain is below service in layers.order",
+            "rule": "order",
+            "why": "imports service/user.js, above it: domain is below service in layers.order",
             "fromLayer": "domain",
             "toLayer": "service"
         })
@@ -438,9 +442,22 @@ fn layers_says_whether_a_file_may_import_another_and_why_not() {
         answer(
             dir.path(),
             json!({"from": "controller/user.js", "to": "domain/secret.js"})
-        )["reason"],
+        )["why"],
         "the secret stays in services"
     );
+    assert_eq!(
+        answer(
+            dir.path(),
+            json!({"from": "queue/user.js", "to": "service/user.js"})
+        )["rule"],
+        "queue-alone"
+    );
+    let verdict = answer(
+        dir.path(),
+        json!({"from": "service/new.js", "to": "queue/user.js"}),
+    );
+    assert_eq!(verdict["rule"], "no-queue");
+    assert_eq!(verdict["why"], "imports queue/user.js");
     for (from, to) in [
         ("lib/a.js", "controller/user.js"),
         ("domain/__mocks__/a.js", "service/user.js"),
@@ -460,34 +477,45 @@ fn layers_of_one_file_is_what_it_may_import() {
             "file": "controller/new.js",
             "layer": "controller",
             "mayImport": ["controller", "queue", "service", "domain"],
-            "forbidden": [{"to": ["domain/secret.js"], "reason": "the secret stays in services"}]
+            "rules": [
+                {"id": "secret", "kind": "forbid", "paths": ["domain/secret.js"], "why": "the secret stays in services", "decision": "ADR-1"},
+                {"id": "deep", "kind": "reaching", "paths": ["domain/secret.js"]}
+            ]
         })
     );
     assert_eq!(
         answer(dir.path(), json!({"from": "service/new.js"})),
-        json!({"file": "service/new.js", "layer": "service", "mayImport": ["service", "domain"], "forbidden": []})
+        json!({"file": "service/new.js", "layer": "service", "mayImport": ["service", "domain"], "rules": [
+            {"id": "no-queue", "kind": "forbid", "paths": ["queue"]},
+            {"id": "loops", "kind": "cycles", "paths": ["service"]}
+        ]})
+    );
+    assert_eq!(
+        answer(dir.path(), json!({"from": "queue/new.js"}))["rules"],
+        json!([{"id": "queue-alone", "kind": "allow", "paths": ["domain"]}])
     );
     assert_eq!(
         answer(dir.path(), json!({"from": "lib/a.js"})),
-        json!({"file": "lib/a.js", "layer": null, "mayImport": [], "forbidden": []})
+        json!({"file": "lib/a.js", "layer": null, "mayImport": [], "rules": []})
     );
     // Ignored, the mock of a controller is not held to the rules of controllers.
     assert_eq!(
         answer(dir.path(), json!({"from": "controller/__mocks__/user.js"})),
-        json!({"file": "controller/__mocks__/user.js", "layer": null, "mayImport": [], "forbidden": []})
+        json!({"file": "controller/__mocks__/user.js", "layer": null, "mayImport": [], "rules": []})
     );
 }
 
 #[test]
-fn layers_without_a_file_lists_the_forbidden_imports() {
+fn layers_without_a_file_lists_the_findings() {
     let dir = layered();
     assert_eq!(
         answer(dir.path(), json!({})),
-        json!({"forbidden": [{
+        json!({"findings": [{
+            "rule": "order",
+            "level": "error",
             "file": "domain/user.js",
             "line": 2,
-            "imports": "service/user.js",
-            "reason": "domain is below service in layers.order"
+            "message": "imports service/user.js, above it: domain is below service in layers.order"
         }]})
     );
 }
