@@ -10,7 +10,7 @@ prunr follows CommonJS (`require`, `module.exports`) as well as ES modules and T
 ![An unused import and an unused export underlined in a CommonJS file, with the count of findings of each file in the explorer](https://raw.githubusercontent.com/sugomi-dev/sugomi-js/main/editors/vscode/images/diagnostics.png)
 
 The extension starts `sugomi dead lsp`, prunr's language server, which ships in the
-[sugomi](https://www.npmjs.com/package/sugomi) package. The analysis, the `prunr.json` and the
+[sugomi](https://www.npmjs.com/package/sugomi) package. The analysis, the `sugomi.json` and the
 findings are the same as `sugomi dead` in the terminal or in CI, so what the editor shows is what
 CI fails on.
 
@@ -22,7 +22,7 @@ CI fails on.
    npm i -D sugomi   # or pnpm add -D / yarn add -D / bun add -d
    ```
 
-2. Create a `prunr.json`:
+2. Create a `sugomi.json`:
 
    ```sh
    npx sugomi dead init
@@ -31,7 +31,7 @@ CI fails on.
    It reads the entries from `package.json` (`main`, `bin`, `exports`, the scripts), and translates
    a Knip config when there is one.
 
-3. Open the project in VS Code. The extension turns on in a workspace with a `prunr.json`, at the
+3. Open the project in VS Code. The extension turns on in a workspace with a `sugomi.json`, at the
    root or in a folder one level down.
 
 ## What you get
@@ -40,7 +40,7 @@ CI fails on.
 - prunr checks the project when you open or save a file, and each finding is a squiggle on its
   line: the export, the import, or the dependency in `package.json`.
 - An unused file is reported on its first line.
-- Findings the `rules` of `prunr.json` set to `warn` show as warnings, the others as errors.
+- Findings the `rules` in the `dead` section of `sugomi.json` set to `warn` show as warnings, the others as errors.
 - They are all listed in the Problems panel (`Ctrl+Shift+M`).
 
 **Quick fixes.** On a finding, open the light bulb (`Ctrl+.`):
@@ -55,7 +55,7 @@ as used.
 
 ## Configuration
 
-The findings are configured in `prunr.json`, as for the command line. In it, `entries`, `ignore`
+The findings are configured in the `dead` section of `sugomi.json`, as for the command line. In it, `entries`, `ignore`
 and `rules` set the entries, the ignored files and the severity of each finding. See the
 [configuration guide](https://github.com/sugomi-dev/sugomi-js/blob/main/README.md#configuration).
 

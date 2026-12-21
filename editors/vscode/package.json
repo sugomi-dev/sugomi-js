@@ -37,8 +37,8 @@
     "lsp"
   ],
   "activationEvents": [
-    "workspaceContains:prunr.json",
-    "workspaceContains:*/prunr.json"
+    "workspaceContains:sugomi.json",
+    "workspaceContains:*/sugomi.json"
   ],
   "main": "extension.js",
   "contributes": {
