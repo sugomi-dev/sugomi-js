@@ -5,7 +5,22 @@
 use std::path::Path;
 
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
+
+/// One string or a list of them, as a list.
+#[derive(Deserialize, JsonSchema)]
+#[serde(untagged)]
+enum OneOrMany {
+    One(String),
+    Many(Vec<String>),
+}
+
+fn one_or_many<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
+    Ok(match OneOrMany::deserialize(deserializer)? {
+        OneOrMany::One(one) => vec![one],
+        OneOrMany::Many(many) => many,
+    })
+}
 
 /// An architecture decision.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
@@ -23,9 +38,14 @@ pub struct Decision {
     /// `proposed`, `accepted`, `deprecated`...
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
-    /// The decision it replaces.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub supersedes: Option<String>,
+    /// The decisions it replaces: an id or a list of them.
+    #[serde(
+        default,
+        deserialize_with = "one_or_many",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    #[schemars(with = "OneOrMany")]
+    pub supersedes: Vec<String>,
     /// The options weighed and rejected, so that nobody proposes them again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub alternatives: Vec<Alternative>,
@@ -35,8 +55,13 @@ pub struct Decision {
     /// Why no rule keeps it, when `enforcement` is `none`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why_not_enforceable: Option<String>,
-    /// The paths it applies to.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// The paths it applies to: a glob or a list of them.
+    #[serde(
+        default,
+        deserialize_with = "one_or_many",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    #[schemars(with = "OneOrMany")]
     pub scope: Vec<String>,
     /// Why its scope holds nothing yet, when it is written before the code.
     #[serde(default, skip_serializing_if = "Option::is_none")]

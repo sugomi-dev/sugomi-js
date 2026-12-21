@@ -69,20 +69,19 @@ fn line(decision: &Decision, kept: &[String]) -> String {
 
 fn show(decision: &Decision, kept: &[String], out: &mut dyn Write) {
     let _ = writeln!(out, "{}", line(decision, kept));
+    let list = |list: &[String]| (!list.is_empty()).then(|| list.join(", "));
     let fields = [
-        ("why", &decision.why),
-        ("link", &decision.link),
-        ("supersedes", &decision.supersedes),
-        ("enforcement", &decision.enforcement),
-        ("not yet", &decision.not_yet),
+        ("why", decision.why.clone()),
+        ("link", decision.link.clone()),
+        ("supersedes", list(&decision.supersedes)),
+        ("enforcement", decision.enforcement.clone()),
+        ("not yet", decision.not_yet.clone()),
+        ("scope", list(&decision.scope)),
     ];
     for (name, value) in fields {
         if let Some(value) = value {
             let _ = writeln!(out, "  {name}: {value}");
         }
-    }
-    if !decision.scope.is_empty() {
-        let _ = writeln!(out, "  scope: {}", decision.scope.join(", "));
     }
     for alternative in &decision.alternatives {
         let refused = (alternative.refused_by.as_ref())

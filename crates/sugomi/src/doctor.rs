@@ -248,11 +248,7 @@ fn diagnose(rules: &Rules, root: &Path) -> Vec<Problem> {
                 });
             }
         }
-        if let Some(superseded) = decision
-            .supersedes
-            .as_deref()
-            .filter(|d| !declared.contains(d))
-        {
+        for superseded in (decision.supersedes.iter()).filter(|d| !declared.contains(d.as_str())) {
             problems.push(Problem {
                 level: Level::Error,
                 subject: decision.id.clone(),
