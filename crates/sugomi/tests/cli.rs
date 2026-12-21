@@ -27,9 +27,12 @@ fn help_lists_the_commands() {
     assert_eq!((code, err.as_str()), (0, ""));
     for command in [
         "affected",
+        "conventions",
         "dead",
         "decisions",
+        "doctor",
         "env",
+        "explain",
         "layers",
         "map",
         "mcp",
