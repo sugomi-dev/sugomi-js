@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.13.1](https://github.com/sugomi-dev/sugomi-js/compare/sugomi-v0.13.0...sugomi-v0.13.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* doctor --verify plants no violation in a file that layers ignores ([#149](https://github.com/sugomi-dev/sugomi-js/issues/149)) ([21e1ee1](https://github.com/sugomi-dev/sugomi-js/commit/21e1ee1e67141ff6fa24495d265107759e10059e))
+
+
+### Documentation
+
+* the root readme presents the sugomi suite, and the dead code readme moves to crates/prunr ([#150](https://github.com/sugomi-dev/sugomi-js/issues/150)) ([c49b682](https://github.com/sugomi-dev/sugomi-js/commit/c49b682813d8d7c9d5f92e953a1938e317536ced))
+
 ## [0.13.0](https://github.com/sugomi-dev/sugomi-js/compare/sugomi-v0.12.0...sugomi-v0.13.0) (2026-12-21)
 
 
