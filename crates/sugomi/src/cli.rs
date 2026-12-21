@@ -12,6 +12,7 @@ Commands:
   affected  the files and tests a change reaches through the imports
   dead      the files, exports, types and dependencies nothing uses (prunr)
   env       the environment variables the code reads and .env.example does not document
+  layers    the imports that go against the layers the project declares
   map       the module graph, as a Mermaid diagram kept in the docs
   mcp       the tools above for an agent, as an MCP server on stdio
   schema    the JSON Schema of sugomi.json, the config of the commands
@@ -38,6 +39,7 @@ pub fn run(
         [command, args @ ..] if command == "affected" => crate::affected::run(args, root, out, err),
         [command, args @ ..] if command == "dead" => prunr::cli::run(&dead(args), root, out, err),
         [command, args @ ..] if command == "env" => envdrift::cli::run(args, root, color, out, err),
+        [command, args @ ..] if command == "layers" => layers::cli::run(args, root, out, err),
         [command, args @ ..] if command == "map" => modmap::cli::run(args, root, out, err),
         [command, args @ ..] if command == "mcp" => crate::mcp::run(args, root, out, err),
         [command] if command == "schema" => {

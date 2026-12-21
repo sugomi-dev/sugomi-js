@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 envdrift = { path = "../envdrift" }
+layers = { path = "../layers" }
 modmap = { path = "../modmap" }
 prunr = { path = "../prunr" }
 schemars.workspace = true

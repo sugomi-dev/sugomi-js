@@ -25,7 +25,7 @@ fn help_lists_the_commands() {
     let dir = tempfile::tempdir().unwrap();
     let (code, out, err) = run(dir.path(), &["--help"]);
     assert_eq!((code, err.as_str()), (0, ""));
-    for command in ["affected", "dead", "env", "map", "mcp", "schema"] {
+    for command in ["affected", "dead", "env", "layers", "map", "mcp", "schema"] {
         assert!(out.contains(&format!("\n  {command} ")), "{command}: {out}");
     }
     assert!(out.ends_with(&format!("{}\n", sugomi::cli::USAGE)), "{out}");
@@ -182,7 +182,7 @@ fn schema_prints_the_published_schema_of_sugomi_json() {
     let schema: serde_json::Value = serde_json::from_str(&out).unwrap();
     assert_eq!(schema["title"], "sugomi.json");
     let sections: Vec<&String> = schema["properties"].as_object().unwrap().keys().collect();
-    assert_eq!(sections, ["$schema", "dead"]);
+    assert_eq!(sections, ["$schema", "dead", "layers"]);
     assert_eq!(schema["additionalProperties"], false);
     assert_eq!(
         schema.get("required"),
@@ -202,4 +202,23 @@ fn schema_takes_no_arguments() {
     let (code, out, err) = run(dir.path(), &["schema", "x"]);
     assert_eq!((code, out.as_str()), (2, ""));
     assert_eq!(err, "usage: sugomi schema\n");
+}
+
+#[test]
+fn layers_checks_the_imports_against_the_layers() {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |path: &str, text: &str| {
+        let path = dir.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write(
+        "sugomi.json",
+        r#"{ "layers": { "order": ["service", "domain"] } }"#,
+    );
+    write("service/a.js", "");
+    write("domain/b.js", "require('../service/a');");
+    let (code, out, err) = run(dir.path(), &["layers", "--json"]);
+    assert_eq!((code, err.as_str()), (1, ""));
+    assert!(out.contains("\"imports\":\"service/a.js\""), "{out}");
 }

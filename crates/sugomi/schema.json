@@ -10,6 +10,9 @@
     },
     "dead": {
       "$ref": "#/$defs/Config"
+    },
+    "layers": {
+      "$ref": "#/$defs/Layers"
     }
   },
   "additionalProperties": false,
@@ -234,6 +237,81 @@
         }
       },
       "description": "The entries of a package of the monorepo, relative to its folder."
+    },
+    "Layers": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "order": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Paths"
+          },
+          "description": "The layers from the top down: a file imports the layers below its own, never one above.\nA layer is a folder or a file (`service`, `utils/logger.js`) or a glob; a list puts\nlayers side by side, free to import each other. A file is in the most specific layer\nthat holds it, and a file in none is not checked."
+        },
+        "forbid": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Forbid"
+          },
+          "description": "Imports the order allows that the project forbids, each with its reason."
+        },
+        "ignore": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Files neither checked nor counted as imported: `**/__mocks__/**`.",
+          "default": []
+        }
+      },
+      "required": [
+        "order"
+      ],
+      "description": "The configuration of `sugomi layers`."
+    },
+    "Paths": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "description": "One folder, file or glob, or a list of them."
+    },
+    "Forbid": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/Paths"
+        },
+        "to": {
+          "$ref": "#/$defs/Paths"
+        },
+        "except": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why, as the report shows it: `the domain does not log`."
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "reason"
+      ],
+      "description": "Imports from the files of `from` to the files of `to` are forbidden, but in the files of\n`except`."
     }
   }
 }

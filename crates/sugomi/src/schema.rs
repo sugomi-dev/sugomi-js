@@ -7,6 +7,7 @@ use schemars::generate::SchemaSettings;
 pub fn json_schema() -> String {
     let mut generator = SchemaSettings::draft2020_12().into_generator();
     let dead = generator.subschema_for::<prunr::config::Config>();
+    let layers = generator.subschema_for::<layers::config::Config>();
     let schema = serde_json::json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "sugomi.json",
@@ -17,7 +18,8 @@ pub fn json_schema() -> String {
                 "description": "The JSON Schema of this file, for editors.",
                 "type": "string"
             },
-            "dead": dead
+            "dead": dead,
+            "layers": layers
         },
         "additionalProperties": false,
         "$defs": generator.take_definitions(true)

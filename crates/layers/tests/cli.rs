@@ -53,10 +53,19 @@ fn a_layer_imports_the_layers_below_it_and_never_one_above() {
     let dir = project(
         THREE,
         &[
-            ("controller/user.js", "require('../service/user');\nrequire('../domain/user');"),
+            (
+                "controller/user.js",
+                "require('../service/user');\nrequire('../domain/user');",
+            ),
             ("service/user.js", "require('../domain/user');"),
-            ("domain/user.js", "// a rule\nconst user = require('../service/user');"),
-            ("domain/email.js", "require('../controller/user');\nrequire('./user');"),
+            (
+                "domain/user.js",
+                "// a rule\nconst user = require('../service/user');",
+            ),
+            (
+                "domain/email.js",
+                "require('../controller/user');\nrequire('./user');",
+            ),
         ],
     );
     assert_eq!(
@@ -86,7 +95,10 @@ fn layers_side_by_side_import_each_other_and_the_ones_below() {
         r#"{ "order": [["controller", "queue"], "service"] }"#,
         &[
             ("controller/a.js", "require('../queue/b');"),
-            ("queue/b.js", "require('../controller/a');\nrequire('../service/c');"),
+            (
+                "queue/b.js",
+                "require('../controller/a');\nrequire('../service/c');",
+            ),
             ("service/c.js", "require('../queue/b');"),
         ],
     );
@@ -134,7 +146,10 @@ fn imports_of_types_only_are_checked_too() {
         THREE,
         &[
             ("domain/a.ts", "import type { B } from '../service/b';"),
-            ("domain/c.js", "/** @param {import('../service/b').B} b */\nfunction c(b) {}"),
+            (
+                "domain/c.js",
+                "/** @param {import('../service/b').B} b */\nfunction c(b) {}",
+            ),
             ("service/b.ts", "export type B = 1;"),
             ("controller/d.js", ""),
         ],
@@ -164,12 +179,21 @@ fn a_forbidden_import_the_order_allows_says_its_reason_unless_the_file_is_an_exc
             ]
         }"#,
         &[
-            ("controller/a.js", "require('../service/b');\nrequire('../repository/c');"),
-            ("service/b.js", "require('../repository/c');\nrequire('./__tests__/helper');"),
+            (
+                "controller/a.js",
+                "require('../service/b');\nrequire('../repository/c');",
+            ),
+            (
+                "service/b.js",
+                "require('../repository/c');\nrequire('./__tests__/helper');",
+            ),
             ("service/__tests__/helper.js", ""),
             ("service/__tests__/b.test.js", "require('./helper');"),
             ("repository/c.js", "require('../domain/d');"),
-            ("domain/d.js", "require('../utils/logger');\nrequire('../utils/date');"),
+            (
+                "domain/d.js",
+                "require('../utils/logger');\nrequire('../utils/date');",
+            ),
             ("domain/transition.js", "require('../utils/logger');"),
             ("utils/logger.js", ""),
             ("utils/date.js", ""),
@@ -191,7 +215,10 @@ fn a_rule_says_its_reason_also_for_an_import_the_order_forbids() {
             "order": ["service", "domain"],
             "forbid": [{ "from": "domain", "to": "service", "reason": "the domain has no I/O" }]
         }"#,
-        &[("domain/a.js", "require('../service/b');"), ("service/b.js", "")],
+        &[
+            ("domain/a.js", "require('../service/b');"),
+            ("service/b.js", ""),
+        ],
     );
     assert_eq!(
         forbidden(dir.path()),
@@ -234,7 +261,14 @@ fn json_lists_the_forbidden_imports() {
             "reason": "domain is below service in layers.order"
         }] })
     );
-    let dir = project(THREE, &[("domain/a.js", ""), ("service/b.js", ""), ("controller/c.js", "")]);
+    let dir = project(
+        THREE,
+        &[
+            ("domain/a.js", ""),
+            ("service/b.js", ""),
+            ("controller/c.js", ""),
+        ],
+    );
     assert_eq!(
         run(dir.path(), &["--json"]),
         (0, "{\"forbidden\":[]}\n".into(), String::new())
@@ -245,7 +279,10 @@ fn json_lists_the_forbidden_imports() {
 fn github_annotates_the_line_of_each_forbidden_import() {
     let dir = project(
         r#"{ "order": ["service", "domain"], "forbid": [{ "from": "domain", "to": "service", "reason": "no I/O: 100%, really" }] }"#,
-        &[("domain/a.js", "require('../service/b');"), ("service/b.js", "")],
+        &[
+            ("domain/a.js", "require('../service/b');"),
+            ("service/b.js", ""),
+        ],
     );
     let (code, out, err) = run(dir.path(), &["--github"]);
     assert_eq!((code, err.as_str()), (1, ""));
@@ -278,7 +315,10 @@ fn a_config_error_says_what_is_wrong() {
     assert_eq!((code, out.as_str()), (2, ""));
     assert_eq!(
         err,
-        format!("error: {} not found\n", dir.path().join("sugomi.json").display())
+        format!(
+            "error: {} not found\n",
+            dir.path().join("sugomi.json").display()
+        )
     );
     write(dir.path(), "sugomi.json", r#"{ "dead": {} }"#);
     assert_eq!(
@@ -286,16 +326,29 @@ fn a_config_error_says_what_is_wrong() {
         "error: sugomi.json has no `layers` section\n"
     );
     for (layers, error) in [
-        (r#"{ "order": ["a"], "orders": [] }"#, "unknown field `orders`"),
-        (r#"{ "order": ["a"], "forbid": [{ "from": "a", "to": "b" }] }"#, "missing field `reason`"),
+        (
+            r#"{ "order": ["a"], "orders": [] }"#,
+            "unknown field `orders`",
+        ),
+        (
+            r#"{ "order": ["a"], "forbid": [{ "from": "a", "to": "b" }] }"#,
+            "missing field `reason`",
+        ),
         (r#"{ "order": [1] }"#, "data did not match any variant"),
         (r#"{ "order": ["a["] }"#, "invalid glob `a[`"),
         (r#"{ "order": ["a"], "ignore": ["{"] }"#, "invalid glob `{`"),
+        (
+            r#"{ "order": ["a"], "forbid": [{ "from": "a", "to": "b[", "reason": "r" }] }"#,
+            "invalid glob `b[`",
+        ),
     ] {
         let dir = project(layers, &[("a/b.js", "")]);
         let (code, _, err) = run(dir.path(), &[]);
         assert_eq!(code, 2, "{layers}");
-        assert!(err.starts_with("error: invalid sugomi.json: layers: "), "{err}");
+        assert!(
+            err.starts_with("error: invalid sugomi.json: layers: "),
+            "{err}"
+        );
         assert!(err.contains(error), "{layers}: {err}");
     }
 }

@@ -1199,6 +1199,7 @@ name = "sugomi"
 version = "0.12.0"
 dependencies = [
  "envdrift",
+ "layers",
  "modmap",
  "prunr",
  "schemars",
