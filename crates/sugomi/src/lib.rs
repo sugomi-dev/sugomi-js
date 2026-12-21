@@ -2,6 +2,7 @@
 //! command of one binary.
 
 pub mod affected;
+pub mod baseline;
 pub mod check;
 pub mod cli;
 pub mod decisions;

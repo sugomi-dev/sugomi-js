@@ -9,6 +9,7 @@ use std::io::Write;
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
+use sugomi_core::baseline::{Baseline, Entry, FILE};
 
 pub const USAGE: &str =
     "usage: sugomi init --from archwarden [--config <path>] [--print] | sugomi init --help";
@@ -233,6 +234,22 @@ pub fn run(args: &[String], root: &Path, out: &mut dyn Write, err: &mut dyn Writ
     }
 }
 
+/// The baseline of archwarden (`.archwarden/baseline.json`) as sugomi's, when there is one.
+fn baseline(root: &Path) -> Result<Option<Baseline>, String> {
+    let path = root.join(".archwarden/baseline.json");
+    if !path.exists() {
+        return Ok(None);
+    }
+    let accepted = (read(&path)?["accepted"].as_array().into_iter().flatten())
+        .map(|entry| Entry {
+            rule: entry["rule"].as_str().unwrap_or_default().to_string(),
+            file: entry["path"].as_str().unwrap_or_default().to_string(),
+            note: entry["note"].as_str().map(str::to_string),
+        })
+        .collect();
+    Ok(Some(Baseline { accepted }))
+}
+
 fn init(root: &Path, config: &str, print: bool, out: &mut dyn Write) -> Result<(), String> {
     let sections = translate(&read(&root.join(config))?)?;
     if print {
@@ -252,6 +269,10 @@ fn init(root: &Path, config: &str, print: bool, out: &mut dyn Write) -> Result<(
     if let Some(section) = sections.keys().find(|key| current.contains_key(*key)) {
         return Err(format!("sugomi.json has a {section} section already"));
     }
+    let accepted = baseline(root)?;
+    if accepted.is_some() && root.join(FILE).exists() {
+        return Err(format!("{FILE} exists already"));
+    }
     let names: Vec<String> = sections.keys().cloned().collect();
     current.extend(sections);
     let text = serde_json::to_string_pretty(&Value::Object(current)).expect("JSON") + "\n";
@@ -268,9 +289,21 @@ fn init(root: &Path, config: &str, print: bool, out: &mut dyn Write) -> Result<(
     }
     let _ = writeln!(
         out,
-        "Wrote the {} of {config} in sugomi.json. Run `sugomi doctor --verify` to see that \
-         each rule bites, and `sugomi check` for the findings.",
+        "Wrote the {} of {config} in sugomi.json.",
         names.join(", ")
+    );
+    if let Some(accepted) = accepted {
+        accepted.write(root)?;
+        let _ = writeln!(
+            out,
+            "Wrote the {} findings .archwarden/baseline.json accepts in {FILE}.",
+            accepted.accepted.len()
+        );
+    }
+    let _ = writeln!(
+        out,
+        "Run `sugomi doctor --verify` to see that each rule bites, and `sugomi check` for the \
+         findings."
     );
     Ok(())
 }

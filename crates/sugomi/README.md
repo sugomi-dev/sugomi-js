@@ -20,6 +20,8 @@ and TypeScript do: `tsconfig` `paths`, `package.json` `imports` and `exports`, `
 | `describe` | the rules that apply to a path, which need not exist yet, and what each asks of it |
 | `scaffold` | the shape a new file at a path must have: its exports, its spec, its calls      |
 | `agent-guide` | every rule as a short Markdown digest for `AGENTS.md` or `CLAUDE.md` (`--json`) |
+| `baseline` | accepts the findings of now in `sugomi.baseline.json`, so that the checks fail only on what is new |
+| `init`     | `--from archwarden`: `sugomi.json` (and the baseline) from an archwarden config   |
 | `hooks`    | `install --claude-code`: the hooks that keep the rules while an agent writes      |
 | `doctor`   | whether `sugomi.json` means what you think (`--strict`), and whether each rule fires on a planted violation (`--verify`) |
 | `env`      | the environment variables the code reads and `.env.example` does not document ([envdrift](../envdrift/README.md)) |
@@ -139,6 +141,28 @@ a wrong call says how to make the right one.
 
 The tools only read. Each call reads the files on disk, so the answers follow the agent's own
 edits; a project of 17,000 files takes about half a second a call.
+
+## Coming from archwarden
+
+`sugomi init --from archwarden` translates `arch.config.json` into the `decisions`, `layers` and
+`conventions` sections of `sugomi.json`, and `.archwarden/baseline.json` into
+`sugomi.baseline.json`:
+
+| archwarden                                   | sugomi                                          |
+| -------------------------------------------- | ----------------------------------------------- |
+| `import-boundary` with `forbid_import_from(_packages)` | a `forbid` rule of `layers`           |
+| `import-boundary` with `only_import_from`    | an `allow` rule of `layers`                     |
+| `import-boundary` with `forbid_reaching`     | a `reaching` rule of `layers`                   |
+| `import-cycle`                               | a `cycles` rule of `layers`                     |
+| `structure`, `presence`, `spec-pair`, `naming`, `call-obligation`, `no-passthrough`, `chokepoint` | the same rule of `conventions` |
+| `archwarden check`                           | `sugomi check`                                  |
+| `archwarden config doctor --strict`, `config verify-rules` | `sugomi doctor --strict`, `sugomi doctor --verify` |
+| `archwarden describe`, `scaffold`, `agent-guide` | `sugomi describe`, `scaffold`, `agent-guide` |
+| `archwarden install-hooks --claude-code`     | `sugomi hooks install --claude-code`            |
+| `archwarden baseline`                        | `sugomi baseline`                               |
+
+The rules of each module are flattened and the keys become camelCase; it checks that the result
+loads before it writes anything.
 
 ## `sugomi hooks install --claude-code`
 

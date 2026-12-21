@@ -120,7 +120,12 @@ fn pre_tool_use(root: &Path, event: &Value) -> Option<Value> {
         Ok(rules) => rules,
         Err(why) => return Some(unchecked(&why)),
     };
-    let checked = match crate::check::file(&rules, root, &file, Some(&text)) {
+    let checked = crate::check::file(&rules, root, &file, Some(&text)).and_then(|mut checked| {
+        let baseline = sugomi_core::baseline::load(root)?.unwrap_or_default();
+        checked.findings.retain(|f| !baseline.accepts(f));
+        Ok(checked)
+    });
+    let checked = match checked {
         Ok(checked) => checked,
         Err(why) => return Some(unchecked(&why)),
     };
@@ -191,8 +196,9 @@ fn stop(root: &Path) -> Option<Value> {
     let changed = sugomi_core::changes::since(root, "HEAD").ok()?;
     let rules = Rules::load(root).ok()?;
     let findings = rules.findings(root).ok()?;
+    let baseline = sugomi_core::baseline::load(root).ok()?.unwrap_or_default();
     let broken: Vec<String> = (findings.iter())
-        .filter(|f| f.level == Level::Error)
+        .filter(|f| f.level == Level::Error && !baseline.accepts(f))
         .filter(|f| changed.iter().any(|file| concerns(&f.file, file)))
         .map(line)
         .collect();

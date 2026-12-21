@@ -112,15 +112,19 @@ pub fn run(
             _ => flags.push(arg.clone()),
         }
     }
-    let (Some(report), false) = (Report::parse(&flags), stdin && target.is_none()) else {
+    let (Some(mut report), false) = (Report::parse(&flags), stdin && target.is_none()) else {
         let _ = writeln!(err, "{}", usage());
         return 2;
     };
     let checked = Rules::load(root).and_then(|rules| match &target {
-        None => Ok(Checked {
-            findings: rules.findings(root)?,
-            unresolved: Vec::new(),
-        }),
+        None => {
+            // Over the whole project, an entry of the baseline no finding matches is gone.
+            report.rules = Some(rules.about().iter().map(|r| r.id.to_string()).collect());
+            Ok(Checked {
+                findings: rules.findings(root)?,
+                unresolved: Vec::new(),
+            })
+        }
         Some(target) => {
             let target = relative(root, target)?;
             let mut text = String::new();

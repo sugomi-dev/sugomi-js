@@ -11,6 +11,7 @@ require() and import, CommonJS and ESM alike, resolved as Node.js and TypeScript
 Commands:
   affected  the files and tests a change reaches through the imports
   agent-guide  every rule, as a digest for an agent's context
+  baseline  accept the findings of now, so that the checks fail only on what is new
   check     every rule of layers and conventions, over the project or one file
   conventions  the structure, names, specs and calls the project's conventions ask for
   dead      the files, exports, types and dependencies nothing uses (prunr)
@@ -73,6 +74,7 @@ pub fn run(
         [command, args @ ..] if command == "agent-guide" => {
             crate::describe::guide(args, root, out, err)
         }
+        [command, args @ ..] if command == "baseline" => crate::baseline::run(args, root, out, err),
         [command, args @ ..] if command == "init" => crate::init::run(args, root, out, err),
         [command, args @ ..] if command == "env" => envdrift::cli::run(args, root, color, out, err),
         [command, args @ ..] if command == "layers" => layers::cli::run(args, root, out, err),

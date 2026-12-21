@@ -72,12 +72,13 @@ pub fn run(args: &[String], root: &Path, out: &mut dyn Write, err: &mut dyn Writ
         let _ = writeln!(out, "{HELP}\n\n{}", usage());
         return 0;
     }
-    let Some(report) = Report::parse(args) else {
+    let Some(mut report) = Report::parse(args) else {
         let _ = writeln!(err, "{}", usage());
         return 2;
     };
     let printed = Conventions::load(root).and_then(|conventions| {
         let findings = check(&conventions, &Project::load(root, &conventions.ignore));
+        report.rules = Some(conventions.rules.iter().map(|r| r.id.clone()).collect());
         report.print(root, &findings, out)
     });
     printed.unwrap_or_else(|error| {
