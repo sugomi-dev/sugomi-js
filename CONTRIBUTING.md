@@ -24,13 +24,16 @@ cargo llvm-cov --workspace --fail-under-lines 100 --fail-under-functions 100
 - `crates/sugomi-core/`: o núcleo que as ferramentas do sugomi-js compartilham: `source` (quais
   arquivos são fontes), `walk` (os arquivos do projeto), `parse` (o parse com oxc), `resolve` (para
   onde aponta um `require` ou `import`), `imports` (os módulos que um fonte importa), `graph` (o
-  grafo de módulos de um projeto), `cycles` (os ciclos de um grafo) e `edit` (edições no texto de
-  um fonte).
+  grafo de módulos de um projeto), `cycles` (os ciclos de um grafo), `workspaces` (os pacotes de
+  um monorepo) e `edit` (edições no texto de um fonte).
 - `crates/envdrift/`: o envdrift, com as fixtures dele em `tests/fixtures/`; a Action fica em
   `envdrift/action.yml` (`uses: sugomi-dev/sugomi-js/envdrift@v0`).
 - `crates/modmap/`: o modmap, com as fixtures dele em `tests/fixtures/`; a Action fica em
   `modmap/action.yml` (`uses: sugomi-dev/sugomi-js/modmap@v0`). Depois de mudar o desenho, rode
   `cargo run -p modmap -- README.md` em `crates/modmap` para redesenhar o exemplo do README.
+- `crates/sugomi/`: o binário único das ferramentas, cada uma um comando (`src/<comando>/`):
+  `sugomi affected`, os arquivos e testes que uma mudança alcança pelos imports. Uma ferramenta
+  nova é um comando dele, sem pacote npm próprio.
 - `npm/`: o pacote `@prunr/prunr`, o launcher que executa o binário da plataforma e o script que
   publica tudo.
 - `assets/brand/`: o logo, gerado por `generate.py`.
@@ -45,7 +48,7 @@ e o `npm pack` de cada pacote. A `main` só aceita PRs com tudo verde, por squas
 
 O [release-please](https://github.com/googleapis/release-please) mantém um PR de release aberto
 para cada ferramenta com commits novos na pasta dela (`crates/prunr`, `crates/envdrift`,
-`crates/modmap`), com a próxima versão e o CHANGELOG. As tags são `v0.x.y` para o prunr e
+`crates/modmap`, `crates/sugomi`), com a próxima versão e o CHANGELOG. As tags são `v0.x.y` para o prunr e
 `<ferramenta>-v0.x.y` para as outras (`envdrift-v0.1.0`). Ao fazer merge de um deles, o workflow `release`:
 
 1. compila os 5 binários de cada ferramenta e confere que os de Linux rodam em Alpine e Debian 11;
