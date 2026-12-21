@@ -80,27 +80,42 @@ jobs:
         include:
           - { platform: linux-x64, os: ubuntu-latest, target: x86_64-unknown-linux-musl }
           - { platform: linux-arm64, os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
-          - { platform: darwin-x64, os: macos-latest, target: x86_64-apple-darwin }
-          - { platform: darwin-arm64, os: macos-latest, target: aarch64-apple-darwin }
+          # macOS runners are the scarcest: one builds both Mac binaries, the Intel one cross-compiled.
+          - platform: darwin
+            os: macos-latest
+            target: aarch64-apple-darwin
+            artifact: darwin-arm64
+            also: { target: x86_64-apple-darwin, artifact: darwin-x64 }
           - { platform: win32-x64, os: windows-latest, target: x86_64-pc-windows-msvc }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - if: contains(matrix.target, 'musl')
         run: sudo apt-get update && sudo apt-get install -y musl-tools
-      - run: rustup target add ${{ matrix.target }}
+      - run: rustup target add ${{ matrix.target }} ${{ matrix.also.target }}
       - run: cargo build --release --locked --target ${{ matrix.target }} -p sugomi
-      - name: Collect the binary
+      - if: matrix.also
+        run: cargo build --release --locked --target ${{ matrix.also.target }} -p sugomi
+      - name: Collect the binaries
         shell: bash
         run: |
-          mkdir -p dist/sugomi
           executable=sugomi
           if [[ "${{ matrix.platform }}" == win32-* ]]; then executable=sugomi.exe; fi
+          mkdir -p dist/sugomi dist/also
           cp "target/${{ matrix.target }}/release/$executable" dist/sugomi/
+          if [ -n "${{ matrix.also.target }}" ]; then
+            cp "target/${{ matrix.also.target }}/release/$executable" dist/also/
+          fi
       - uses: actions/upload-artifact@v7
         with:
-          name: sugomi-${{ matrix.platform }}
+          name: sugomi-${{ matrix.artifact || matrix.platform }}
           path: dist/sugomi/
+          if-no-files-found: error
+      - if: matrix.also
+        uses: actions/upload-artifact@v7
+        with:
+          name: sugomi-${{ matrix.also.artifact }}
+          path: dist/also/
           if-no-files-found: error
 
   static:
