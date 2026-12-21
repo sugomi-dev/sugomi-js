@@ -19,9 +19,10 @@ and TypeScript do: `tsconfig` `paths`, `package.json` `imports` and `exports`, `
 | `env`      | the environment variables the code reads and `.env.example` does not document ([envdrift](../envdrift/README.md)) |
 | `map`      | the module graph as a Mermaid diagram, kept up to date in your docs ([modmap](../modmap/README.md)) |
 | `mcp`      | the commands above for an AI agent, as an MCP server                             |
+| `schema`   | the JSON Schema of `sugomi.json`, the config file with a section per command     |
 
-`sugomi dead` alone checks the project; `sugomi dead fix`, `why`, `init`, `baseline`, `lsp` and
-`schema` are its other commands. They used to be the `prunr`, `envdrift` and `modmap` packages:
+`sugomi dead` alone checks the project; `sugomi dead fix`, `why`, `init`, `baseline` and `lsp`
+are its other commands. They used to be the `prunr`, `envdrift` and `modmap` packages:
 the options are the same. Three names changed:
 
 | Before                                        | Now                                              |

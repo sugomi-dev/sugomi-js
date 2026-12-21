@@ -20,7 +20,7 @@ const tools = {
         platformPackage: (platform) => `@sugomi-js/sugomi-${platform}`,
       },
     ],
-    files: ["crates/sugomi/README.md", "LICENSE", "crates/prunr/schema.json"],
+    files: ["crates/sugomi/README.md", "LICENSE", "crates/sugomi/schema.json"],
   },
 };
 

@@ -14,6 +14,7 @@ Commands:
   env       the environment variables the code reads and .env.example does not document
   map       the module graph, as a Mermaid diagram kept in the docs
   mcp       the tools above for an agent, as an MCP server on stdio
+  schema    the JSON Schema of sugomi.json, the config of the commands
 
 Run sugomi <command> --help for the options of a command.";
 
@@ -39,6 +40,14 @@ pub fn run(
         [command, args @ ..] if command == "env" => envdrift::cli::run(args, root, color, out, err),
         [command, args @ ..] if command == "map" => modmap::cli::run(args, root, out, err),
         [command, args @ ..] if command == "mcp" => crate::mcp::run(args, root, out, err),
+        [command] if command == "schema" => {
+            let _ = out.write_all(crate::schema::json_schema().as_bytes());
+            0
+        }
+        [command, _, ..] if command == "schema" => {
+            let _ = writeln!(err, "usage: sugomi schema");
+            2
+        }
         [command, ..] if !command.starts_with("--") => {
             let _ = writeln!(err, "sugomi: no command {command}\n{USAGE}");
             2
@@ -52,7 +61,7 @@ pub fn run(
 
 /// The arguments of prunr for `sugomi dead <args>`: its check, when they name no other command.
 fn dead(args: &[String]) -> Vec<String> {
-    const COMMANDS: &[&str] = &["check", "fix", "why", "baseline", "init", "lsp", "schema"];
+    const COMMANDS: &[&str] = &["check", "fix", "why", "baseline", "init", "lsp"];
     match args.first() {
         Some(command) if COMMANDS.contains(&command.as_str()) => args.to_vec(),
         _ => std::iter::once("check".to_string())

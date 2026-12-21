@@ -8,21 +8,7 @@ use std::path::{Path, PathBuf};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-pub const FILE_NAME: &str = "sugomi.json";
-
-/// Where the JSON Schema of `sugomi.json` is published.
-pub const SCHEMA_URL: &str = "https://unpkg.com/sugomi/schema.json";
-
-/// The configuration of sugomi: a section for each command that has one.
-#[derive(Debug, PartialEq, Eq, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-#[schemars(title = "sugomi.json")]
-struct File {
-    /// The JSON Schema of this file, for editors.
-    #[serde(rename = "$schema", default)]
-    _schema: Option<String>,
-    dead: Config,
-}
+pub use sugomi_core::config::{FILE_NAME, SCHEMA_URL};
 
 /// The configuration of `sugomi dead`, the dead code detector.
 #[derive(Debug, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -173,12 +159,6 @@ pub struct Exports {
     pub report_used_in_file: bool,
 }
 
-/// The JSON Schema of `sugomi.json`.
-pub fn json_schema() -> String {
-    let schema = schemars::schema_for!(File);
-    serde_json::to_string_pretty(&schema).expect("the schema serializes") + "\n"
-}
-
 #[derive(Debug, PartialEq, Eq)]
 pub enum ConfigError {
     Missing(PathBuf),
@@ -237,15 +217,16 @@ impl Config {
 
     /// Reads and validates the `dead` section of `sugomi.json` at `root`.
     pub fn load(root: &Path) -> Result<Self, ConfigError> {
-        let path = root.join(FILE_NAME);
-        if !path.exists() {
-            return Err(ConfigError::Missing(path));
-        }
-        let text =
-            std::fs::read_to_string(&path).map_err(|e| ConfigError::Invalid(e.to_string()))?;
-        let file: File =
-            serde_json::from_str(&text).map_err(|e| ConfigError::Invalid(e.to_string()))?;
-        let config = file.dead;
+        use sugomi_core::config::Error;
+        let section = sugomi_core::config::section(root, "dead").map_err(|error| match error {
+            Error::Missing(path) => ConfigError::Missing(path),
+            Error::Invalid(reason) => ConfigError::Invalid(reason),
+            Error::NoSection(name) => ConfigError::Invalid(format!(
+                "no `{name}` section (`sugomi dead init` writes one)"
+            )),
+        })?;
+        let config: Self =
+            serde_json::from_value(section).map_err(|e| ConfigError::Invalid(e.to_string()))?;
         let known: Vec<&str> = crate::plugins::PLUGINS.iter().map(|p| p.name()).collect();
         if let Some(name) = config
             .plugins
@@ -445,35 +426,16 @@ mod tests {
     fn the_dead_code_config_is_under_dead() {
         let dir = file(r#"{ "entries": { "production": [] } }"#);
         let error = Config::load(dir.path()).unwrap_err();
-        assert!(
-            error
-                .to_string()
-                .contains("unknown field `entries`, expected `$schema` or `dead`"),
-            "{error}"
-        );
-        let dir = file("{}");
-        let error = Config::load(dir.path()).unwrap_err();
-        assert!(
-            error.to_string().contains("missing field `dead`"),
-            "{error}"
-        );
-    }
-
-    #[test]
-    fn the_published_schema_matches_the_config() {
-        let published = include_str!("../schema.json");
         assert_eq!(
-            json_schema(),
-            published,
-            "run `cargo run -- schema > schema.json`"
+            error.to_string(),
+            "invalid sugomi.json: no `dead` section (`sugomi dead init` writes one)"
         );
     }
 
     #[test]
-    fn the_schema_rejects_unknown_keys() {
-        let schema: serde_json::Value = serde_json::from_str(&json_schema()).unwrap();
-        assert_eq!(schema["additionalProperties"], false);
-        assert_eq!(schema["required"], serde_json::json!(["dead"]));
+    fn the_sections_of_other_commands_are_left_to_them() {
+        let dir = file(r#"{ "dead": { "entries": { "production": [] } }, "layers": 1 }"#);
+        assert!(Config::load(dir.path()).is_ok());
     }
 
     #[test]

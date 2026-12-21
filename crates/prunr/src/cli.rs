@@ -1,5 +1,5 @@
 //! `prunr check [--json | --github] [--since <ref>]`, `prunr baseline`, `prunr init` and
-//! `prunr schema`.
+//! `prunr lsp`.
 
 use std::collections::BTreeSet;
 use std::io::Write;
@@ -16,7 +16,7 @@ pub const USAGE: &str = "usage: sugomi dead [check] [--json | --github | --sarif
      [--include <kinds>] [--exclude <kinds>] [--watch] \
      | sugomi dead fix [--dry-run] [--format] [--test-only] [--include <kinds>] [--exclude <kinds>] \
      | sugomi dead why <file | file:export | package> | sugomi dead baseline | sugomi dead init \
-     | sugomi dead lsp | sugomi dead schema";
+     | sugomi dead lsp";
 
 /// How `prunr check` prints its findings.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -174,10 +174,6 @@ pub fn run(args: &[String], root: &Path, out: &mut dyn Write, err: &mut dyn Writ
             0
         }),
         ["lsp"] => crate::lsp::run(root),
-        ["schema"] => {
-            let _ = out.write_all(crate::config::json_schema().as_bytes());
-            Ok(0)
-        }
         _ => {
             let _ = writeln!(err, "{USAGE}");
             return 2;

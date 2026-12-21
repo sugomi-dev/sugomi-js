@@ -1189,6 +1189,7 @@ dependencies = [
  "envdrift",
  "modmap",
  "prunr",
+ "schemars",
  "serde_json",
  "sugomi-core",
  "tempfile",

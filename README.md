@@ -107,7 +107,7 @@ on its own. Every option is in [Configuration](docs/guide/en/configuration.md).
 | `sugomi dead init` | Creates a `sugomi.json` from `package.json`, and from the Knip config when there is one. |
 | `sugomi dead baseline` | Records the current findings, to adopt prunr without fixing everything at once. |
 | `sugomi dead lsp` | A language server over stdio: the findings become diagnostics in the editor, with quick fixes and `sugomi dead why` on hover. |
-| `sugomi dead schema` | Prints the JSON Schema of `sugomi.json`. |
+| `sugomi schema` | Prints the JSON Schema of `sugomi.json`, with the section of each command. |
 
 `check` exits with `0` when there are no findings (or only warnings), `1` when there are
 findings, and `2` when it cannot run.

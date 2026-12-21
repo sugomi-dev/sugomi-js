@@ -6,24 +6,17 @@
   "properties": {
     "$schema": {
       "description": "The JSON Schema of this file, for editors.",
-      "type": [
-        "string",
-        "null"
-      ],
-      "default": null
+      "type": "string"
     },
     "dead": {
       "$ref": "#/$defs/Config"
     }
   },
   "additionalProperties": false,
-  "required": [
-    "dead"
-  ],
   "$defs": {
     "Config": {
-      "description": "The configuration of `sugomi dead`, the dead code detector.",
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "entries": {
           "$ref": "#/$defs/Entries"
@@ -35,109 +28,108 @@
           "$ref": "#/$defs/Exports"
         },
         "plugins": {
-          "description": "Plugins turned off (`false`) or on (`true`) by name, whatever `package.json` declares:\neach one is turned on by the package it is named after. Options in place of `true` turn\nit on too, and name its configuration files and entries.",
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/Plugin"
-          }
+          },
+          "description": "Plugins turned off (`false`) or on (`true`) by name, whatever `package.json` declares:\neach one is turned on by the package it is named after. Options in place of `true` turn\nit on too, and name its configuration files and entries."
         },
         "ignore": {
-          "description": "Files whose findings are never reported, as paths or globs (generated code, vendored\nfiles). They are still part of the graph: what they use stays used.",
           "type": "array",
           "items": {
             "type": "string"
           },
+          "description": "Files whose findings are never reported, as paths or globs (generated code, vendored\nfiles). They are still part of the graph: what they use stays used.",
           "default": []
         },
         "testSupport": {
-          "description": "Test code that is not an entry, as paths or globs: helpers, mocks and fakes kept next to\nproduction code. What tests use is not reported, unlike production code only tests use;\nwhat no test uses either still is.",
           "type": "array",
           "items": {
             "type": "string"
           },
+          "description": "Test code that is not an entry, as paths or globs: helpers, mocks and fakes kept next to\nproduction code. What tests use is not reported, unlike production code only tests use;\nwhat no test uses either still is.",
           "default": []
         },
         "rules": {
-          "description": "The severity of each kind of finding (`unused-export`, `circular-import`...): `error`\nfails the check, `warn` is reported without failing it, and `off` is not reported.",
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/Severity"
-          }
+          },
+          "description": "The severity of each kind of finding (`unused-export`, `circular-import`...): `error`\nfails the check, `warn` is reported without failing it, and `off` is not reported."
         },
         "workspaces": {
-          "description": "The options of a package of the monorepo, by its folder (`packages/api`): its paths and\nglobs are relative to it, and its ignored dependencies are ignored only in it.",
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/Workspace"
-          }
+          },
+          "description": "The options of a package of the monorepo, by its folder (`packages/api`): its paths and\nglobs are relative to it, and its ignored dependencies are ignored only in it."
         },
         "baseline": {
-          "description": "The baseline file, relative to the root: findings the project already had. They do not\nfail the check, and `prunr baseline` rewrites the file.",
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "description": "The baseline file, relative to the root: findings the project already had. They do not\nfail the check, and `prunr baseline` rewrites the file."
         }
       },
-      "additionalProperties": false,
       "required": [
         "entries"
-      ]
+      ],
+      "description": "The configuration of `sugomi dead`, the dead code detector."
     },
     "Entries": {
-      "description": "Paths or globs, relative to the project root. In a glob, `*` does not cross `/` and `**` does.",
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "production": {
-          "description": "Where the program starts. Everything they reach, directly or not, is alive.",
           "type": "array",
           "items": {
             "type": "string"
-          }
+          },
+          "description": "Where the program starts. Everything they reach, directly or not, is alive."
         },
         "test": {
-          "description": "Test code. It is never reported, and what only it reaches is dead in production. Jest and\nVitest find their own test files; list here what they do not (helpers, mocks).",
           "type": "array",
           "items": {
             "type": "string"
           },
+          "description": "Test code. It is never reported, and what only it reaches is dead in production. Jest and\nVitest find their own test files; list here what they do not (helpers, mocks).",
           "default": []
         }
       },
-      "additionalProperties": false,
       "required": [
         "production"
-      ]
+      ],
+      "description": "Paths or globs, relative to the project root. In a glob, `*` does not cross `/` and `**` does."
     },
     "Dependencies": {
-      "description": "How the dependency checks treat packages.",
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "ignore": {
-          "description": "Packages to leave out of the dependency checks: those loaded in ways neither the graph nor\nthe `scripts` of `package.json` show (a plugin named in another tool's config file).",
           "type": "array",
           "items": {
             "type": "string"
           },
+          "description": "Packages to leave out of the dependency checks: those loaded in ways neither the graph nor\nthe `scripts` of `package.json` show (a plugin named in another tool's config file).",
           "default": []
         }
       },
-      "additionalProperties": false
+      "description": "How the dependency checks treat packages."
     },
     "Exports": {
-      "description": "How the export checks treat exports.",
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "reportUsedInFile": {
-          "description": "Report an export that only its own file uses (`export const a = 1; f(a)`): the value is\nused, but the `export` is not. Off by default. `prunr fix` leaves these alone.",
           "type": "boolean",
+          "description": "Report an export that only its own file uses (`export const a = 1; f(a)`): the value is\nused, but the `export` is not. Off by default. `prunr fix` leaves these alone.",
           "default": false
         }
       },
-      "additionalProperties": false
+      "description": "How the export checks treat exports."
     },
     "Plugin": {
-      "description": "A plugin turned off or on, or on with options.",
       "anyOf": [
         {
           "type": "boolean"
@@ -145,102 +137,103 @@
         {
           "$ref": "#/$defs/PluginOptions"
         }
-      ]
+      ],
+      "description": "A plugin turned off or on, or on with options."
     },
     "PluginOptions": {
-      "description": "Where a plugin finds what the tool loads, when it is not where the tool looks by default.",
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "config": {
-          "description": "The tool's configuration files, relative to the package, read in place of the ones the\nplugin looks for by name (`jest.config.*`).",
           "type": "array",
           "items": {
             "type": "string"
           },
+          "description": "The tool's configuration files, relative to the package, read in place of the ones the\nplugin looks for by name (`jest.config.*`).",
           "default": []
         },
         "entry": {
-          "description": "Globs of the files the tool runs, relative to the package: test code, or production\nentries with a trailing `!` (`src/worker.ts!`).",
           "type": "array",
           "items": {
             "type": "string"
           },
+          "description": "Globs of the files the tool runs, relative to the package: test code, or production\nentries with a trailing `!` (`src/worker.ts!`).",
           "default": []
         }
       },
-      "additionalProperties": false
+      "description": "Where a plugin finds what the tool loads, when it is not where the tool looks by default."
     },
     "Severity": {
-      "description": "How a kind of finding is reported.",
       "oneOf": [
         {
-          "description": "Reported, and fails the check.",
           "type": "string",
-          "const": "error"
+          "const": "error",
+          "description": "Reported, and fails the check."
         },
         {
-          "description": "Reported, without failing the check.",
           "type": "string",
-          "const": "warn"
+          "const": "warn",
+          "description": "Reported, without failing the check."
         },
         {
-          "description": "Not reported.",
           "type": "string",
-          "const": "off"
+          "const": "off",
+          "description": "Not reported."
         }
-      ]
+      ],
+      "description": "How a kind of finding is reported."
     },
     "Workspace": {
-      "description": "The options of one package of the monorepo.",
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "entries": {
           "$ref": "#/$defs/WorkspaceEntries"
         },
         "ignore": {
-          "description": "Its files whose findings are never reported.",
           "type": "array",
           "items": {
             "type": "string"
           },
+          "description": "Its files whose findings are never reported.",
           "default": []
         },
         "testSupport": {
-          "description": "Its test code that is not an entry: what tests use is not reported.",
           "type": "array",
           "items": {
             "type": "string"
           },
+          "description": "Its test code that is not an entry: what tests use is not reported.",
           "default": []
         },
         "dependencies": {
           "$ref": "#/$defs/Dependencies"
         }
       },
-      "additionalProperties": false
+      "description": "The options of one package of the monorepo."
     },
     "WorkspaceEntries": {
-      "description": "The entries of a package of the monorepo, relative to its folder.",
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "production": {
-          "description": "Where its program starts.",
           "type": "array",
           "items": {
             "type": "string"
           },
+          "description": "Where its program starts.",
           "default": []
         },
         "test": {
-          "description": "Its test code.",
           "type": "array",
           "items": {
             "type": "string"
           },
+          "description": "Its test code.",
           "default": []
         }
       },
-      "additionalProperties": false
+      "description": "The entries of a package of the monorepo, relative to its folder."
     }
   }
 }

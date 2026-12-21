@@ -11,6 +11,7 @@ publish = false
 envdrift = { path = "../envdrift" }
 modmap = { path = "../modmap" }
 prunr = { path = "../prunr" }
+schemars.workspace = true
 serde_json.workspace = true
 sugomi-core.workspace = true
 
