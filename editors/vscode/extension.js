@@ -1,4 +1,4 @@
-// The prunr extension: starts `prunr lsp` for workspaces with a `prunr.json`, so the findings
+// The prunr extension: starts `sugomi dead lsp` for workspaces with a `prunr.json`, so the findings
 // show up as diagnostics. All the analysis is in prunr itself.
 
 const vscode = require("vscode");

@@ -1,4 +1,4 @@
-// How the extension starts `prunr lsp`, from its settings. Kept apart from `extension.js` so it
+// How the extension starts `sugomi dead lsp`, from its settings. Kept apart from `extension.js` so it
 // runs without VS Code: `node --test`.
 
 /**
@@ -9,10 +9,10 @@
 function serverCommand(settings, platform) {
   const path = (settings.path || "").trim();
   if (path) {
-    return { command: path, args: ["lsp"], options: { shell: false } };
+    return { command: path, args: ["dead", "lsp"], options: { shell: false } };
   }
   // On Windows `npx` is a `.cmd` script, which only a shell runs.
-  return { command: "npx", args: ["prunr", "lsp"], options: { shell: platform === "win32" } };
+  return { command: "npx", args: ["sugomi", "dead", "lsp"], options: { shell: platform === "win32" } };
 }
 
 module.exports = { serverCommand };

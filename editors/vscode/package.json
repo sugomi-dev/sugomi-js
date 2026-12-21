@@ -48,7 +48,7 @@
         "prunr.path": {
           "type": "string",
           "default": "",
-          "description": "The prunr binary. Empty runs the project's prunr with npx."
+          "description": "The sugomi binary. Empty runs the project's sugomi with npx."
         }
       }
     }

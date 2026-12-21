@@ -9,22 +9,23 @@ prunr follows CommonJS (`require`, `module.exports`) as well as ES modules and T
 
 ![An unused import and an unused export underlined in a CommonJS file, with the count of findings of each file in the explorer](https://raw.githubusercontent.com/sugomi-dev/sugomi-js/main/editors/vscode/images/diagnostics.png)
 
-The extension starts `prunr lsp`, prunr's language server. The analysis, the `prunr.json` and the
-findings are the same as `prunr check` in the terminal or in CI, so what the editor shows is what
+The extension starts `sugomi dead lsp`, prunr's language server, which ships in the
+[sugomi](https://www.npmjs.com/package/sugomi) package. The analysis, the `prunr.json` and the
+findings are the same as `sugomi dead` in the terminal or in CI, so what the editor shows is what
 CI fails on.
 
 ## Getting started
 
-1. Install prunr in the project:
+1. Install sugomi in the project:
 
    ```sh
-   npm i -D @prunr/prunr   # or pnpm add -D / yarn add -D / bun add -d
+   npm i -D sugomi   # or pnpm add -D / yarn add -D / bun add -d
    ```
 
 2. Create a `prunr.json`:
 
    ```sh
-   npx prunr init
+   npx sugomi dead init
    ```
 
    It reads the entries from `package.json` (`main`, `bin`, `exports`, the scripts), and translates
@@ -43,13 +44,13 @@ CI fails on.
 - They are all listed in the Problems panel (`Ctrl+Shift+M`).
 
 **Quick fixes.** On a finding, open the light bulb (`Ctrl+.`):
-- **Fix with prunr** applies what `prunr fix` would do for that one finding. It removes the
+- **Fix with prunr** applies what `sugomi dead fix` would do for that one finding. It removes the
   export or the import, deletes the unused file, or edits `package.json`.
 - **Ignore with prunr-ignore-next-line** (for an export or a type) and **Ignore with
   prunr-ignore-file** (for a file) add the comment that tells prunr to leave it alone.
 
 **Why is it unused?** Hover a finding about a file, an export or a dependency to see what
-`prunr why` says: the chain of imports from an entry, who uses an export, or why a package counts
+`sugomi dead why` says: the chain of imports from an entry, who uses an export, or why a package counts
 as used.
 
 ## Configuration
@@ -60,11 +61,11 @@ and `rules` set the entries, the ignored files and the severity of each finding.
 
 | Setting | Default | What it is |
 |---|---|---|
-| `prunr.path` | `""` | The prunr binary. Empty runs the project's prunr with `npx prunr lsp`. |
+| `prunr.path` | `""` | The sugomi binary. Empty runs the project's sugomi with `npx sugomi dead lsp`. |
 
 ## Other editors
 
-`prunr lsp` works with any editor that has a language server client, such as Neovim and Helix.
+`sugomi dead lsp` works with any editor that has a language server client, such as Neovim and Helix.
 See [Editors](https://github.com/sugomi-dev/sugomi-js/blob/main/docs/guide/en/editors.md).
 
 ## Development
