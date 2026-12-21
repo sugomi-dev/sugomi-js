@@ -45,9 +45,16 @@ pub fn check(graph: &Graph, layers: &Layers) -> Result<Vec<Forbidden>, String> {
     Ok(forbidden)
 }
 
-/// Why `file` may not import `target`: the reason of a rule of `forbid`, else the order.
-fn reason(layers: &Layers, file: &str, target: &str) -> Option<String> {
-    let any = |patterns: &[Pattern], file: &str| patterns.iter().any(|p| p.holds(file));
+fn any(patterns: &[Pattern], file: &str) -> bool {
+    patterns.iter().any(|pattern| pattern.holds(file))
+}
+
+/// Why `file` may not import `target`: the reason of a rule of `forbid`, else the order. An
+/// ignored file, or one in no layer, may import what no rule forbids.
+pub fn reason(layers: &Layers, file: &str, target: &str) -> Option<String> {
+    if any(&layers.ignore, file) || any(&layers.ignore, target) {
+        return None;
+    }
     if let Some(rule) = layers
         .forbid
         .iter()
@@ -60,8 +67,55 @@ fn reason(layers: &Layers, file: &str, target: &str) -> Option<String> {
     (to < from).then(|| format!("{from_layer} is below {to_layer} in layers.order"))
 }
 
-/// The level of the order of `file` and its layer: the most specific that holds it.
-fn layer<'a>(layers: &'a Layers, file: &str) -> Option<(usize, &'a str)> {
+/// What a file may import: its layer, the layers it may import (its own level and the ones
+/// below), and the rules of `forbid` that apply to it.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Allowance<'a> {
+    pub layer: Option<&'a str>,
+    pub may_import: Vec<&'a str>,
+    pub forbidden: Vec<(Vec<&'a str>, &'a str)>,
+}
+
+/// What `file` may import; nothing to say of an ignored file, nor of the layers of one in none.
+pub fn allowance<'a>(layers: &'a Layers, file: &str) -> Allowance<'a> {
+    if any(&layers.ignore, file) {
+        return Allowance {
+            layer: None,
+            may_import: Vec::new(),
+            forbidden: Vec::new(),
+        };
+    }
+    let layer = layer(layers, file);
+    let may_import = layer.map_or_else(Vec::new, |(level, _)| {
+        let below = layers.order[level..].iter().flatten();
+        below.map(|layer| layer.text.as_str()).collect()
+    });
+    let forbidden = layers
+        .forbid
+        .iter()
+        .filter(|rule| any(&rule.from, file) && !any(&rule.except, file))
+        .map(|rule| {
+            let to = rule
+                .to
+                .iter()
+                .map(|pattern| pattern.text.as_str())
+                .collect();
+            (to, rule.reason.as_str())
+        })
+        .collect();
+    Allowance {
+        layer: layer.map(|(_, layer)| layer),
+        may_import,
+        forbidden,
+    }
+}
+
+/// The level of the order of `file` and its layer: the most specific that holds it. An ignored
+/// file is in none.
+pub fn layer<'a>(layers: &'a Layers, file: &str) -> Option<(usize, &'a str)> {
+    if any(&layers.ignore, file) {
+        return None;
+    }
     layers
         .order
         .iter()

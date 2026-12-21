@@ -39,6 +39,10 @@ changed (or since a git ref), and tests: true for the tests only.
 chain of imports from an entry of the project to a file, an export or a package.
 - To find dead code: `dead` lists the files, exports, types and dependencies nothing uses. It \
 needs a sugomi.json; if there is none, tell the user that `sugomi dead init` creates one.
+- Before you add an import, or when you create a file: `layers` says whether the layers of the \
+project allow a file to import another, and why not, and with a file alone which layers it may \
+import. It needs a layers section in sugomi.json; without one, tell the user that the project \
+declares no layers.
 - When the code reads a new environment variable: `env` lists the variables the code reads that \
 .env.example does not document, and the documented ones nothing reads.
 - For an overview of how a folder is organized: `map` draws its module graph as a Mermaid \

@@ -63,6 +63,18 @@ pub fn list() -> Value {
             }}),
         ),
         (
+            "layers",
+            "The layers of the project, as the layers section of sugomi.json declares them. Use \
+             it before you add an import, with from and to, to know whether the layers allow \
+             it and why not; from may be a file you are about to create. With from alone it \
+             says the layer of a file and the layers it may import; without arguments it lists \
+             the imports that go against the layers. A file in no layer is not checked.",
+            json!({"type": "object", "properties": {
+                "from": {"type": "string", "description": "The file that imports, from the root of the project; it may not exist yet."},
+                "to": {"type": "string", "description": "The file it would import, from the root of the project."},
+            }}),
+        ),
+        (
             "env",
             "The environment variables the code reads that .env.example does not document \
              (missing, with where each is read), and the documented ones nothing reads \
@@ -105,6 +117,7 @@ pub fn call(root: &Path, params: &Value) -> Result<Value, String> {
         "affected" => affected(root, arguments),
         "why" => why(root, arguments),
         "dead" => dead(root, arguments),
+        "layers" => layers(root, arguments),
         "env" => env(root, arguments),
         "map" => map(root, arguments),
         _ => return Err(format!("no tool {name}")),
@@ -207,6 +220,45 @@ fn dead(root: &Path, arguments: &Value) -> Answer {
         args.push("--production".into());
     }
     command(&mut |out, err| prunr::cli::run(&args, root, out, err))
+}
+
+fn layers(root: &Path, arguments: &Value) -> Answer {
+    let from = arguments["from"].as_str().map(normalize);
+    let to = arguments["to"].as_str().map(normalize);
+    if from.is_none() && to.is_none() {
+        let args = ["--json".to_string()];
+        return command(&mut |out, err| layers::cli::run(&args, root, out, err));
+    }
+    let from = from.ok_or("from: the file that would import `to` is needed")?;
+    let layers = layers::config::Layers::load(root)?;
+    let Some(to) = to else {
+        let allowance = layers::check::allowance(&layers, &from);
+        let forbidden: Vec<Value> = allowance
+            .forbidden
+            .iter()
+            .map(|(to, reason)| json!({"to": to, "reason": reason}))
+            .collect();
+        return Ok(json!({
+            "file": from,
+            "layer": allowance.layer,
+            "mayImport": allowance.may_import,
+            "forbidden": forbidden,
+        })
+        .to_string());
+    };
+    let layer = |file: &str| layers::check::layer(&layers, file).map(|(_, layer)| layer);
+    let mut verdict = json!({
+        "from": from,
+        "to": to,
+        "allowed": true,
+        "fromLayer": layer(&from),
+        "toLayer": layer(&to),
+    });
+    if let Some(reason) = layers::check::reason(&layers, &from, &to) {
+        verdict["allowed"] = json!(false);
+        verdict["reason"] = json!(reason);
+    }
+    Ok(verdict.to_string())
 }
 
 fn env(root: &Path, arguments: &Value) -> Answer {

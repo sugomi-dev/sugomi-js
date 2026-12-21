@@ -413,12 +413,18 @@ fn answer(root: &Path, arguments: Value) -> Value {
 fn layers_says_whether_a_file_may_import_another_and_why_not() {
     let dir = layered();
     assert_eq!(
-        answer(dir.path(), json!({"from": "controller/user.js", "to": "./domain/user.js"})),
+        answer(
+            dir.path(),
+            json!({"from": "controller/user.js", "to": "./domain/user.js"})
+        ),
         json!({"from": "controller/user.js", "to": "domain/user.js", "allowed": true, "fromLayer": "controller", "toLayer": "domain"})
     );
     // A file not written yet is in the layer of its folder.
     assert_eq!(
-        answer(dir.path(), json!({"from": "domain/invoice.js", "to": "service/user.js"})),
+        answer(
+            dir.path(),
+            json!({"from": "domain/invoice.js", "to": "service/user.js"})
+        ),
         json!({
             "from": "domain/invoice.js",
             "to": "service/user.js",
@@ -429,10 +435,16 @@ fn layers_says_whether_a_file_may_import_another_and_why_not() {
         })
     );
     assert_eq!(
-        answer(dir.path(), json!({"from": "controller/user.js", "to": "domain/secret.js"}))["reason"],
+        answer(
+            dir.path(),
+            json!({"from": "controller/user.js", "to": "domain/secret.js"})
+        )["reason"],
         "the secret stays in services"
     );
-    for (from, to) in [("lib/a.js", "controller/user.js"), ("domain/__mocks__/a.js", "service/user.js")] {
+    for (from, to) in [
+        ("lib/a.js", "controller/user.js"),
+        ("domain/__mocks__/a.js", "service/user.js"),
+    ] {
         let verdict = answer(dir.path(), json!({"from": from, "to": to}));
         assert_eq!(verdict["allowed"], true, "{from}");
         assert_eq!(verdict["fromLayer"], Value::Null, "{from}");
@@ -459,6 +471,11 @@ fn layers_of_one_file_is_what_it_may_import() {
         answer(dir.path(), json!({"from": "lib/a.js"})),
         json!({"file": "lib/a.js", "layer": null, "mayImport": [], "forbidden": []})
     );
+    // Ignored, the mock of a controller is not held to the rules of controllers.
+    assert_eq!(
+        answer(dir.path(), json!({"from": "controller/__mocks__/user.js"})),
+        json!({"file": "controller/__mocks__/user.js", "layer": null, "mayImport": [], "forbidden": []})
+    );
 }
 
 #[test]
@@ -479,7 +496,10 @@ fn layers_without_a_file_lists_the_forbidden_imports() {
 fn layers_without_its_section_or_with_to_alone_says_what_is_needed() {
     let (text, error) = call(project().path(), "layers", json!({"from": "src/db.js"}));
     assert!(error);
-    assert!(text.contains("sugomi.json has no `layers` section"), "{text}");
+    assert!(
+        text.contains("sugomi.json has no `layers` section"),
+        "{text}"
+    );
     let (text, error) = call(project().path(), "layers", json!({}));
     assert!(error);
     assert!(text.contains("no `layers` section"), "{text}");

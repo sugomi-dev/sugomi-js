@@ -119,6 +119,7 @@ a wrong call says how to make the right one.
 | `affected`  | after it edits: what the change reaches, or with `tests` the tests to run       |
 | `why`       | before it deletes code that looks unused: the chain of imports that keeps it    |
 | `dead`      | to clean up: unused files, exports, types and dependencies (needs `sugomi.json`) |
+| `layers`    | before it adds an import or creates a file: whether the layers allow it, and why not (needs a `layers` section) |
 | `env`       | when it reads a new environment variable: what `.env.example` is missing        |
 | `map`       | for an overview of a folder: its module graph in Mermaid                        |
 
