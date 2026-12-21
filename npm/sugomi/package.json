@@ -1,7 +1,7 @@
 {
   "name": "sugomi",
   "version": "0.0.0",
-  "description": "Tools that read the module graph of a JavaScript or TypeScript project: which files and tests a change affects",
+  "description": "Tools that read the module graph of a JavaScript or TypeScript project: dead code, the files and tests a change affects, the drift of .env.example and module diagrams",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -10,6 +10,11 @@
   },
   "homepage": "https://github.com/sugomi-dev/sugomi-js/tree/main/crates/sugomi#readme",
   "keywords": [
+    "dead-code",
+    "unused-exports",
+    "unused-dependencies",
+    "env",
+    "mermaid",
     "module-graph",
     "dependency-graph",
     "impact-analysis",
@@ -23,7 +28,8 @@
     "sugomi": "bin/sugomi.js"
   },
   "files": [
-    "bin/sugomi.js"
+    "bin/sugomi.js",
+    "schema.json"
   ],
   "engines": {
     "node": ">=18"

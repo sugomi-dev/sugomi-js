@@ -36,7 +36,11 @@ fn version() {
     let dir = tempfile::tempdir().unwrap();
     assert_eq!(
         run(dir.path(), &["--version"]),
-        (0, "sugomi 0.0.0\n".to_string(), String::new())
+        (
+            0,
+            format!("sugomi {}\n", env!("CARGO_PKG_VERSION")),
+            String::new()
+        )
     );
 }
 

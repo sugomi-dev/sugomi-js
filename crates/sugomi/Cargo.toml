@@ -1,6 +1,6 @@
 [package]
 name = "sugomi"
-version = "0.0.0"
+version = "0.10.1"
 edition.workspace = true
 description = "Tools that read the module graph of a JavaScript or TypeScript project: which files and tests a change affects"
 license.workspace = true

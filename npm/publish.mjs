@@ -1,5 +1,5 @@
-// Publishes the npm packages of one release of a tool: a package per platform binary, then the
-// tool's package, which depends on them. Run by .github/workflows/release.yml with npm trusted
+// Publishes the npm packages of one release of sugomi: a package per platform binary, then the
+// sugomi package, which depends on them. Run by .github/workflows/release.yml with npm trusted
 // publishing (OIDC), so no token is involved.
 //
 // usage: node npm/publish.mjs <tool> <version> <artifacts dir>
@@ -10,35 +10,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-// Each tool: the names it is published under (its package and the package of a platform), and
-// the files copied next to its launcher. prunr is published under @prunr, its first scope, and
-// under @sugomi-js, until @prunr is retired.
+// The sugomi binary runs every tool; the schema of prunr.json, which `sugomi dead` reads, is
+// served next to its launcher.
 const tools = {
-  prunr: {
-    names: [
-      { main: "@prunr/prunr", platformPackage: (platform) => `@prunr/${platform}` },
-      { main: "@sugomi-js/prunr", platformPackage: (platform) => `@sugomi-js/prunr-${platform}` },
-    ],
-    files: ["README.md", "LICENSE", "crates/prunr/schema.json"],
-  },
-  envdrift: {
-    names: [
-      {
-        main: "@sugomi-js/envdrift",
-        platformPackage: (platform) => `@sugomi-js/envdrift-${platform}`,
-      },
-    ],
-    files: ["crates/envdrift/README.md", "LICENSE"],
-  },
-  modmap: {
-    names: [
-      {
-        main: "@sugomi-js/modmap",
-        platformPackage: (platform) => `@sugomi-js/modmap-${platform}`,
-      },
-    ],
-    files: ["crates/modmap/README.md", "LICENSE"],
-  },
   sugomi: {
     names: [
       {
@@ -46,7 +20,7 @@ const tools = {
         platformPackage: (platform) => `@sugomi-js/sugomi-${platform}`,
       },
     ],
-    files: ["crates/sugomi/README.md", "LICENSE"],
+    files: ["crates/sugomi/README.md", "LICENSE", "crates/prunr/schema.json"],
   },
 };
 

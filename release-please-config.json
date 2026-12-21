@@ -1,5 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "e0255cb",
   "bump-minor-pre-major": true,
   "changelog-sections": [
     {
@@ -20,52 +21,22 @@
     }
   ],
   "packages": {
-    "crates/prunr": {
-      "release-type": "rust",
-      "package-name": "prunr",
-      "component": "prunr",
-      "include-component-in-tag": false,
-      "changelog-path": "/CHANGELOG.md",
-      "extra-files": [
-        {
-          "type": "toml",
-          "path": "/Cargo.lock",
-          "jsonpath": "$.package[?(@.name.value=='prunr')].version"
-        }
-      ]
-    },
-    "crates/envdrift": {
-      "release-type": "rust",
-      "package-name": "envdrift",
-      "component": "envdrift",
-      "extra-files": [
-        {
-          "type": "toml",
-          "path": "/Cargo.lock",
-          "jsonpath": "$.package[?(@.name.value=='envdrift')].version"
-        }
-      ]
-    },
-    "crates/modmap": {
-      "release-type": "rust",
-      "package-name": "modmap",
-      "component": "modmap",
-      "extra-files": [
-        {
-          "type": "toml",
-          "path": "/Cargo.lock",
-          "jsonpath": "$.package[?(@.name.value=='modmap')].version"
-        }
-      ]
-    },
-    "crates/sugomi": {
-      "release-type": "rust",
+    ".": {
+      "release-type": "simple",
       "package-name": "sugomi",
       "component": "sugomi",
+      "include-component-in-tag": true,
+      "version-file": "crates/sugomi/version.txt",
+      "changelog-path": "crates/sugomi/CHANGELOG.md",
       "extra-files": [
         {
           "type": "toml",
-          "path": "/Cargo.lock",
+          "path": "crates/sugomi/Cargo.toml",
+          "jsonpath": "$.package.version"
+        },
+        {
+          "type": "toml",
+          "path": "Cargo.lock",
           "jsonpath": "$.package[?(@.name.value=='sugomi')].version"
         }
       ]
