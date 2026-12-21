@@ -1,0 +1,15 @@
+[package]
+name = "sugomi"
+version = "0.0.0"
+edition.workspace = true
+description = "Tools that read the module graph of a JavaScript or TypeScript project: which files and tests a change affects"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+serde_json.workspace = true
+sugomi-core.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
