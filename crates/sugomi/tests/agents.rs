@@ -349,7 +349,11 @@ fn the_hook_never_blocks_by_failing_and_says_when_it_did_not_check() {
         "sugomi did not check this write: the event is not JSON"
     );
     assert_eq!(
-        unchecked(hook(dir.path(), write(Path::new("/elsewhere"), "a.ts", ""))),
+        unchecked(hook(
+            dir.path(),
+            json!({"hook_event_name": "PreToolUse", "tool_name": "Write",
+                   "tool_input": {"file_path": "/elsewhere/a.ts", "content": ""}})
+        )),
         "sugomi did not check this write: /elsewhere/a.ts is outside the project"
     );
     let broken = project(r#"{ "layers": { "order": [1] } }"#, &[]);
