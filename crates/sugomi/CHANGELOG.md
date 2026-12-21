@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.12.0](https://github.com/sugomi-dev/sugomi-js/compare/sugomi-v0.11.0...sugomi-v0.12.0) (2026-12-21)
+
+
+### ⚠ BREAKING CHANGES
+
+* the ignore comments are sugomi-ignore-*, and the map markers sugomi:map:*
+* **prunr:** the config is sugomi.json, with the dead code config under dead
+
+### Features
+
+* **prunr:** the config is sugomi.json, with the dead code config under dead ([980bb54](https://github.com/sugomi-dev/sugomi-js/commit/980bb54919b4f53609b536714256e2cf75e7f3a1))
+* **sugomi:** sugomi mcp serves the tools to an agent and teaches when to use them ([#133](https://github.com/sugomi-dev/sugomi-js/issues/133)) ([dfb810f](https://github.com/sugomi-dev/sugomi-js/commit/dfb810fa5a0d23471f5a43cd4fb9b4fe3dc0ee4c))
+* the ignore comments are sugomi-ignore-*, and the map markers sugomi:map:* ([980bb54](https://github.com/sugomi-dev/sugomi-js/commit/980bb54919b4f53609b536714256e2cf75e7f3a1))
+
 ## [0.11.0](https://github.com/sugomi-dev/sugomi-js/compare/sugomi-v0.10.1...sugomi-v0.11.0) (2026-12-21)
 
 
