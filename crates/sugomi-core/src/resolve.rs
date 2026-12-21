@@ -118,7 +118,12 @@ impl Resolver {
         let name = package_name(specifier);
         let dir = self.workspaces.get(name)?;
         let manifest = dir.join("package.json");
-        let in_package = dir.join(specifier[name.len()..].trim_start_matches('/'));
+        // Segment by segment: no `/` mixed into a Windows path, and no separator after the folder
+        // when the specifier names the package itself.
+        let in_package = specifier[name.len()..]
+            .split('/')
+            .filter(|segment| !segment.is_empty())
+            .fold(dir.clone(), |path, segment| path.join(segment));
         self.inner
             .resolve_file(&manifest, specifier)
             .or_else(|_| {
