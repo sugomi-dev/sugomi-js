@@ -175,6 +175,7 @@ fn edges(layers: &Layers, graph: &Graph, type_only: bool) -> BTreeMap<String, BT
 fn chains(
     edges: &BTreeMap<String, BTreeSet<String>>,
     start: &str,
+    stop: &dyn Fn(&str) -> bool,
 ) -> BTreeMap<String, Vec<String>> {
     let mut chains: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut queue = VecDeque::from([vec![start.to_string()]]);
@@ -183,6 +184,9 @@ fn chains(
             continue;
         }
         let last = &chain[chain.len() - 1];
+        if chain.len() > 1 && stop(last) {
+            continue;
+        }
         for next in edges.get(last).into_iter().flatten() {
             if next != start && !chains.contains_key(next) {
                 let mut longer = chain.clone();
@@ -203,9 +207,12 @@ fn reaching(layers: &Layers, graph: &Graph) -> Vec<Finding> {
         let starts = edges
             .keys()
             .filter(|file| any(&rule.from, file) && !any(&rule.except_from, file));
+        // A chain ends at the first file it may not reach: past it, the import to blame is that
+        // file's own, and a direct import of it is forbid's finding, not this one.
+        let forbidden = |file: &str| any(&rule.to, file) && !any(&rule.except_to, file);
         for file in starts {
-            for (target, chain) in chains(&edges, file) {
-                if chain.len() > 2 && any(&rule.to, &target) && !any(&rule.except_to, &target) {
+            for (target, chain) in chains(&edges, file, &forbidden) {
+                if chain.len() > 2 && forbidden(&target) {
                     let line = graph.modules[file].lines[&chain[1]];
                     let message = format!("reaches {target}: {}", chain.join(" → "));
                     findings.push(finding(&rule.rule, file, line, message));
@@ -234,7 +241,7 @@ fn cycles(layers: &Layers, graph: &Graph) -> Vec<Finding> {
             let shortest = edges[file]
                 .iter()
                 .filter_map(|next| {
-                    let mut chain = chains(&edges, next).remove(file)?;
+                    let mut chain = chains(&edges, next, &|_| false).remove(file)?;
                     chain.insert(0, file.clone());
                     Some(chain)
                 })

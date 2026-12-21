@@ -534,6 +534,36 @@ fn reaching_follows_the_chain_but_leaves_direct_imports_to_forbid() {
 }
 
 #[test]
+fn reaching_stops_at_the_first_file_it_forbids_and_goes_through_the_ones_it_tolerates() {
+    // An app reaching another app: within one app every file is forbidden ground, so the
+    // chains inside it are direct imports of forbidden files, never reported here.
+    let dir = project(
+        r#"{ "reaching": [{ "id": "apart", "from": "apps/*/src/**", "to": "apps/*/src/**", "exceptTo": ["apps/web"] }] }"#,
+        &[
+            ("apps/a/src/x.ts", "import './y';"),
+            ("apps/a/src/y.ts", "import './z';"),
+            ("apps/a/src/z.ts", ""),
+            ("apps/a/src/p.ts", "import '../../../packages/q';"),
+            ("packages/q.ts", "import '../apps/b/src/r';"),
+            ("apps/b/src/r.ts", "import './deeper';"),
+            ("apps/b/src/deeper.ts", ""),
+            ("apps/a/src/s.ts", "import '../../b/src/t';"),
+            ("apps/b/src/t.ts", "import './r';"),
+            ("apps/a/src/e.ts", "import '../../web/src/w';"),
+            ("apps/web/src/w.ts", "import '../../b/src/r';"),
+        ],
+    );
+    assert_eq!(
+        forbidden(dir.path()),
+        "apps/a/src/e.ts:1 reaches apps/b/src/r.ts: apps/a/src/e.ts → apps/web/src/w.ts → \
+         apps/b/src/r.ts (apart)\n\
+         apps/a/src/p.ts:1 reaches apps/b/src/r.ts: apps/a/src/p.ts → packages/q.ts → \
+         apps/b/src/r.ts (apart)\n\
+         \nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
 fn every_file_of_an_import_loop_is_reported_with_its_shortest_loop() {
     let dir = project(
         r#"{ "cycles": [
