@@ -218,7 +218,7 @@ fn fix_options<'a>(args: &[&'a str]) -> Option<FixOptions<'a>> {
 
 /// Whether a finding is reported: its kind is picked and not turned `off` in the rules (one
 /// that is off by default must be turned on by them or named by `--include`), and
-/// it is not only about files the `ignore` of `prunr.json` matches.
+/// it is not only about files the `ignore` of `sugomi.json` matches.
 fn reported<'a>(
     config: &'a Config,
     kinds: &'a Kinds,
@@ -332,7 +332,7 @@ const FIX_ROUNDS: usize = 10;
 const WATCH_INTERVAL: std::time::Duration = std::time::Duration::from_millis(300);
 
 /// `prunr check`, then again after each of the `changes`, the reports separated by a blank
-/// line. An error (a `prunr.json` being edited) is reported and the watch goes on.
+/// line. An error (a `sugomi.json` being edited) is reported and the watch goes on.
 fn watch_command(
     root: &Path,
     options: &CheckOptions,

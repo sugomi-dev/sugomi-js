@@ -19,7 +19,7 @@ pub fn snapshot(root: &Path) -> Snapshot {
 }
 
 /// The changes to a project: each item is a moment its files differ from the last one. It
-/// ends when `prunr.json` is gone, since there is nothing left to check.
+/// ends when `sugomi.json` is gone, since there is nothing left to check.
 pub struct Changes {
     root: PathBuf,
     last: Snapshot,

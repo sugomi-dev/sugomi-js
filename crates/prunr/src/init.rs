@@ -1,4 +1,4 @@
-//! `prunr init`: a first `prunr.json`, guessed from `package.json` and translated from a Knip
+//! `prunr init`: a first `sugomi.json`, guessed from `package.json` and translated from a Knip
 //! config when there is one. From then on the file is edited by hand; nothing is guessed when
 //! the check runs.
 
@@ -227,7 +227,7 @@ pub struct Created {
     pub left_out: Vec<String>,
 }
 
-/// Writes `prunr.json` at `root` and returns what it wrote.
+/// Writes `sugomi.json` at `root` and returns what it wrote.
 pub fn init(root: &Path) -> Result<Created, String> {
     if root.join(FILE_NAME).exists() {
         return Err(format!("{FILE_NAME} already exists"));
@@ -261,7 +261,7 @@ pub fn init(root: &Path) -> Result<Created, String> {
     production.extend(knip.production);
     if production.is_empty() && project.production_files.is_empty() {
         return Err(format!(
-            "no entry found: create {FILE_NAME} with entries.production by hand"
+            "no entry found: create {FILE_NAME} with dead.entries.production by hand"
         ));
     }
     // Jest and Vitest find their own test files.
@@ -277,7 +277,7 @@ pub fn init(root: &Path) -> Result<Created, String> {
     if !test.is_empty() {
         entries["test"] = serde_json::json!(test);
     }
-    let mut config = serde_json::json!({ "$schema": SCHEMA_URL, "entries": entries });
+    let mut config = serde_json::json!({ "entries": entries });
     if !knip.ignore.is_empty() {
         config["dependencies"] = serde_json::json!({ "ignore": knip.ignore });
     }
@@ -290,7 +290,8 @@ pub fn init(root: &Path) -> Result<Created, String> {
     if !knip.rules.is_empty() {
         config["rules"] = serde_json::Value::Object(knip.rules);
     }
-    let contents = serde_json::to_string_pretty(&config).expect("the config serializes") + "\n";
+    let file = serde_json::json!({ "$schema": SCHEMA_URL, "dead": config });
+    let contents = serde_json::to_string_pretty(&file).expect("the config serializes") + "\n";
     std::fs::write(root.join(FILE_NAME), &contents).map_err(|e| e.to_string())?;
     Ok(Created {
         contents,

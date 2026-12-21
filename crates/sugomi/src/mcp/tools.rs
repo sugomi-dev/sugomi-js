@@ -47,7 +47,7 @@ pub fn list() -> Value {
             "why",
             "Why a file, an export or a package is used: the chain of imports from an entry of \
              the project to it, or who uses an export. Use it before you delete code that looks \
-             unused, and when dead reports something you think is used. Needs a prunr.json.",
+             unused, and when dead reports something you think is used. Needs a sugomi.json.",
             json!({"type": "object", "properties": {
                 "target": {"type": "string", "description": "A file (src/db.js), an export (src/db.js:connect) or a package (lodash)."},
             }, "required": ["target"]}),
@@ -57,7 +57,7 @@ pub fn list() -> Value {
             "The dead code of the project: files, exports, types and dependencies nothing uses, \
              with undeclared dependencies and circular imports. Use it to clean up, or after a \
              refactor to find what it left unused; check a finding with why before you delete \
-             it. Needs a prunr.json, which `sugomi dead init` creates.",
+             it. Needs a sugomi.json, which `sugomi dead init` creates.",
             json!({"type": "object", "properties": {
                 "production": {"type": "boolean", "description": "Only what concerns production: what production code does not reach, scripts and unused devDependencies are left out."},
             }}),

@@ -1,6 +1,6 @@
 //! `prunr lsp`: a language server over stdio, for editors. It runs the check when the editor
 //! opens or saves a file and publishes each finding as a diagnostic at its file and line, under
-//! the same `prunr.json` as `prunr check` (rules, ignored files and baseline included). On a
+//! the same `sugomi.json` as `prunr check` (rules, ignored files and baseline included). On a
 //! finding's line, it offers to fix it as `prunr fix` would, or to ignore it with a comment, and
 //! the hover says why it is reported (`prunr why`).
 

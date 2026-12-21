@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "prunr.json",
-  "description": "The configuration of prunr, the dead code detector.",
+  "title": "sugomi.json",
+  "description": "The configuration of sugomi: a section for each command that has one.",
   "type": "object",
   "properties": {
     "$schema": {
@@ -12,65 +12,78 @@
       ],
       "default": null
     },
-    "entries": {
-      "$ref": "#/$defs/Entries"
-    },
-    "dependencies": {
-      "$ref": "#/$defs/Dependencies"
-    },
-    "exports": {
-      "$ref": "#/$defs/Exports"
-    },
-    "plugins": {
-      "description": "Plugins turned off (`false`) or on (`true`) by name, whatever `package.json` declares:\neach one is turned on by the package it is named after. Options in place of `true` turn\nit on too, and name its configuration files and entries.",
-      "type": "object",
-      "additionalProperties": {
-        "$ref": "#/$defs/Plugin"
-      }
-    },
-    "ignore": {
-      "description": "Files whose findings are never reported, as paths or globs (generated code, vendored\nfiles). They are still part of the graph: what they use stays used.",
-      "type": "array",
-      "items": {
-        "type": "string"
-      },
-      "default": []
-    },
-    "testSupport": {
-      "description": "Test code that is not an entry, as paths or globs: helpers, mocks and fakes kept next to\nproduction code. What tests use is not reported, unlike production code only tests use;\nwhat no test uses either still is.",
-      "type": "array",
-      "items": {
-        "type": "string"
-      },
-      "default": []
-    },
-    "rules": {
-      "description": "The severity of each kind of finding (`unused-export`, `circular-import`...): `error`\nfails the check, `warn` is reported without failing it, and `off` is not reported.",
-      "type": "object",
-      "additionalProperties": {
-        "$ref": "#/$defs/Severity"
-      }
-    },
-    "workspaces": {
-      "description": "The options of a package of the monorepo, by its folder (`packages/api`): its paths and\nglobs are relative to it, and its ignored dependencies are ignored only in it.",
-      "type": "object",
-      "additionalProperties": {
-        "$ref": "#/$defs/Workspace"
-      }
-    },
-    "baseline": {
-      "description": "The baseline file, relative to the root: findings the project already had. They do not\nfail the check, and `prunr baseline` rewrites the file.",
-      "type": [
-        "string",
-        "null"
-      ]
+    "dead": {
+      "$ref": "#/$defs/Config"
     }
   },
   "additionalProperties": false,
   "required": [
-    "entries"
+    "dead"
   ],
   "$defs": {
+    "Config": {
+      "description": "The configuration of `sugomi dead`, the dead code detector.",
+      "type": "object",
+      "properties": {
+        "entries": {
+          "$ref": "#/$defs/Entries"
+        },
+        "dependencies": {
+          "$ref": "#/$defs/Dependencies"
+        },
+        "exports": {
+          "$ref": "#/$defs/Exports"
+        },
+        "plugins": {
+          "description": "Plugins turned off (`false`) or on (`true`) by name, whatever `package.json` declares:\neach one is turned on by the package it is named after. Options in place of `true` turn\nit on too, and name its configuration files and entries.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Plugin"
+          }
+        },
+        "ignore": {
+          "description": "Files whose findings are never reported, as paths or globs (generated code, vendored\nfiles). They are still part of the graph: what they use stays used.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "testSupport": {
+          "description": "Test code that is not an entry, as paths or globs: helpers, mocks and fakes kept next to\nproduction code. What tests use is not reported, unlike production code only tests use;\nwhat no test uses either still is.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "rules": {
+          "description": "The severity of each kind of finding (`unused-export`, `circular-import`...): `error`\nfails the check, `warn` is reported without failing it, and `off` is not reported.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Severity"
+          }
+        },
+        "workspaces": {
+          "description": "The options of a package of the monorepo, by its folder (`packages/api`): its paths and\nglobs are relative to it, and its ignored dependencies are ignored only in it.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Workspace"
+          }
+        },
+        "baseline": {
+          "description": "The baseline file, relative to the root: findings the project already had. They do not\nfail the check, and `prunr baseline` rewrites the file.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "entries"
+      ]
+    },
     "Entries": {
       "description": "Paths or globs, relative to the project root. In a glob, `*` does not cross `/` and `**` does.",
       "type": "object",

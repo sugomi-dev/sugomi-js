@@ -115,7 +115,7 @@ pub enum Finding {
     UnparsedFile { file: FileId, message: String },
 }
 
-/// Every kind of finding, as reports and the `rules` of `prunr.json` name them.
+/// Every kind of finding, as reports and the `rules` of `sugomi.json` name them.
 pub const KINDS: &[&str] = &[
     "unused-file",
     "unused-export",
@@ -156,7 +156,7 @@ impl Finding {
         )
     }
 
-    /// Whether the finding is a warning under the `rules` of `prunr.json`.
+    /// Whether the finding is a warning under the `rules` of `sugomi.json`.
     pub fn is_warning_under(&self, rules: &Rules) -> bool {
         match rules.get(self.kind()) {
             Some(Severity::Warn) => true,
