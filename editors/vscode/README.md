@@ -57,7 +57,7 @@ as used.
 
 The findings are configured in the `dead` section of `sugomi.json`, as for the command line. In it, `entries`, `ignore`
 and `rules` set the entries, the ignored files and the severity of each finding. See the
-[configuration guide](https://github.com/sugomi-dev/sugomi-js/blob/main/README.md#configuration).
+[configuration guide](https://github.com/sugomi-dev/sugomi-js/blob/main/crates/prunr/README.md#configuration).
 
 | Setting | Default | What it is |
 |---|---|---|

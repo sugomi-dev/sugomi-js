@@ -14,7 +14,7 @@ and TypeScript do: `tsconfig` `paths`, `package.json` `imports` and `exports`, `
 
 | Command    | What it does                                                                     |
 | ---------- | -------------------------------------------------------------------------------- |
-| `dead`     | the files, exports, types and dependencies nothing uses ([prunr](../../README.md)) |
+| `dead`     | the files, exports, types and dependencies nothing uses ([prunr](../prunr/README.md)) |
 | `affected` | the files and tests a change reaches through the imports                         |
 | `check`    | every rule of `layers` and `conventions`, over the project or one file (`--file`, `--stdin`) |
 | `describe` | the rules that apply to a path, which need not exist yet, and what each asks of it |

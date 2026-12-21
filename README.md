@@ -1,12 +1,14 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/logo-dark.svg">
-    <img src="assets/brand/logo.svg" alt="prunr" width="360">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/mark-dark.svg">
+    <img src="assets/brand/mark.svg" alt="" width="96">
   </picture>
 </p>
 
+<h1 align="center">sugomi</h1>
+
 <p align="center">
-  Dead code finder for Node.js, with CommonJS as a first-class citizen.
+  Tools that read the module graph of your JavaScript or TypeScript project.
 </p>
 
 <p align="center">
@@ -21,121 +23,118 @@
 
 ---
 
-prunr builds a module graph from your project's entry points and finds what nothing uses: files,
-exports, imports and dependencies. From the same graph, it points out undeclared dependencies,
-circular imports and `require` calls it cannot follow.
+sugomi reads every `require()` and `import` of a project, resolves each one the way Node.js and
+TypeScript do, and answers questions about the graph that follows: what nothing uses, which
+imports cross a boundary, what a change reaches, whether a folder has a reason to exist.
 
-It is one Rust binary, one config file and one command, in place of depcheck + madge + custom
-scripts.
+It is one Rust binary, one npm package and one config file, `sugomi.json`, with a section per
+command. It takes the place of Knip or depcheck for dead code, of dependency-cruiser or madge for
+boundaries and cycles, and of archwarden for architecture rules and decisions.
 
-prunr ships as `sugomi dead`, a command of [sugomi](crates/sugomi/README.md): the one binary of
-the sugomi tools, in the `sugomi` npm package. It used to be the `@prunr/prunr` package and the
-`prunr` command; the options and `sugomi.json` are the same.
-
-- **Real CommonJS:** `module.exports`, `exports.x`, destructured `require`, static methods and
-  `require` with a built path (`` require(`./handlers/${name}`) ``).
-- **ESM and TypeScript in the same graph**, with `tsconfig.json` `paths` and CJS/ESM interop the
-  way Node does it.
-- **Knows your stack** with no setup: Jest, Vitest, Mocha, `node --test`, tap, AVA, Playwright,
-  Cypress, Storybook, Vite, React, Next.js, NestJS, Nuxt, SvelteKit, Astro, React Router/Remix,
-  VitePress, Angular, TypeScript (`tsconfig`), `.vue`/`.svelte`/`.astro`/`.mdx` files, ESLint,
-  Biome, oxlint, Prettier, Babel, commitlint, husky, lefthook, lint-staged, Tailwind, Prisma,
-  tsup, Rollup, webpack, Rspack, Rsbuild, Wrangler, Drizzle Kit, PostCSS, Stryker, c8, TypeDoc,
-  changesets, semantic-release, release-it, Knex, Sequelize CLI, TypeORM, PM2, nodemon,
-  Serverless, GraphQL Code Generator, Docusaurus, Gatsby, Eleventy, Electron, electron-builder,
-  Expo, Sentry and monorepos (npm, yarn, pnpm, bun, lerna, rush, nx, turbo).
-- **Fixes it for you:** `sugomi dead fix` deletes what is dead and cleans up `package.json`.
-- **Built for CI:** annotations on the PR diff, only new findings with `--since`, and a baseline
-  for adopting it on legacy code.
+- **Real resolution, never a name match:** `tsconfig` `paths`, `package.json` `imports` and
+  `exports`, a `.js` written for a `.ts`, the packages of a monorepo (installed or not), and
+  CommonJS as it is actually written: `require('./routes')(app)`, `module.exports = { ... }`,
+  `` require(`./handlers/${name}`) ``.
+- **Fast, and it runs nothing:** files are parsed with [oxc](https://oxc.rs) in parallel, and the
+  configs of your tools are read as text, never executed. A monorepo of 17,000 files takes about
+  a second.
+- **Built for adopting on existing code:** a baseline for today's debt, `--since <ref>` for only
+  what a branch adds, and annotations on the lines of the pull request.
+- **Made for AI agents too:** an MCP server that answers with the real graph, and hooks that keep
+  the rules while an agent writes.
 
 ## Quick start
 
 ```sh
 npm i -D sugomi   # or pnpm add -D / yarn add -D / bun add -d
-npx sugomi dead init          # creates a sugomi.json from package.json
-npx sugomi dead
+npx sugomi dead init      # a sugomi.json from package.json
+npx sugomi dead           # files, exports and dependencies nothing uses
+npx sugomi affected --since main --tests
 ```
-
-```console
-$ npx sugomi dead
-unused-file           src/legacy-report.js
-unused-export         src/invoices.js: cancelInvoice
-unused-export         src/money.js: Money.fromCents
-unused-export         src/money.js: Money.invoiceFor
-unused-dependency     left-pad
-missing-dependency    src/index.js: dotenv
-circular-import       src/invoices.js -> src/money.js -> src/invoices.js
-unresolved-require    src/index.js: require(process.env.PLUGIN) (warning)
-
-errors: 7, warnings: 1
-```
-
-(That is the output for the project in [`tests/fixtures/example/`](crates/prunr/tests/fixtures/example/).)
 
 The package downloads only the binary for your platform (Linux x64/arm64, macOS x64/arm64,
 Windows x64), with no install script. The binaries are also attached to every
 [release](https://github.com/sugomi-dev/sugomi-js/releases), each with a `.sha256`.
 
-## Configuration
+## What it does
 
-`sugomi.json` says where the program starts. Everything those entries reach is alive; what only
-the tests reach is dead in production.
+### Find what nothing uses
+
+| Command | What it does |
+|---|---|
+| [`sugomi dead`](crates/prunr/README.md) | Unused files, exports, types, enum and class members, imports and dependencies; undeclared and misplaced dependencies; circular imports. `fix` deletes what is dead, `why` explains why something is alive. |
+| [`sugomi env`](crates/envdrift/README.md) | The environment variables the code reads and `.env.example` does not document, and the ones it documents that nothing reads. |
+
+### Keep the architecture
+
+| Command | What it does |
+|---|---|
+| [`sugomi layers`](crates/layers/README.md) | The imports that go against the layers you declare: an order from the top down, `forbid`, `allow`, chains you may not reach, and folders with no import loops. |
+| [`sugomi conventions`](crates/conventions/README.md) | What is not about imports: the folders and files a directory holds, the spec each unit needs, the names files export, the calls they make. |
+| [`sugomi check`](crates/sugomi/README.md#a-page-for-a-human-sugomi-check---html) | Every rule of `layers` and `conventions` at once, over the project or one file (`--file`, `--stdin`), with `--html` for a page a person can read. |
+| `sugomi decisions` | The architecture decisions of `sugomi.json`, the rules that keep each one, and a page per decision (`--write`) that keeps what people wrote in it. |
+| [`sugomi baseline`](crates/sugomi/README.md#exceptions-sugomi-allow-and-the-baseline) | Accepts today's findings, so the checks fail only on what is new. |
+| `sugomi doctor` | Whether `sugomi.json` means what you think (`--strict`), and whether each rule fires on a planted violation (`--verify`). |
+| `sugomi explain` | What a rule or a decision is for, what it governs and what it finds now. |
+
+### Before and after a change
+
+| Command | What it does |
+|---|---|
+| [`sugomi affected`](crates/sugomi/README.md#sugomi-affected) | The files and tests a change reaches through the imports: run only the tests a branch affects. |
+| [`sugomi impact`](crates/sugomi/README.md#before-you-move-a-file-sugomi-impact) | What moving a file or a folder would change, rules and imports included; `--apply` moves it and rewrites every import. |
+| [`sugomi orphans`](crates/sugomi/README.md#does-this-folder-have-a-reason-to-exist-sugomi-orphans) | Who imports each folder: only its own module, only others, both, or nobody. |
+| `sugomi describe`, `scaffold` | The rules of a path that need not exist yet, and the shape a new file there must have. |
+| [`sugomi map`](crates/modmap/README.md) | The module graph as a Mermaid diagram, kept up to date in your docs. |
+
+### For AI agents
+
+| Command | What it does |
+|---|---|
+| [`sugomi mcp`](crates/sugomi/README.md#sugomi-mcp) | An MCP server with the commands above: the agent asks who imports a file instead of grepping for its name. |
+| [`sugomi hooks install --claude-code`](crates/sugomi/README.md#sugomi-hooks-install---claude-code) | Hooks that refuse a write breaking a rule, tell the agent the rules when a session starts, and report what a turn broke. |
+| `sugomi agent-guide` | Every rule as a short Markdown digest for `AGENTS.md` or `CLAUDE.md`. |
+
+Run `sugomi --help`, or `sugomi <command> --help` for the options of a command. Every command is
+described in the [sugomi README](crates/sugomi/README.md), and they are a JavaScript API too:
+[`require("sugomi")`](crates/sugomi/README.md#from-javascript).
+
+## One config: `sugomi.json`
+
+Each command reads its own section; a project declares only the ones it uses.
 
 ```json
 {
   "$schema": "https://unpkg.com/sugomi/schema.json",
   "dead": {
-    "entries": {
-      "production": ["src/index.js", "bin/cli.js"],
-      "test": ["test/**"]
-    }
+    "entries": { "production": ["src/index.js"], "test": ["test/**"] }
+  },
+  "decisions": [
+    { "id": "ADR-1", "title": "The domain has no I/O", "why": "it is tested without mocks" }
+  ],
+  "layers": {
+    "order": [["src/controller", "src/consumers"], "src/service", "src/repository", "src/domain"],
+    "forbid": [
+      {
+        "id": "domain-is-pure",
+        "from": "src/domain",
+        "packages": ["axios", "fs"],
+        "decision": "ADR-1"
+      }
+    ],
+    "ignore": ["**/__mocks__/**"]
+  },
+  "conventions": {
+    "rules": [
+      { "type": "presence", "id": "package-declares-itself", "roots": "packages/*", "require": ["package.json"] }
+    ]
   }
 }
 ```
 
-The files the `scripts` of `package.json` run (`node src/server.js`, `tsx watch src/index.ts`)
-are entries already, and with Jest, Vitest, Vite, Next.js or NestJS prunr finds most of the rest
-on its own. Every option is in [Configuration](docs/guide/en/configuration.md).
-
-## Commands
-
-| Command | What it does |
-|---|---|
-| `sugomi dead` | Lists the findings. `--json` for machines, `--github` for PR annotations, `--sarif` for code scanning, `--codeclimate` for GitLab Code Quality, `--markdown` for a PR comment, `--since <ref>` for only what is new, `--production` for only what ships, `--strict` to also hold each package of a monorepo to its own dependencies, `--include`/`--exclude <kinds>` to pick the kinds of findings, `--workspace <folder>` for one package of a monorepo, `--summary` for counts by kind and package, `--watch` to check again after each change. |
-| `sugomi dead fix` | Removes dead code and unused dependencies. `--dry-run` shows the changes without making them; `--format` runs the project's Biome or Prettier on what it changed; `--test-only` also removes what only tests use and lists the test imports it breaks; `--include`/`--exclude <kinds>` as in `check`. |
-| `sugomi dead why <target>` | Explains a file (the chain of imports from an entry), a `file:export` (who uses it) or a package (the files, scripts and tools that need it). |
-| `sugomi dead init` | Creates a `sugomi.json` from `package.json`, and from the Knip config when there is one. |
-| `sugomi dead baseline` | Records the current findings, to adopt prunr without fixing everything at once. |
-| `sugomi dead lsp` | A language server over stdio: the findings become diagnostics in the editor, with quick fixes and `sugomi dead why` on hover. |
-| `sugomi schema` | Prints the JSON Schema of `sugomi.json`, with the section of each command. |
-
-`check` exits with `0` when there are no findings (or only warnings), `1` when there are
-findings, and `2` when it cannot run.
-
-## What it finds
-
-| Finding | When |
-|---|---|
-| `unused-file` | No production entry reaches the file. |
-| `unused-export` | No production code uses the export. |
-| `unused-type` | No production code uses the exported type or interface. |
-| `unused-enum-member` | No production code reads the member of an exported enum. |
-| `unused-class-member` | No production code calls the method of an exported class, in an application. |
-| `duplicate-export` | The same binding is exported under more than one name. |
-| `unused-import` | A `require` or `import` brings in a name the file never uses. |
-| `unused-dependency` | Nothing imports the package and no script runs it. |
-| `misplaced-dependency` | The package is in `dependencies`, but only the tests use it. |
-| `missing-dependency` | The code imports a package `package.json` does not declare. |
-| `missing-binary` | A script runs a binary of a package `package.json` does not declare. |
-| `unused-catalog-entry` | A catalog of `pnpm-workspace.yaml` names a package no `package.json` takes. |
-| `optional-peer-import` | Warning: production code imports a package declared only as an optional peer dependency. |
-| `circular-import` | There is an import cycle. |
-| `unused-ignore` | A `sugomi-ignore` comment that no longer ignores anything. |
-| `unresolved-require` | Warning: a `require` prunr cannot follow. |
-| `unparsed-file` | Warning: a file the graph reaches does not parse, so what it uses is unknown. |
-
-When the only use comes from the tests, the finding says `(only tests use it)`. The details of
-each are in [Findings](docs/guide/en/checks.md).
+`sugomi schema` prints the JSON Schema, which editors use for completion through `$schema`. A
+config can build on presets shared by a team with
+[`extends`](crates/sugomi/README.md#presets-extends).
 
 ## In CI
 
@@ -145,110 +144,27 @@ each are in [Findings](docs/guide/en/checks.md).
     fetch-depth: 0
 - run: npm ci
 - run: npx sugomi dead --github --since origin/${{ github.base_ref }}
+- run: npx sugomi check --github
 ```
 
-Or with the Action, which needs no install step:
+`--github` turns each finding into an annotation on its line of the pull request. A check exits
+with `0` when nothing fails, `1` on findings that fail, and `2` when it cannot run. Some commands
+come as Actions that need no install step: `sugomi-dev/prunr@v0` (dead code),
+[`sugomi-dev/sugomi-js/envdrift@v0`](envdrift/README.md) and
+[`sugomi-dev/sugomi-js/modmap@v0`](modmap/README.md).
 
-```yaml
-- uses: actions/checkout@v4
-- uses: sugomi-dev/prunr@v0
-```
+## Coming from another tool
 
-Each new finding becomes an annotation on the right line of the diff. For legacy code, start
-with `sugomi dead baseline`: what is already there does not fail, and anything that shows up later
-does. See [CI and legacy code](docs/guide/en/ci.md).
-
-## Guide
-
-- [Configuration](docs/guide/en/configuration.md): `sugomi.json` and the `scripts` of
-  `package.json`.
-- [Findings](docs/guide/en/checks.md): what each one means, ESM and TypeScript, dynamic
-  `require`.
-- [`sugomi dead fix`](docs/guide/en/fix.md): what it removes and what it leaves to you.
-- [Frameworks and tools](docs/guide/en/frameworks.md): test runners, frameworks, single-file
-  components and the tool configs prunr reads.
-- [Monorepos](docs/guide/en/monorepos.md): how packages are found and checked.
-- [Ignoring in code](docs/guide/en/ignore.md): exports that are public on purpose.
-- [CI and legacy code](docs/guide/en/ci.md): annotations, `--since` and the baseline.
-- [Editors](docs/guide/en/editors.md): `sugomi dead lsp` in VS Code, Neovim, Helix and other editors.
-- [Migrating from Knip](docs/guide/en/migrating-from-knip.md): what `sugomi dead init` translates, the
-  options and findings side by side, and what changes in behavior.
-- [prunr and Knip in numbers](docs/guide/en/prunr-vs-knip.md): time and findings on the same 100
-  open source projects.
-
-The guide is also available in [Portuguese](docs/guide/).
-
-## What it leaves out
-
-- **Unused variables and private members inside a file** are a linter's job. Turn on
-  `noUnusedVariables` and `noUnusedPrivateClassMembers` in [Biome](https://biomejs.dev/):
-  together with prunr's `unused-import`, they cover what `tsc`'s `noUnusedLocals` catches.
-- **Formatting, style and types:** use Biome and `tsc --noEmit`.
-- **Dependencies named only in the config of a tool prunr does not know** show up as
-  `unused-dependency`. List them in `dependencies.ignore`.
-
-What comes next is in the [roadmap](docs/roadmap/).
-
-## Why prunr, and not Knip or other tools
-
-[Knip](https://knip.dev) is the reference for ESM and TypeScript, and tools like `ts-prune` and
-`unimported` were archived pointing to it. prunr exists for the case Knip treats as secondary:
-**Node.js code in CommonJS**, alone or mixed with ESM.
-
-**CommonJS as it is actually written.** Knip asks code to follow a convention so it can
-understand the exports: according to its
-[CommonJS guide](https://knip.dev/guides/working-with-commonjs), only `module.exports.x =` and an
-object with shorthand keys only (`{ a, b }`) are named exports; any other object in
-`module.exports` becomes a single default export, and importing the whole module makes every
-named export show up as unused. prunr reads the code you already have, without asking you to
-change it:
-
-```js
-// invoices.js
-module.exports = {
-  total,
-  cancel: () => {},
-  format(value) { return value; },
-};
-
-// index.js
-const invoices = require("./invoices");
-invoices.format(invoices.total());
-const handler = require(`./handlers/${name}`);
-```
-
-prunr reports only `cancel`: it reads each key of the object, follows the use through
-`invoices.x`, and the `require` built at runtime keeps the files in `handlers/` alive. When in
-doubt (the module passed along, a computed key), it treats everything as used: it is better to
-let a dead export through than to tell you to delete a live one.
-
-This is not a hypothetical case. prunr was born in a production Node.js project, all in
-CommonJS, that adopted Knip, fixed its entry points, deleted what it pointed out, and ended up
-removing it because of too many false positives. In the same project, prunr pointed out 26 real
-problems (dead files and exports, unused dependencies and a queue shutdown that was never
-called), all of them fixed, and it now runs in CI with no pending findings.
-
-**One tool in place of several.** Unused files, exports, imports and dependencies, undeclared
-or misplaced dependencies and circular imports all come out of the same graph, in one command.
-That is the work usually split across `depcheck`, `madge`, `unimported` and custom scripts.
-
-**Fast, and it runs nothing.** It is a native binary, written in Rust, that reads and resolves
-files in parallel; the npm package only downloads the binary for your platform, with no install
-script. On a monorepo of 13,000 files, the check takes 0.6 s. Tool configs (Jest, Vitest,
-Playwright, Vite...) are read as text, never executed.
-
-**Built to adopt on existing code.** A baseline so you do not have to fix everything at once,
-`--since` and diff annotations to block only what is new in the PR, and a `sugomi dead fix` that
-deletes dead code and cleans up `package.json`.
-
-**When Knip is the better choice.** On a project that is only ESM and TypeScript, Knip has more
-mileage, and it runs the configs, so it sees what a config builds with code. prunr covers every
-tool Knip has a plugin for, reading the configs without running them. prunr pays off when there
-is CommonJS in the mix, or when speed and a single tool matter more.
+| From | To | How |
+|---|---|---|
+| Knip, depcheck, unimported, ts-prune | `sugomi dead` | `sugomi dead init` translates the Knip config. See [Migrating from Knip](docs/guide/en/migrating-from-knip.md). |
+| dependency-cruiser, madge | `sugomi layers` | A `forbidden` rule becomes a `forbid` rule (`from.path` → `from`, `to.path` → `to`, `pathNot` → `exceptFrom`/`exceptTo`, `comment` → `why`), and `no-circular` a `cycles` rule. `sugomi doctor --verify` plants a violation of each rule to check the translation. |
+| archwarden | `sugomi check` and the rest | `sugomi init --from archwarden`. See [Coming from archwarden](crates/sugomi/README.md#coming-from-archwarden). |
+| `@prunr/prunr`, `envdrift`, `modmap` | `sugomi dead`, `env`, `map` | The options are the same; [three names changed](crates/sugomi/README.md). |
 
 ## Contributing
 
-prunr is built with TDD and 100% test coverage. See [CONTRIBUTING.md](CONTRIBUTING.md).
+sugomi is built with TDD and 100% test coverage. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

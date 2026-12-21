@@ -11,7 +11,7 @@ more mileage, and it runs the configs, so it sees what a config builds with code
 every tool Knip has a plugin for ([Frameworks](frameworks.md)), reading the configs without
 running them. prunr pays off when there is CommonJS in the mix, or when speed and a single tool matter
 more. The reasons are in the README, under
-[Why prunr, and not Knip](../../../README.md#why-prunr-and-not-knip-or-other-tools).
+[Why prunr, and not Knip](../../../crates/prunr/README.md#why-prunr-and-not-knip-or-other-tools).
 
 ## Step by step
 
