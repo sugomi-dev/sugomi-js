@@ -349,7 +349,7 @@ mod tests {
         assert_eq!(
             written(&dir),
             serde_json::json!({
-                "$schema": "https://unpkg.com/@prunr/prunr/schema.json",
+                "$schema": "https://unpkg.com/sugomi/schema.json",
                 "entries": {
                     "production": [],
                     "test": ["__tests__/**", "**/*.test.*", "**/*.spec.*"]
@@ -444,7 +444,7 @@ mod tests {
         assert_eq!(
             written(&dir),
             serde_json::json!({
-                "$schema": "https://unpkg.com/@prunr/prunr/schema.json",
+                "$schema": "https://unpkg.com/sugomi/schema.json",
                 "entries": { "production": ["index.js"] }
             })
         );
@@ -486,7 +486,7 @@ mod tests {
         assert_eq!(
             written(&dir),
             serde_json::json!({
-                "$schema": "https://unpkg.com/@prunr/prunr/schema.json",
+                "$schema": "https://unpkg.com/sugomi/schema.json",
                 "entries": {
                     "production": ["!src/gen/**", "*.{js,cjs}", "pages/**/*.vue", "scripts/*.ts", "src/server.ts"],
                     "test": ["test/**/*.test.ts"]
