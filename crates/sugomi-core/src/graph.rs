@@ -14,6 +14,8 @@ pub struct Module {
     /// The sources it imports, and whether only for types: an import of the same source that
     /// also brings values makes it `false`.
     pub imports: BTreeMap<String, bool>,
+    /// The first line that imports each of those sources.
+    pub lines: BTreeMap<String, u32>,
     /// The packages it imports, by name.
     pub packages: BTreeSet<String>,
     /// The specifiers of the files it imports that do not exist, as written.
@@ -63,6 +65,7 @@ impl Graph {
                         match resolver.resolve(path, &import.specifier) {
                             Target::File(file) => {
                                 if let Some(target) = sources.get(&file) {
+                                    module.lines.entry(target.clone()).or_insert(import.line);
                                     let type_only = module
                                         .imports
                                         .entry(target.clone())
@@ -148,6 +151,25 @@ mod tests {
         );
         assert_eq!(db.packages, BTreeSet::from(["pg".to_string()]));
         assert!(graph.broken.is_empty());
+    }
+
+    #[test]
+    fn each_imported_source_has_the_first_line_that_imports_it() {
+        let dir = project(&[
+            (
+                "a.js",
+                "// a\nconst b = require('./b');\n/** @type {import('./c').C} */\nlet c;\nrequire('./b');",
+            ),
+            ("b.js", ""),
+            ("c.js", ""),
+        ]);
+        let graph = Graph::load(dir.path());
+        let a = &graph.modules["a.js"];
+        assert_eq!(
+            a.lines,
+            BTreeMap::from([("b.js".to_string(), 2), ("c.js".to_string(), 3)])
+        );
+        assert!(a.imports["c.js"], "a JSDoc import only brings types");
     }
 
     #[test]

@@ -603,49 +603,19 @@ impl<'a> Analyzer<'_, 'a> {
     /// `import("./x").Name` in JSDoc comments: a require of `./x` that only types use, and so
     /// can form no cycle. Without a member, the whole module is used.
     fn jsdoc_imports(&mut self, comments: &[Comment]) {
-        for comment in comments.iter().filter(|comment| comment.is_jsdoc()) {
-            let start = comment.span.start as usize;
-            let text = &self.source[start..comment.span.end as usize];
-            let types = type_expressions(text);
-            let in_type = |at: usize| types.iter().any(|(from, to)| *from < at && at < *to);
-            for (at, _) in text.match_indices("import(").filter(|(at, _)| in_type(*at)) {
-                let inner = text[at + "import(".len()..].trim_start();
-                let Some(quote) = inner
-                    .chars()
-                    .next()
-                    .filter(|c| matches!(c, '"' | '\'' | '`'))
-                else {
-                    continue;
-                };
-                let Some(length) = inner[1..].find(quote) else {
-                    continue;
-                };
-                let specifier = &inner[1..1 + length];
-                let Some(after) = inner[length + 2..].trim_start().strip_prefix(')') else {
-                    continue;
-                };
-                let member: String = after
-                    .strip_prefix('.')
-                    .unwrap_or_default()
-                    .chars()
-                    .take_while(|c| c.is_alphanumeric() || *c == '_' || *c == '$')
-                    .collect();
-                let path = if member.is_empty() {
-                    vec![]
-                } else {
-                    vec![member]
-                };
-                let offset = (start + at) as u32;
-                self.required(specifier, Span::new(offset, offset));
-                self.facts.requires.push(Require {
-                    specifier: specifier.to_string(),
-                    uses: vec![Use { path, whole: true }],
-                    unused: Vec::new(),
-                    esm: false,
-                    type_only: true,
-                    guarded: false,
-                });
-            }
+        for import in sugomi_core::imports::jsdoc_imports(self.source, comments) {
+            self.required(&import.specifier, Span::new(import.offset, import.offset));
+            self.facts.requires.push(Require {
+                specifier: import.specifier,
+                uses: vec![Use {
+                    path: import.member.into_iter().collect(),
+                    whole: true,
+                }],
+                unused: Vec::new(),
+                esm: false,
+                type_only: true,
+                guarded: false,
+            });
         }
     }
 
@@ -1501,33 +1471,6 @@ impl<'a> Analyzer<'_, 'a> {
             self.reads.insert(self.named(&member.property.name));
         }
     }
-}
-
-/// The type expressions of a JSDoc comment: the `{...}` right after a tag (`@type {X}`,
-/// `@param {X} name`), as ranges of `text`. An `import("./x")` outside them is prose.
-fn type_expressions(text: &str) -> Vec<(usize, usize)> {
-    let mut ranges = Vec::new();
-    for (at, _) in text.match_indices('@') {
-        let tag = text[at + 1..].trim_start_matches(|c: char| c.is_ascii_alphabetic());
-        let rest = tag.trim_start();
-        if !rest.starts_with('{') || tag.len() == text.len() - at - 1 {
-            continue;
-        }
-        let open = text.len() - rest.len();
-        let mut depth = 0;
-        for (offset, c) in text[open..].char_indices() {
-            match c {
-                '{' => depth += 1,
-                '}' => depth -= 1,
-                _ => continue,
-            }
-            if depth == 0 {
-                ranges.push((open, open + offset));
-                break;
-            }
-        }
-    }
-    ranges
 }
 
 /// Whether evaluating `expression` can have no side effect: a literal, a function, a class, or
