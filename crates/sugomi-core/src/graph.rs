@@ -18,6 +18,9 @@ pub struct Module {
     pub lines: BTreeMap<String, u32>,
     /// The packages it imports, by name.
     pub packages: BTreeSet<String>,
+    /// The first line that imports each of those packages, and of each builtin module (as
+    /// `node:fs`, however it is written), and whether only for types.
+    pub package_imports: BTreeMap<String, (u32, bool)>,
     /// The specifiers of the files it imports that do not exist, as written.
     pub unresolved: Vec<String>,
 }
@@ -74,9 +77,19 @@ impl Graph {
                                 }
                             }
                             Target::Package(package) => {
+                                let (_, type_only) = module
+                                    .package_imports
+                                    .entry(package.clone())
+                                    .or_insert((import.line, import.type_only));
+                                *type_only &= import.type_only;
                                 module.packages.insert(package);
                             }
-                            Target::Builtin => {}
+                            Target::Builtin => {
+                                module
+                                    .package_imports
+                                    .entry(crate::resolve::builtin_name(&import.specifier))
+                                    .or_insert((import.line, false));
+                            }
                             Target::Unresolved => module.unresolved.push(import.specifier),
                         }
                     }
@@ -170,6 +183,27 @@ mod tests {
             BTreeMap::from([("b.js".to_string(), 2), ("c.js".to_string(), 3)])
         );
         assert!(a.imports["c.js"], "a JSDoc import only brings types");
+    }
+
+    #[test]
+    fn each_package_has_the_first_line_that_imports_it_and_whether_only_for_types() {
+        let dir = project(&[(
+            "a.ts",
+            "import type { A } from 'axios';\nimport pg from 'pg';\nimport type { B } from 'pg';\n\
+             import { type C } from 'zod';\nimport { d } from 'zod';\nimport fs from 'fs';\n\
+             import 'node:path';",
+        )]);
+        let graph = Graph::load(dir.path());
+        assert_eq!(
+            graph.modules["a.ts"].package_imports,
+            BTreeMap::from([
+                ("axios".to_string(), (1, true)),
+                ("node:fs".to_string(), (6, false)),
+                ("node:path".to_string(), (7, false)),
+                ("pg".to_string(), (2, false)),
+                ("zod".to_string(), (4, false)),
+            ])
+        );
     }
 
     #[test]

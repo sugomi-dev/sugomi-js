@@ -165,6 +165,17 @@ pub fn package_name(specifier: &str) -> &str {
     }
 }
 
+/// The name a builtin module is known by, however it is written: `node:fs` for `fs` and
+/// `node:fs`. Any other specifier is its own name.
+pub fn builtin_name(specifier: &str) -> String {
+    let bare = specifier.strip_prefix("node:").unwrap_or(specifier);
+    if nodejs_built_in_modules::is_nodejs_builtin_module(bare) {
+        format!("node:{bare}")
+    } else {
+        specifier.to_string()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -401,6 +412,14 @@ mod tests {
     fn a_missing_file_is_unresolved() {
         let dir = project();
         assert_eq!(resolve(dir.path(), "./nope"), Target::Unresolved);
+    }
+
+    #[test]
+    fn a_builtin_is_named_with_its_prefix() {
+        assert_eq!(builtin_name("fs"), "node:fs");
+        assert_eq!(builtin_name("node:fs/promises"), "node:fs/promises");
+        assert_eq!(builtin_name("bun:test"), "bun:test");
+        assert_eq!(builtin_name("axios"), "axios");
     }
 
     #[test]

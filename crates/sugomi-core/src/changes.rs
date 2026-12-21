@@ -49,7 +49,7 @@ pub(crate) mod tests {
     use super::*;
 
     /// Runs git in `root`, and panics when it fails.
-    pub(crate) fn git(root: &Path, args: &[&str]) {
+    pub fn git(root: &Path, args: &[&str]) {
         let status = std::process::Command::new("git")
             .args(args)
             .current_dir(root)

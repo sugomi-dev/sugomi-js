@@ -1,6 +1,5 @@
 //! `sugomi affected`: the files and tests of a project that a change reaches through its imports.
 
-pub mod changes;
 pub mod impact;
 
 use std::collections::BTreeSet;
@@ -78,7 +77,7 @@ pub fn run(args: &[String], root: &Path, out: &mut impl Write, err: &mut impl Wr
             };
             let mut changed: BTreeSet<String> = request.files.into_iter().collect();
             if let Some(reference) = request.since {
-                match changes::since(root, reference) {
+                match sugomi_core::changes::since(root, reference) {
                     Ok(files) => changed.extend(files),
                     Err(message) => {
                         let _ = writeln!(err, "sugomi affected: {message}");
