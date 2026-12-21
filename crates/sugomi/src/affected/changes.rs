@@ -5,13 +5,43 @@ use std::path::Path;
 
 /// The files changed since the branch left `reference` (from their merge base): committed,
 /// staged, unstaged and untracked, relative to `root`. Git's message when it cannot tell.
-pub fn since(_root: &Path, _reference: &str) -> Result<BTreeSet<String>, String> {
-    Ok(BTreeSet::new())
+pub fn since(root: &Path, reference: &str) -> Result<BTreeSet<String>, String> {
+    // `-z` keeps each name as it is, where git would quote one with spaces or accents.
+    let mut files = run(
+        "git",
+        root,
+        &[
+            "diff",
+            "--name-only",
+            "--relative",
+            "-z",
+            "--merge-base",
+            reference,
+        ],
+    )?;
+    files.extend(run(
+        "git",
+        root,
+        &["ls-files", "--others", "--exclude-standard", "-z"],
+    )?);
+    Ok(files)
 }
 
 /// The names `program` (git) prints, each ended by a NUL, or its message when it fails.
-fn run(_program: &str, _root: &Path, _args: &[&str]) -> Result<BTreeSet<String>, String> {
-    Ok(BTreeSet::new())
+fn run(program: &str, root: &Path, args: &[&str]) -> Result<BTreeSet<String>, String> {
+    let output = std::process::Command::new(program)
+        .args(args)
+        .current_dir(root)
+        .output()
+        .map_err(|error| format!("cannot run {program}: {error}"))?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+    }
+    Ok(String::from_utf8_lossy(&output.stdout)
+        .split('\0')
+        .filter(|name| !name.is_empty())
+        .map(str::to_string)
+        .collect())
 }
 
 #[cfg(test)]

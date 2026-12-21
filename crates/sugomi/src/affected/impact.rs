@@ -1,14 +1,31 @@
 //! What a change reaches: the files changed, and every file that imports one of them, directly
 //! or through others.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use sugomi_core::graph::Graph;
 
 /// The sources of `graph` that `changed` reaches: those changed, and those that import one of
 /// them, directly or not. A changed file that is no source of the graph reaches nothing.
-pub fn affected(_graph: &Graph, _changed: &BTreeSet<String>) -> BTreeSet<String> {
-    BTreeSet::new()
+pub fn affected(graph: &Graph, changed: &BTreeSet<String>) -> BTreeSet<String> {
+    let mut importers: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for (file, module) in &graph.modules {
+        for import in module.imports.keys() {
+            importers.entry(import).or_default().push(file);
+        }
+    }
+    let mut reached: BTreeSet<String> = BTreeSet::new();
+    let mut pending: Vec<&str> = changed
+        .iter()
+        .filter(|file| graph.modules.contains_key(*file))
+        .map(String::as_str)
+        .collect();
+    while let Some(file) = pending.pop() {
+        if reached.insert(file.to_string()) {
+            pending.extend(importers.get(file).into_iter().flatten());
+        }
+    }
+    reached
 }
 
 #[cfg(test)]
