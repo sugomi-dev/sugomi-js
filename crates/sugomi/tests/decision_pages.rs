@@ -35,7 +35,7 @@ const CONFIG: &str = r#"{
             { "option": "hexagonal", "whyNot": "heavier", "refusedBy": "pure" },
             { "option": "none", "whyNot": "tangles" }
           ] },
-        { "id": "ADR-0", "title": "Old", "status": "superseded", "enforcement": "none",
+        { "id": "ADR-0", "title": "Old", "enforcement": "none",
           "whyNotEnforceable": "it was replaced" },
         { "id": "ADR-2", "title": "Later", "scope": "lib/**", "notYet": "lib comes next month" }
     ],
@@ -115,6 +115,8 @@ Nothing can. it was replaced
         later.ends_with("## What keeps it\n\nNo rule keeps it yet.\n"),
         "{later}"
     );
+    // Without a status, a decision is accepted until another supersedes it.
+    assert!(later.contains("\nid: ADR-2\nstatus: accepted\n"), "{later}");
     let (code, out, _) = run(root, &["decisions", "--write", "--check"]);
     assert_eq!(
         (code, out.as_str()),

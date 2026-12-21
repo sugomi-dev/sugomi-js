@@ -66,7 +66,19 @@ fn page(decision: &Decision, kept: &[String], superseded_by: &[String], yours: &
         decision.id
     );
     let fields = [
-        ("status", decision.status.clone()),
+        // As archwarden: accepted, until another decision supersedes it.
+        (
+            "status",
+            Some(
+                decision
+                    .status
+                    .clone()
+                    .unwrap_or_else(|| match superseded_by.is_empty() {
+                        true => "accepted".into(),
+                        false => "superseded".into(),
+                    }),
+            ),
+        ),
         (
             "supersedes",
             (!decision.supersedes.is_empty()).then(|| listed(&decision.supersedes)),
