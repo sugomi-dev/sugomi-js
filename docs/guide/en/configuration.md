@@ -29,7 +29,7 @@ Coming from Knip, `sugomi dead init` translates its config (`knip.json`, `knip.j
 What has no equivalent (`project`, other plugin options, an issue type with no
 matching finding or with a severity that is not a string, the `rules` inside a `workspaces`
 package) is listed after `created sugomi.json from knip.json`, for you to decide: prunr reads
-every source file, and a file that is unused on purpose needs a `// prunr-ignore-file`. See
+every source file, and a file that is unused on purpose needs a `// sugomi-ignore-file`. See
 [Migrating from Knip](migrating-from-knip.md).
 
 ```json

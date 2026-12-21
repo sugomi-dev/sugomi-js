@@ -18,7 +18,7 @@ client shows the findings as diagnostics. In VS Code, a small extension only sta
 - **Quick fixes:** on a finding's line, the editor offers "Fix with prunr", which does what
   `sugomi dead fix` would do with that finding alone (removes the export or the import, deletes the file,
   edits `package.json`), and, for an unused export, type or file, ignoring it with a
-  `prunr-ignore-next-line` or `prunr-ignore-file` comment. What only tests use has no fix, as in
+  `sugomi-ignore-next-line` or `sugomi-ignore-file` comment. What only tests use has no fix, as in
   `sugomi dead fix`.
 - **On hover:** over a reported file, export or dependency, it shows what `sugomi dead why` says about
   it: who uses it, or that nobody does.

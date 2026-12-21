@@ -93,8 +93,8 @@ Remove what is already covered, and keep only the rest. `entries.production` can
 For each item in the "not translated" line:
 
 - `project`: prunr reads every source file. A file that is unused on purpose needs a
-  `/* prunr-ignore-file */` (or a glob in `ignore`), and an export that is public on purpose a
-  `// prunr-ignore-next-line` or a `@public` tag ([Ignoring in code](ignore.md)).
+  `/* sugomi-ignore-file */` (or a glob in `ignore`), and an export that is public on purpose a
+  `// sugomi-ignore-next-line` or a `@public` tag ([Ignoring in code](ignore.md)).
 - an `entry` of files prunr does not read (`src/styles/*.scss`): Knip compiles stylesheets to find
   their imports; prunr reads the imports of the stylesheets your code imports, and an entry of them
   would match no source file.
@@ -169,7 +169,7 @@ Only what exists in prunr today. "No equivalent" means there is no option or fin
 | `entry` with a trailing `!` (production) | `entries.production` |
 | a negated pattern in `entry` (`!src/gen/**`) | The same negated pattern in `entries` (or `ignore`) |
 | `project` | No equivalent: every source file is read |
-| `ignore` | `ignore` (the files stay in the graph; dependency findings are never ignored by it), or `/* prunr-ignore-file */` in the file |
+| `ignore` | `ignore` (the files stay in the graph; dependency findings are never ignored by it), or `/* sugomi-ignore-file */` in the file |
 | `ignoreDependencies` | `dependencies.ignore` |
 | `ignoreBinaries` | No equivalent; commands no installed package provides (`git`, `docker`) are never reported |
 | `ignoreExportsUsedInFile` | On by default; `"exports": { "reportUsedInFile": true }` reports them, like Knip's default |
