@@ -13,6 +13,7 @@ Commands:
   dead      the files, exports, types and dependencies nothing uses (prunr)
   env       the environment variables the code reads and .env.example does not document
   map       the module graph, as a Mermaid diagram kept in the docs
+  mcp       the tools above for an agent, as an MCP server on stdio
 
 Run sugomi <command> --help for the options of a command.";
 
@@ -37,6 +38,7 @@ pub fn run(
         [command, args @ ..] if command == "dead" => prunr::cli::run(&dead(args), root, out, err),
         [command, args @ ..] if command == "env" => envdrift::cli::run(args, root, color, out, err),
         [command, args @ ..] if command == "map" => modmap::cli::run(args, root, out, err),
+        [command, args @ ..] if command == "mcp" => crate::mcp::run(args, root, out, err),
         [command, ..] if !command.starts_with("--") => {
             let _ = writeln!(err, "sugomi: no command {command}\n{USAGE}");
             2

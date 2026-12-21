@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 fn serve(root: &Path, messages: &[Value]) -> Vec<Value> {
     let input: String = messages.iter().map(|m| format!("{m}\n")).collect();
     let mut output = Vec::new();
-    sugomi::mcp::serve(root, input.as_bytes(), &mut output);
+    sugomi::mcp::serve(root, &mut input.as_bytes(), &mut output);
     String::from_utf8(output)
         .unwrap()
         .lines()
@@ -53,7 +53,7 @@ fn project() -> tempfile::TempDir {
     for (path, source) in [
         (
             "package.json",
-            r#"{ "name": "app", "dependencies": { "lodash": "1" } }"#,
+            r#"{ "name": "app", "dependencies": { "lodash": "1" }, "devDependencies": { "chai": "1" } }"#,
         ),
         (
             "prunr.json",
@@ -147,7 +147,7 @@ fn notifications_get_no_answer_and_wrong_messages_get_a_json_rpc_error() {
         ]
     );
     let mut output = Vec::new();
-    sugomi::mcp::serve(dir.path(), "not json\n\n".as_bytes(), &mut output);
+    sugomi::mcp::serve(dir.path(), &mut "not json\n\n".as_bytes(), &mut output);
     let response: Value = serde_json::from_slice(&output).unwrap();
     assert_eq!(response["error"]["code"], -32700);
     assert_eq!(response["id"], Value::Null);
@@ -357,4 +357,21 @@ fn sugomi_mcp_serves_on_stdio_until_its_input_ends() {
     assert_eq!(response["result"]["isError"], false);
     assert!(lines.next().is_none());
     assert!(child.wait().unwrap().success());
+}
+
+#[test]
+fn help_says_how_to_add_it_to_an_agent() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let args = ["mcp".to_string(), "--help".to_string()];
+    assert_eq!(
+        sugomi::cli::run(&args, dir.path(), false, &mut out, &mut err),
+        0
+    );
+    let out = String::from_utf8(out).unwrap();
+    assert!(
+        out.contains("claude mcp add sugomi -- npx sugomi mcp"),
+        "{out}"
+    );
+    assert!(out.ends_with(&format!("{}\n", sugomi::mcp::USAGE)), "{out}");
 }

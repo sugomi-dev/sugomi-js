@@ -1,10 +1,127 @@
-//! `sugomi mcp`: the tools of sugomi as a Model Context Protocol server, on stdio.
+//! `sugomi mcp`: the tools of sugomi as a Model Context Protocol server, on stdio. The server's
+//! instructions and each tool's description teach an agent when to use them, and each answer is
+//! read from the files on disk at the call, so it follows the agent's own edits.
+
+mod tools;
 
 use std::io::{BufRead, Write};
 use std::path::Path;
 
-pub const USAGE: &str = "";
+use serde_json::{Value, json};
 
-pub const PROTOCOL_VERSIONS: &[&str] = &[""];
+pub const USAGE: &str = "usage: sugomi mcp | sugomi mcp --help";
 
-pub fn serve(_root: &Path, _input: impl BufRead, _output: &mut impl Write) {}
+const HELP: &str =
+    "sugomi mcp serves the tools of sugomi to an agent, as a Model Context Protocol \
+server on stdio, for the project in the current directory. The tools only read.
+
+Claude Code:  claude mcp add sugomi -- npx sugomi mcp
+Other agents: a stdio server whose command is npx sugomi mcp, started in the project";
+
+/// The versions of the protocol it speaks, the latest first.
+pub const PROTOCOL_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+
+/// What the agent reads when it connects: when sugomi answers better than reading files.
+const INSTRUCTIONS: &str = "sugomi knows the module graph of this JavaScript or TypeScript \
+project: every require() and import, CommonJS and ESM alike, resolved the way Node.js and \
+TypeScript do (tsconfig paths, package.json imports and exports, the packages of a monorepo by \
+their names). When the question is who uses what, prefer it to grep: grep finds text, sugomi finds \
+the real imports, including require('./routes')(app), re-exports and tsconfig aliases.
+
+When to use each tool:
+- Before you change, rename or remove a file or an export: `importers` lists the files that \
+import that file, so you know every caller to update.
+- To understand a file before editing it: `imports` lists the files and packages it imports, and \
+the imports that point to no file.
+- After you edit, to know what to check and which tests to run: `affected` with the files you \
+changed (or since a git ref), and tests: true for the tests only.
+- Before you delete code that looks unused, or to learn why something is kept: `why` shows the \
+chain of imports from an entry of the project to a file, an export or a package.
+- To find dead code: `dead` lists the files, exports, types and dependencies nothing uses. It \
+needs a prunr.json; if there is none, tell the user that `sugomi dead init` creates one.
+- When the code reads a new environment variable: `env` lists the variables the code reads that \
+.env.example does not document, and the documented ones nothing reads.
+- For an overview of how a folder is organized: `map` draws its module graph as a Mermaid \
+flowchart.
+
+Paths are relative to the root of the project, with / separators, such as src/db.js. Every \
+answer is read from the files on disk when you call, so it includes your latest edits. No tool \
+writes anything.";
+
+/// Runs `sugomi mcp <args>` in `root`, serving on stdin and stdout; its exit code.
+pub fn run(args: &[String], root: &Path, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    match args {
+        [] => {
+            serve(root, &mut std::io::stdin().lock(), out);
+            0
+        }
+        [arg] if arg == "--help" => {
+            let _ = writeln!(out, "{HELP}\n\n{USAGE}");
+            0
+        }
+        _ => {
+            let _ = writeln!(err, "{USAGE}");
+            2
+        }
+    }
+}
+
+/// Answers the JSON-RPC messages of `input`, one a line, on `output`, until `input` ends.
+pub fn serve(root: &Path, input: &mut dyn BufRead, output: &mut dyn Write) {
+    for line in input.lines() {
+        let Ok(line) = line else { break };
+        if line.trim().is_empty() {
+            continue;
+        }
+        let response = match serde_json::from_str::<Value>(&line) {
+            Err(error) => Some(failure(&Value::Null, -32700, &format!("not JSON: {error}"))),
+            Ok(message) => answer(root, &message),
+        };
+        if let Some(response) = response {
+            let _ = writeln!(output, "{response}");
+            let _ = output.flush();
+        }
+    }
+}
+
+/// The response to one message: none for a notification or a response.
+fn answer(root: &Path, message: &Value) -> Option<Value> {
+    let Some(object) = message.as_object() else {
+        return Some(failure(&Value::Null, -32600, "a message is a JSON object"));
+    };
+    let id = object.get("id")?;
+    let method = object.get("method")?.as_str().unwrap_or_default();
+    let params = object.get("params").cloned().unwrap_or(json!({}));
+    let result = match method {
+        "initialize" => Ok(initialize(&params)),
+        "ping" => Ok(json!({})),
+        "tools/list" => Ok(json!({"tools": tools::list()})),
+        "tools/call" => tools::call(root, &params).map_err(|message| (-32602, message)),
+        _ => Err((-32601, format!("no method {method}"))),
+    };
+    Some(match result {
+        Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
+        Err((code, message)) => failure(id, code, &message),
+    })
+}
+
+/// The answer to `initialize`: the version the client asked for when it is known, the latest
+/// otherwise.
+fn initialize(params: &Value) -> Value {
+    let asked = params["protocolVersion"].as_str().unwrap_or_default();
+    let version = PROTOCOL_VERSIONS
+        .iter()
+        .find(|version| **version == asked)
+        .unwrap_or(&PROTOCOL_VERSIONS[0]);
+    json!({
+        "protocolVersion": version,
+        "capabilities": {"tools": {}},
+        "serverInfo": {"name": "sugomi", "version": env!("CARGO_PKG_VERSION")},
+        "instructions": INSTRUCTIONS,
+    })
+}
+
+/// A JSON-RPC error.
+fn failure(id: &Value, code: i32, message: &str) -> Value {
+    json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}})
+}

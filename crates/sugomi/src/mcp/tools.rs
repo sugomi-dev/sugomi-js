@@ -1,0 +1,244 @@
+//! The tools of `sugomi mcp`: what each one is for, and its call to the module graph or to the
+//! command that answers it.
+
+use std::path::Path;
+
+use serde_json::{Value, json};
+use sugomi_core::graph::Graph;
+
+/// The answer of a tool: its text, or the error that tells the agent how to call it right.
+type Answer = Result<String, String>;
+
+const FILE: &str = "The path of a source from the root of the project, such as src/db.js.";
+
+/// The tools, as `tools/list` gives them.
+pub fn list() -> Value {
+    let file = json!({"type": "object", "properties": {"file": {"type": "string", "description": FILE}}, "required": ["file"]});
+    let tools = [
+        (
+            "importers",
+            "The files that import a file, directly, and whether only for its types. Use it \
+             before you change, rename or remove a file or one of its exports, to find every \
+             caller to update. It follows require() and import as Node.js and TypeScript \
+             resolve them, which grep cannot.",
+            file.clone(),
+        ),
+        (
+            "imports",
+            "What a file imports: the files of the project (and whether only for their types), \
+             the packages, and the imports that point to no file. Use it to understand a file \
+             before you edit it, or to find a broken import.",
+            file,
+        ),
+        (
+            "affected",
+            "The files a change reaches: the changed files and every file that imports one of \
+             them, directly or through others. Use it after you edit, with the files you \
+             changed, to know what to check; with tests: true it lists only the tests to run. \
+             unknown lists the changed files that are no source, whose dependents are not \
+             followed.",
+            json!({"type": "object", "properties": {
+                "files": {"type": "array", "items": {"type": "string"}, "description": "The changed files, from the root of the project."},
+                "since": {"type": "string", "description": "A git ref, such as main: the files changed since it are added."},
+                "tests": {"type": "boolean", "description": "Only the test files."},
+            }}),
+        ),
+        (
+            "why",
+            "Why a file, an export or a package is used: the chain of imports from an entry of \
+             the project to it, or who uses an export. Use it before you delete code that looks \
+             unused, and when dead reports something you think is used. Needs a prunr.json.",
+            json!({"type": "object", "properties": {
+                "target": {"type": "string", "description": "A file (src/db.js), an export (src/db.js:connect) or a package (lodash)."},
+            }, "required": ["target"]}),
+        ),
+        (
+            "dead",
+            "The dead code of the project: files, exports, types and dependencies nothing uses, \
+             with undeclared dependencies and circular imports. Use it to clean up, or after a \
+             refactor to find what it left unused; check a finding with why before you delete \
+             it. Needs a prunr.json, which `sugomi dead init` creates.",
+            json!({"type": "object", "properties": {
+                "production": {"type": "boolean", "description": "Only what concerns production: what production code does not reach, scripts and unused devDependencies are left out."},
+            }}),
+        ),
+        (
+            "env",
+            "The environment variables the code reads that .env.example does not document \
+             (missing, with where each is read), and the documented ones nothing reads \
+             (orphans). Use it when you add or remove a process.env read.",
+            json!({"type": "object", "properties": {
+                "example": {"type": "string", "description": "The file that documents them, from the root (default .env.example, .env.sample or .env.template)."},
+            }}),
+        ),
+        (
+            "map",
+            "The module graph of the project or of a folder, as a Mermaid flowchart: its \
+             folders, and the imports between them. Use it for an overview of how code is \
+             organized before a change that crosses folders.",
+            json!({"type": "object", "properties": {
+                "folder": {"type": "string", "description": "The folder to draw, from the root (default the whole project)."},
+                "depth": {"type": "integer", "minimum": 1, "description": "How many levels of folders to draw."},
+            }}),
+        ),
+    ];
+    tools
+        .into_iter()
+        .map(|(name, description, schema)| {
+            json!({
+                "name": name,
+                "description": description,
+                "inputSchema": schema,
+                "annotations": {"readOnlyHint": true},
+            })
+        })
+        .collect()
+}
+
+/// The result of `tools/call`, or the message of a protocol error when there is no such tool.
+pub fn call(root: &Path, params: &Value) -> Result<Value, String> {
+    let name = params["name"].as_str().unwrap_or_default();
+    let arguments = &params["arguments"];
+    let answer = match name {
+        "importers" => importers(root, arguments),
+        "imports" => imports(root, arguments),
+        "affected" => affected(root, arguments),
+        "why" => why(root, arguments),
+        "dead" => dead(root, arguments),
+        "env" => env(root, arguments),
+        "map" => map(root, arguments),
+        _ => return Err(format!("no tool {name}")),
+    };
+    let (text, error) = match answer {
+        Ok(text) => (text, false),
+        Err(text) => (text, true),
+    };
+    Ok(json!({"content": [{"type": "text", "text": text}], "isError": error}))
+}
+
+/// A path as the agent wrote it, as the graph names it.
+fn normalize(path: &str) -> String {
+    let path = path.replace('\\', "/");
+    path.strip_prefix("./").unwrap_or(&path).to_string()
+}
+
+/// The file the arguments name, and the graph it is a source of.
+fn source(root: &Path, arguments: &Value) -> Result<(String, Graph), String> {
+    let file = arguments["file"]
+        .as_str()
+        .ok_or("file: a path from the root of the project is needed")?;
+    let file = normalize(file);
+    let graph = Graph::load(root);
+    match graph.modules.contains_key(&file) {
+        true => Ok((file, graph)),
+        false => Err(format!(
+            "{file} is no JavaScript or TypeScript source of the project. Name a file by its \
+             path from the root of the project, such as src/index.js."
+        )),
+    }
+}
+
+fn importers(root: &Path, arguments: &Value) -> Answer {
+    let (file, graph) = source(root, arguments)?;
+    let importers: Vec<Value> = graph
+        .modules
+        .iter()
+        .filter_map(|(importer, module)| {
+            let types = module.imports.get(&file)?;
+            Some(json!({"file": importer, "typesOnly": types}))
+        })
+        .collect();
+    Ok(json!({"file": file, "importers": importers}).to_string())
+}
+
+fn imports(root: &Path, arguments: &Value) -> Answer {
+    let (file, graph) = source(root, arguments)?;
+    let module = &graph.modules[&file];
+    let imports: Vec<Value> = module
+        .imports
+        .iter()
+        .map(|(imported, types)| json!({"file": imported, "typesOnly": types}))
+        .collect();
+    Ok(json!({
+        "file": file,
+        "imports": imports,
+        "packages": module.packages,
+        "unresolved": module.unresolved,
+    })
+    .to_string())
+}
+
+fn affected(root: &Path, arguments: &Value) -> Answer {
+    let mut args: Vec<String> = arguments["files"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(normalize)
+        .collect();
+    if let Some(since) = arguments["since"].as_str() {
+        // A ref is passed to git, where one that starts with - would be an option.
+        if since.starts_with('-') {
+            return Err("since: a git ref does not start with -".into());
+        }
+        args.extend(["--since".to_string(), since.to_string()]);
+    }
+    if args.is_empty() {
+        return Err("files or since: name the changed files, or a git ref".into());
+    }
+    if arguments["tests"].as_bool() == Some(true) {
+        args.push("--tests".into());
+    }
+    args.push("--json".into());
+    command(&mut |out, err| crate::affected::run(&args, root, out, err))
+}
+
+fn why(root: &Path, arguments: &Value) -> Answer {
+    let target = arguments["target"]
+        .as_str()
+        .ok_or("target: a file, file:export or package is needed")?;
+    let args = ["why".to_string(), normalize(target)];
+    command(&mut |out, err| prunr::cli::run(&args, root, out, err))
+}
+
+fn dead(root: &Path, arguments: &Value) -> Answer {
+    let mut args = vec!["check".to_string(), "--json".to_string()];
+    if arguments["production"].as_bool() == Some(true) {
+        args.push("--production".into());
+    }
+    command(&mut |out, err| prunr::cli::run(&args, root, out, err))
+}
+
+fn env(root: &Path, arguments: &Value) -> Answer {
+    let mut args = vec!["--json".to_string()];
+    if let Some(example) = arguments["example"].as_str() {
+        args.extend(["--example".to_string(), normalize(example)]);
+    }
+    command(&mut |out, err| envdrift::cli::run(&args, root, false, out, err))
+}
+
+fn map(root: &Path, arguments: &Value) -> Answer {
+    let mut args = vec!["--print".to_string()];
+    if let Some(folder) = arguments["folder"].as_str() {
+        args.push(normalize(folder));
+    }
+    if let Some(depth) = arguments["depth"].as_u64() {
+        args.extend(["--depth".to_string(), depth.to_string()]);
+    }
+    command(&mut |out, err| modmap::cli::run(&args, root, out, err))
+}
+
+/// What a command printed: its output, with JSON made compact to spare the agent's context, or
+/// what it printed on stderr when it could not run (exit code 2).
+fn command(run: &mut dyn FnMut(&mut Vec<u8>, &mut Vec<u8>) -> u8) -> Answer {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = run(&mut out, &mut err);
+    let out = String::from_utf8_lossy(&out);
+    match code {
+        2 => Err(String::from_utf8_lossy(&err).trim_end().to_string()),
+        _ => Ok(match serde_json::from_str::<Value>(&out) {
+            Ok(json) => json.to_string(),
+            Err(_) => out.trim_end().to_string(),
+        }),
+    }
+}
