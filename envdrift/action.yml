@@ -1,4 +1,4 @@
-name: envdrift
+name: sugomi env
 description: Finds the environment variables the code reads that .env.example does not document, and the orphans
 author: sugomi-dev
 branding:
@@ -7,7 +7,7 @@ branding:
 
 inputs:
   version:
-    description: The version of @sugomi-js/envdrift to run.
+    description: The version of sugomi to run.
     default: latest
   working-directory:
     description: The root of the project, the folder with .env.example.
@@ -18,7 +18,7 @@ inputs:
 
 outputs:
   exit-code:
-    description: The exit code of envdrift (0 no drift, 1 drift, 2 error).
+    description: The exit code of sugomi env (0 no drift, 1 drift, 2 error).
     value: ${{ steps.check.outputs.exit-code }}
 
 runs:
@@ -34,7 +34,11 @@ runs:
         args=(--github)
         if [ -n "$ENVDRIFT_EXAMPLE" ]; then args+=(--example "$ENVDRIFT_EXAMPLE"); fi
         set +e
-        npx --yes "@sugomi-js/envdrift@$ENVDRIFT_VERSION" "${args[@]}"
+        # SUGOMI_BINARY runs a binary instead of the npm release: the test of the Action runs the
+        # sugomi of its commit.
+        sugomi=(npx --yes "sugomi@$ENVDRIFT_VERSION")
+        if [ -n "${SUGOMI_BINARY:-}" ]; then sugomi=("$SUGOMI_BINARY"); fi
+        "${sugomi[@]}" env "${args[@]}"
         code=$?
         set -e
         echo "exit-code=$code" >> "$GITHUB_OUTPUT"

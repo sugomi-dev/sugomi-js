@@ -1,4 +1,4 @@
-name: modmap
+name: sugomi map
 description: Draws the module graph of a JavaScript or TypeScript project, in Mermaid, into its Markdown files
 author: sugomi-dev
 branding:
@@ -22,12 +22,12 @@ inputs:
     description: The root of the project.
     default: .
   version:
-    description: The version of @sugomi-js/modmap to run.
+    description: The version of sugomi to run.
     default: latest
 
 outputs:
   exit-code:
-    description: The exit code of modmap (0 drawn or up to date, 1 a diagram is stale, 2 error).
+    description: The exit code of sugomi map (0 drawn or up to date, 1 a diagram is stale, 2 error).
     value: ${{ steps.draw.outputs.exit-code }}
 
 runs:
@@ -46,7 +46,11 @@ runs:
         read -ra files <<< "$MODMAP_FILES"
         args+=("${files[@]}")
         set +e
-        npx --yes "@sugomi-js/modmap@$MODMAP_VERSION" "${args[@]}"
+        # SUGOMI_BINARY runs a binary instead of the npm release: the test of the Action runs the
+        # sugomi of its commit.
+        sugomi=(npx --yes "sugomi@$MODMAP_VERSION")
+        if [ -n "${SUGOMI_BINARY:-}" ]; then sugomi=("$SUGOMI_BINARY"); fi
+        "${sugomi[@]}" map "${args[@]}"
         code=$?
         set -e
         echo "exit-code=$code" >> "$GITHUB_OUTPUT"

@@ -1,4 +1,4 @@
-name: prunr check
+name: sugomi dead
 description: Dead code detector for Node.js, with CommonJS as a first-class citizen
 author: sugomi-dev
 branding:
@@ -7,7 +7,7 @@ branding:
 
 inputs:
   version:
-    description: The version of @prunr/prunr to run.
+    description: The version of sugomi to run.
     default: latest
   working-directory:
     description: The project's folder, the one with prunr.json.
@@ -21,15 +21,15 @@ inputs:
     description: Report only what this ref did not have (checkout with fetch-depth 0).
     default: ""
   production:
-    description: Only what goes to production (prunr check --production).
+    description: Only what goes to production (sugomi dead --production).
     default: "false"
   strict:
-    description: Each package held to what it has once installed alone (prunr check --strict).
+    description: Each package held to what it has once installed alone (sugomi dead --strict).
     default: "false"
 
 outputs:
   exit-code:
-    description: The exit code of prunr check (0 clean, 1 findings, 2 error).
+    description: The exit code of sugomi dead (0 clean, 1 findings, 2 error).
     value: ${{ steps.check.outputs.exit-code }}
 
 runs:
@@ -57,7 +57,11 @@ runs:
         if [ "$PRUNR_PRODUCTION" = true ]; then args+=(--production); fi
         if [ "$PRUNR_STRICT" = true ]; then args+=(--strict); fi
         set +e
-        npx --yes "@prunr/prunr@$PRUNR_VERSION" "${args[@]}" > "$RUNNER_TEMP/prunr-output"
+        # SUGOMI_BINARY runs a binary instead of the npm release: the test of the Action runs the
+        # sugomi of its commit.
+        sugomi=(npx --yes "sugomi@$PRUNR_VERSION")
+        if [ -n "${SUGOMI_BINARY:-}" ]; then sugomi=("$SUGOMI_BINARY"); fi
+        "${sugomi[@]}" dead "${args[@]}" > "$RUNNER_TEMP/prunr-output"
         code=$?
         set -e
         case "$PRUNR_FORMAT" in

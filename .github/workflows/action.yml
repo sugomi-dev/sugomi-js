@@ -12,8 +12,13 @@ jobs:
   action:
     name: The GitHub Action
     runs-on: ubuntu-latest
+    # The Actions run the sugomi of this commit, not its last npm release.
+    env:
+      SUGOMI_BINARY: ${{ github.workspace }}/target/debug/sugomi
     steps:
       - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked -p sugomi
 
       - name: A clean project passes
         uses: ./
@@ -32,6 +37,37 @@ jobs:
         if: steps.findings.outputs.exit-code != '1'
         env:
           EXIT_CODE: ${{ steps.findings.outputs.exit-code }}
+        run: |
+          echo "::error::expected exit code 1, got '$EXIT_CODE'"
+          exit 1
+
+      - name: sugomi env finds the drift
+        id: env
+        continue-on-error: true
+        uses: ./envdrift
+        with:
+          working-directory: crates/envdrift/tests/fixtures/commonjs-api
+
+      - name: It failed with the drift
+        if: steps.env.outputs.exit-code != '1'
+        env:
+          EXIT_CODE: ${{ steps.env.outputs.exit-code }}
+        run: |
+          echo "::error::expected exit code 1, got '$EXIT_CODE'"
+          exit 1
+
+      - name: sugomi map finds the stale diagrams
+        id: map
+        continue-on-error: true
+        uses: ./modmap
+        with:
+          working-directory: crates/modmap/tests/fixtures/monorepo
+          check: "true"
+
+      - name: It failed with the stale diagrams
+        if: steps.map.outputs.exit-code != '1'
+        env:
+          EXIT_CODE: ${{ steps.map.outputs.exit-code }}
         run: |
           echo "::error::expected exit code 1, got '$EXIT_CODE'"
           exit 1
