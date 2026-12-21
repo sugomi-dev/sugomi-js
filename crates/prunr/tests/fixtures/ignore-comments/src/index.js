@@ -5,5 +5,5 @@ import { register } from "./plugin-api.js";
 
 console.log(used(), alsoUsed, other(), x, register());
 
-// prunr-ignore-next-line
+// sugomi-ignore-next-line
 export const main = () => {};

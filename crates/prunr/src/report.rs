@@ -99,7 +99,7 @@ const RULES: &[(&str, &str)] = &[
     ),
     (
         "unused-ignore",
-        "A prunr-ignore comment that no longer ignores anything.",
+        "A sugomi-ignore comment that no longer ignores anything.",
     ),
     (
         "unused-dependency",

@@ -129,9 +129,9 @@ pub struct Facts {
     pub require_lines: BTreeMap<String, u32>,
     /// Exports a comment says not to report.
     pub ignores: BTreeMap<Vec<String>, Ignore>,
-    /// The line of a `prunr-ignore-file` comment: the file and its exports are not reported.
+    /// The line of a `sugomi-ignore-file` comment: the file and its exports are not reported.
     pub ignore_file: Option<u32>,
-    /// Lines of `prunr-ignore-next-line` comments whose next line makes no export.
+    /// Lines of `sugomi-ignore-next-line` comments whose next line makes no export.
     pub stray_ignores: Vec<u32>,
     /// Where each ignore comment is, by its line.
     pub ignore_comments: BTreeMap<u32, Span>,
@@ -189,7 +189,7 @@ pub enum Specifier {
 /// Why an export is not reported.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ignore {
-    /// A `prunr-ignore-next-line` comment at this line. It must ignore something: on an export
+    /// A `sugomi-ignore-next-line` comment at this line. It must ignore something: on an export
     /// that is used, it is reported.
     NextLine(u32),
     /// A JSDoc comment with `@public`: API on purpose, documented as such.
@@ -434,12 +434,12 @@ impl<'a> Analyzer<'_, 'a> {
         for comment in comments {
             let text = &self.source[comment.span.start as usize..comment.span.end as usize];
             let at = line(comment.span.start);
-            if text.contains("prunr-ignore-file") {
+            if text.contains("sugomi-ignore-file") {
                 self.facts.ignore_file.get_or_insert(at);
                 self.facts.ignore_comments.insert(at, comment.span);
                 continue;
             }
-            let ignore = if text.contains("prunr-ignore-next-line") {
+            let ignore = if text.contains("sugomi-ignore-next-line") {
                 self.facts.ignore_comments.insert(at, comment.span);
                 Ignore::NextLine(at)
             } else if comment.is_jsdoc() && text.contains("@public") {
@@ -2674,8 +2674,8 @@ mod tests {
     #[test]
     fn a_next_line_comment_ignores_the_exports_on_the_next_line() {
         let found = facts(
-            "// prunr-ignore-next-line\nexport const a = 1, b = 2;\nexport const c = 3;\n\
-             module.exports = {\n  /* prunr-ignore-next-line: hook */\n  d,\n};",
+            "// sugomi-ignore-next-line\nexport const a = 1, b = 2;\nexport const c = 3;\n\
+             module.exports = {\n  /* sugomi-ignore-next-line: hook */\n  d,\n};",
         );
         assert_eq!(
             found.ignores,
@@ -2702,7 +2702,7 @@ mod tests {
     #[test]
     fn a_next_line_comment_before_no_export_is_stray() {
         let found = facts(
-            "// prunr-ignore-next-line\n\nexport const a = 1;\n// prunr-ignore-next-line\nconst b = 2;",
+            "// sugomi-ignore-next-line\n\nexport const a = 1;\n// sugomi-ignore-next-line\nconst b = 2;",
         );
         assert!(found.ignores.is_empty());
         assert_eq!(found.stray_ignores, [1, 4]);
@@ -2712,9 +2712,22 @@ mod tests {
     fn a_file_comment_ignores_the_file() {
         assert_eq!(facts("exports.a = 1;").ignore_file, None);
         assert_eq!(
-            facts("// header\n/* prunr-ignore-file: loaded by name */\nexports.a = 1;").ignore_file,
+            facts("// header\n/* sugomi-ignore-file: loaded by name */\nexports.a = 1;")
+                .ignore_file,
             Some(2)
         );
+    }
+
+    #[test]
+    fn the_comments_of_prunr_ignore_nothing() {
+        let found = facts(
+            "// prunr-ignore-file
+// prunr-ignore-next-line
+export const a = 1;",
+        );
+        assert_eq!(found.ignore_file, None);
+        assert!(found.ignores.is_empty());
+        assert!(found.stray_ignores.is_empty());
     }
 
     #[test]
@@ -2947,7 +2960,7 @@ mod tests {
 
     #[test]
     fn ignore_comments_know_where_they_are() {
-        let source = "// prunr-ignore-next-line\nexport const a = 1;\n/* prunr-ignore-file */";
+        let source = "// sugomi-ignore-next-line\nexport const a = 1;\n/* sugomi-ignore-file */";
         let found = facts(source);
         let comments: Vec<(u32, &str)> = found
             .ignore_comments
@@ -2957,8 +2970,8 @@ mod tests {
         assert_eq!(
             comments,
             [
-                (1, "// prunr-ignore-next-line"),
-                (3, "/* prunr-ignore-file */")
+                (1, "// sugomi-ignore-next-line"),
+                (3, "/* sugomi-ignore-file */")
             ]
         );
     }

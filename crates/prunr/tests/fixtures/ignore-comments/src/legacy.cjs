@@ -1,5 +1,5 @@
 module.exports = {
-  // prunr-ignore-next-line
+  // sugomi-ignore-next-line
   hook() {},
   other() {},
   gone() {},
