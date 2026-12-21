@@ -142,6 +142,25 @@ a wrong call says how to make the right one.
 The tools only read. Each call reads the files on disk, so the answers follow the agent's own
 edits; a project of 17,000 files takes about half a second a call.
 
+## Exceptions: `sugomi-allow` and the baseline
+
+A comment above a line makes it a deliberate exception, with its reason where the next reader
+finds it:
+
+```ts
+// sugomi-allow domain-is-pure: the vendor SDK ships no types, tracked in ARCH-412
+import { Widget } from '@vendor/sdk';
+```
+
+Without a rule id it allows any rule on that line; with nothing after the colon it allows
+nothing. Only a finding with a line can be allowed. An allowed finding does not fail the check,
+but it is never hidden: every report lists it apart, with its reason (`"allowed"` in `--json`,
+a `::notice` in `--github`).
+
+`sugomi baseline` is the other kind of exception: *this repository has this debt today*. It
+writes `sugomi.baseline.json`, every finding of now by rule and file, which the checks and the
+hooks then leave out, saying how many they accepted and how many no longer occur.
+
 ## Coming from archwarden
 
 `sugomi init --from archwarden` translates `arch.config.json` into the `decisions`, `layers` and

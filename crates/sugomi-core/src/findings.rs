@@ -65,6 +65,9 @@ pub struct Report {
     /// The rules that ran, whose entries of the baseline that match nothing are reported as
     /// gone; `None` to report none.
     pub rules: Option<Vec<String>>,
+    /// A file and the text that stands for it, not yet on disk: what an editor or an agent is
+    /// about to write.
+    pub planted: Option<(String, String)>,
 }
 
 /// The flags of a report, as `parse` reads them.
@@ -80,6 +83,7 @@ impl Report {
             paths: Vec::new(),
             since: None,
             rules: None,
+            planted: None,
         };
         let mut formats = 0;
         let mut args = args.iter();
@@ -116,7 +120,10 @@ impl Report {
     ) -> Result<u8, String> {
         // The baseline's findings are left out of everything, the exit code included.
         let baseline = crate::baseline::load(root)?;
-        let all = findings;
+        // A `sugomi-allow` comment is a deliberate exception: listed apart, with its reason.
+        let planted = (self.planted.as_ref()).map(|(file, text)| (file.as_str(), text.as_str()));
+        let (standing, allowed) = crate::allow::split(root, findings.to_vec(), planted);
+        let all = standing.as_slice();
         let kept: Vec<Finding> = (all.iter())
             .filter(|f| baseline.as_ref().is_none_or(|b| !b.accepts(f)))
             .cloned()
@@ -145,6 +152,16 @@ impl Report {
             Format::Human => human(&shown, out),
             Format::Json => {
                 let mut json = serde_json::json!({ "findings": shown });
+                if !allowed.is_empty() {
+                    let allowed = (allowed.iter())
+                        .map(|(finding, reason)| {
+                            let mut json = serde_json::json!(finding);
+                            json["reason"] = serde_json::json!(reason);
+                            json
+                        })
+                        .collect();
+                    json["allowed"] = serde_json::Value::Array(allowed);
+                }
                 if let Some((accepted, gone)) = accepted {
                     json["baseline"] = serde_json::json!({ "accepted": accepted, "gone": gone });
                 }
@@ -152,6 +169,24 @@ impl Report {
             }
             Format::Github => github(&shown, out),
             Format::Summary => summary(&shown, out),
+        }
+        if self.format == Format::Github {
+            for (finding, reason) in &allowed {
+                let line = (finding.line).map_or(String::new(), |line| format!(",line={line}"));
+                let _ = writeln!(
+                    out,
+                    "::notice file={}{line},title={}::{}",
+                    crate::github::property(&finding.file),
+                    crate::github::property(&format!("{} (allowed)", finding.rule)),
+                    crate::github::data(reason)
+                );
+            }
+        }
+        if let (Format::Human | Format::Summary, false) = (self.format, allowed.is_empty()) {
+            let _ = writeln!(out, "allowed on purpose: {}", allowed.len());
+            for (finding, reason) in &allowed {
+                let _ = writeln!(out, "  {} {} ({reason})", place(finding), finding.rule);
+            }
         }
         if let (Format::Human | Format::Summary, Some((accepted, gone))) = (self.format, accepted) {
             let _ = match gone {

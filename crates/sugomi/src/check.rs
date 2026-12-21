@@ -133,6 +133,9 @@ pub fn run(
                     .read_to_string(&mut text)
                     .map_err(|e| format!("stdin: {e}"))?;
             }
+            if stdin {
+                report.planted = Some((target.clone(), text.clone()));
+            }
             file(&rules, root, &target, stdin.then_some(text.as_str()))
         }
     });
