@@ -526,7 +526,10 @@ fn findings_at(
         .strip_prefix(&toplevel)
         .expect("the project is inside its repository")
         .to_path_buf();
-    let worktree = std::env::temp_dir().join(format!("prunr-since-{}", std::process::id()));
+    // One worktree per call: checks that run at the same time in one process share its id.
+    static CHECKOUTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let call = CHECKOUTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let worktree = std::env::temp_dir().join(format!("prunr-since-{}-{call}", std::process::id()));
     let checkout = worktree.to_string_lossy().to_string();
     git(
         &toplevel,
