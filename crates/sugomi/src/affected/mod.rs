@@ -64,7 +64,7 @@ fn request(args: &[String]) -> Option<Request<'_>> {
 
 /// Runs `sugomi affected <args>` in `root`; its exit code: 0 when it lists what a change affects,
 /// 2 on an error.
-pub fn run(args: &[String], root: &Path, out: &mut impl Write, err: &mut impl Write) -> u8 {
+pub fn run(args: &[String], root: &Path, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     match args {
         [arg] if arg == "--help" => {
             let _ = writeln!(out, "{HELP}\n\n{USAGE}");

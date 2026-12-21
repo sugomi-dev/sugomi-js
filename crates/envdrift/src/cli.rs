@@ -81,8 +81,8 @@ pub fn run(
     args: &[String],
     root: &Path,
     color: bool,
-    out: &mut impl Write,
-    err: &mut impl Write,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
 ) -> u8 {
     match args {
         [arg] if arg == "--help" => {
@@ -122,7 +122,7 @@ fn check(
     root: &Path,
     options: &Options,
     color: bool,
-    err: &mut impl Write,
+    err: &mut dyn Write,
 ) -> Result<(String, bool), String> {
     let relative = |path: &Path| {
         path.strip_prefix(root)

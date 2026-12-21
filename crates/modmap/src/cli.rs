@@ -77,7 +77,7 @@ fn mode(args: &[String]) -> Option<Mode<'_>> {
 
 /// Runs modmap in `root` with `args`; its exit code: 0 when the diagrams are drawn or up to
 /// date, 1 when `--check` finds one stale, 2 on an error.
-pub fn run(args: &[String], root: &Path, out: &mut impl Write, err: &mut impl Write) -> u8 {
+pub fn run(args: &[String], root: &Path, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     match args {
         [arg] if arg == "--help" => {
             let _ = writeln!(out, "{HELP}\n\n{USAGE}");
@@ -121,7 +121,7 @@ impl Graphs<'_> {
         &mut self,
         folder: &str,
         options: &Options,
-        err: &mut impl Write,
+        err: &mut dyn Write,
     ) -> Result<String, String> {
         let graph = self.loaded.entry(folder.to_string()).or_insert_with(|| {
             let graph = Graph::load(&self.root.join(folder));
@@ -174,8 +174,8 @@ fn folder(root: &Path, base: &str, path: &str) -> Result<String, String> {
 fn print(
     graphs: &mut Graphs,
     args: &[String],
-    out: &mut impl Write,
-    err: &mut impl Write,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
 ) -> Result<u8, String> {
     let options = Options::from_args(args.iter().map(String::as_str))?;
     let folder = folder(graphs.root, "", &options.path)?;
@@ -190,8 +190,8 @@ fn docs(
     named: &[&str],
     check: bool,
     github: bool,
-    out: &mut impl Write,
-    err: &mut impl Write,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
 ) -> Result<u8, String> {
     let root = graphs.root;
     let files: Vec<String> = match named.is_empty() {

@@ -10,15 +10,21 @@ require() and import, CommonJS and ESM alike, resolved as Node.js and TypeScript
 
 Commands:
   affected  the files and tests a change reaches through the imports
+  agent-guide  every rule, as a digest for an agent's context
+  check     every rule of layers and conventions, over the project or one file
   conventions  the structure, names, specs and calls the project's conventions ask for
   dead      the files, exports, types and dependencies nothing uses (prunr)
   decisions the architecture decisions of sugomi.json, and the rules that keep them
+  describe  the rules that apply to a path, and what each asks of it
   doctor    whether the config of sugomi.json means what you think, and whether its rules bite
   env       the environment variables the code reads and .env.example does not document
   explain   what a rule or a decision is for, what it governs and what it finds
+  hook      what an agent's hooks run (claude-code)
+  hooks     install the hooks of an agent that keep the rules (--claude-code)
   layers    the imports that go against the layers the project declares
   map       the module graph, as a Mermaid diagram kept in the docs
   mcp       the tools above for an agent, as an MCP server on stdio
+  scaffold  the shape a new file at a path must have
   schema    the JSON Schema of sugomi.json, the config of the commands
 
 Run sugomi <command> --help for the options of a command.";
@@ -28,8 +34,8 @@ pub fn run(
     args: &[String],
     root: &Path,
     color: bool,
-    out: &mut impl Write,
-    err: &mut impl Write,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
 ) -> u8 {
     match args {
         [arg] if arg == "--help" => {
@@ -50,6 +56,22 @@ pub fn run(
         }
         [command, args @ ..] if command == "doctor" => crate::doctor::run(args, root, out, err),
         [command, args @ ..] if command == "explain" => crate::explain::run(args, root, out, err),
+        [command, args @ ..] if command == "check" => {
+            crate::check::run(args, root, &mut std::io::stdin(), out, err)
+        }
+        [command, args @ ..] if command == "hook" => {
+            crate::hook::run(args, root, &mut std::io::stdin(), out, err)
+        }
+        [command, args @ ..] if command == "hooks" => crate::hook::hooks(args, root, out, err),
+        [command, args @ ..] if command == "describe" => {
+            crate::describe::describe(args, root, out, err)
+        }
+        [command, args @ ..] if command == "scaffold" => {
+            crate::describe::scaffold(args, root, out, err)
+        }
+        [command, args @ ..] if command == "agent-guide" => {
+            crate::describe::guide(args, root, out, err)
+        }
         [command, args @ ..] if command == "env" => envdrift::cli::run(args, root, color, out, err),
         [command, args @ ..] if command == "layers" => layers::cli::run(args, root, out, err),
         [command, args @ ..] if command == "map" => modmap::cli::run(args, root, out, err),
