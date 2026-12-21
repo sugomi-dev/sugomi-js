@@ -44,8 +44,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace
+
+  # macOS runners are scarce and queue for long: macOS is tested on main and on the release PR,
+  # where a skipped run still counts as passed for the required check.
+  test-macos:
+    name: Tests (macos-latest)
+    if: github.event_name == 'push' || startsWith(github.head_ref, 'release-please--')
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2

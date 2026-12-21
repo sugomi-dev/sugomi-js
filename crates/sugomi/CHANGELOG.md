@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.13.0](https://github.com/sugomi-dev/sugomi-js/compare/sugomi-v0.12.0...sugomi-v0.13.0) (2026-12-21)
+
+
+### ⚠ BREAKING CHANGES
+
+* **layers:** decisions, rule levels and the import rules of archwarden ([#143](https://github.com/sugomi-dev/sugomi-js/issues/143))
+* sugomi dead schema is now sugomi schema.
+
+### Features
+
+* **core:** the graph has the imports in JSDoc types and the line of each import ([#138](https://github.com/sugomi-dev/sugomi-js/issues/138)) ([c0d87c4](https://github.com/sugomi-dev/sugomi-js/commit/c0d87c443132ce3bdace6e1046538b4eccdd4482))
+* **layers:** decisions, rule levels and the import rules of archwarden ([#143](https://github.com/sugomi-dev/sugomi-js/issues/143)) ([f1e426d](https://github.com/sugomi-dev/sugomi-js/commit/f1e426d8e31e70506aff3f2746812832d3c7bf21))
+* **layers:** sugomi layers finds the imports that go against the layers of sugomi.json ([#139](https://github.com/sugomi-dev/sugomi-js/issues/139)) ([485376f](https://github.com/sugomi-dev/sugomi-js/commit/485376fd10562510dd8f9712c7904002a9fc0144))
+* sugomi check, claude code hooks, describe, scaffold and agent-guide ([#146](https://github.com/sugomi-dev/sugomi-js/issues/146)) ([a4940a7](https://github.com/sugomi-dev/sugomi-js/commit/a4940a769ba4995f516fa5ebe615084af95b02c2))
+* **sugomi:** the layers tool of sugomi mcp says what a file may import and why not ([#142](https://github.com/sugomi-dev/sugomi-js/issues/142)) ([72404da](https://github.com/sugomi-dev/sugomi-js/commit/72404da9c95560165d31080ad28382f2d93c1962))
+* the core reads each section of sugomi.json, and sugomi schema prints its schema ([#137](https://github.com/sugomi-dev/sugomi-js/issues/137)) ([cab58b4](https://github.com/sugomi-dev/sugomi-js/commit/cab58b46b91c920d77559c66cbc92e2eb71a57a7))
+
 ## [0.12.0](https://github.com/sugomi-dev/sugomi-js/compare/sugomi-v0.11.0...sugomi-v0.12.0) (2026-12-21)
 
 
