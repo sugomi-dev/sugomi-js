@@ -10,6 +10,7 @@ pub mod describe;
 pub mod doctor;
 pub mod explain;
 pub mod hook;
+pub mod html;
 pub mod impact;
 pub mod init;
 pub mod mcp;

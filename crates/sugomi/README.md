@@ -172,6 +172,17 @@ changes nothing when it refuses:
 - an import cannot be rewritten;
 - some files import a module named only at runtime (`--force` to move anyway).
 
+## A page for a human: `sugomi check --html`
+
+```sh
+sugomi check --html report.html
+```
+
+Besides its usual output, `check` writes one self-contained page with no script. It lists each
+rule (its kind, level, scope, why and decision, and how many findings it has), then the findings
+grouped by rule, the ones allowed on purpose, and what the baseline accepts. It shows what
+`check` decided and cannot change it. It is no contract: tools read `--json`.
+
 ## Does this folder have a reason to exist? `sugomi orphans`
 
 ```sh
