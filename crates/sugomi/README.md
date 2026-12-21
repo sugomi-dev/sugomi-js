@@ -172,6 +172,24 @@ changes nothing when it refuses:
 - an import cannot be rewritten;
 - some files import a module named only at runtime (`--force` to move anyway).
 
+## From JavaScript
+
+```js
+const sugomi = require("sugomi");
+
+const { findings } = await sugomi.check({ cwd: "path/to/project" });
+const before = await sugomi.check({ file: "src/ui/a.ts", text: next });
+const moved = await sugomi.impact("src/legacy/total.ts", "src/billing/total.ts");
+const { folders } = await sugomi.orphans({ glob: "src/**/shared/**" });
+```
+
+Each function runs the binary with `--json` and resolves to what it printed, so the API answers
+exactly what the CLI does. The functions are `check`, `impact`, `orphans`, `describe`,
+`scaffold`, `decisions` and `dead`. For any other command, `json(args)` returns its JSON and
+`run(args)` its exit code and output. Findings are no failure: a promise rejects only on a usage
+error or an invalid project, and the `Error` carries the exit code in `code`. Types ship with the
+package.
+
 ## A page for a human: `sugomi check --html`
 
 ```sh
