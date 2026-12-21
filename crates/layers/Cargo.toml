@@ -1,0 +1,18 @@
+[package]
+name = "layers"
+version = "0.1.0"
+edition.workspace = true
+description = "Checks that the imports of a JavaScript or TypeScript project follow its layers"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+globset.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sugomi-core.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
