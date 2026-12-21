@@ -62,6 +62,9 @@ pub struct Report {
     pub paths: Vec<GlobMatcher>,
     /// Only the findings in the files changed since this git ref.
     pub since: Option<String>,
+    /// The rules that ran, whose entries of the baseline that match nothing are reported as
+    /// gone; `None` to report none.
+    pub rules: Option<Vec<String>>,
 }
 
 /// The flags of a report, as `parse` reads them.
@@ -76,6 +79,7 @@ impl Report {
             level: None,
             paths: Vec::new(),
             since: None,
+            rules: None,
         };
         let mut formats = 0;
         let mut args = args.iter();
@@ -110,6 +114,18 @@ impl Report {
         findings: &[Finding],
         out: &mut dyn Write,
     ) -> Result<u8, String> {
+        // The baseline's findings are left out of everything, the exit code included.
+        let baseline = crate::baseline::load(root)?;
+        let all = findings;
+        let kept: Vec<Finding> = (all.iter())
+            .filter(|f| baseline.as_ref().is_none_or(|b| !b.accepts(f)))
+            .cloned()
+            .collect();
+        let findings = kept.as_slice();
+        let accepted = baseline.as_ref().map(|baseline| {
+            let gone = (self.rules.as_ref()).map(|rules| baseline.gone(all, rules));
+            (all.len() - findings.len(), gone)
+        });
         let failed = findings.iter().any(|f| f.level == Level::Error);
         let changed = match &self.since {
             Some(reference) => Some(crate::changes::since(root, reference)?),
@@ -128,10 +144,25 @@ impl Report {
         match self.format {
             Format::Human => human(&shown, out),
             Format::Json => {
-                let _ = writeln!(out, "{}", serde_json::json!({ "findings": shown }));
+                let mut json = serde_json::json!({ "findings": shown });
+                if let Some((accepted, gone)) = accepted {
+                    json["baseline"] = serde_json::json!({ "accepted": accepted, "gone": gone });
+                }
+                let _ = writeln!(out, "{json}");
             }
             Format::Github => github(&shown, out),
             Format::Summary => summary(&shown, out),
+        }
+        if let (Format::Human | Format::Summary, Some((accepted, gone))) = (self.format, accepted) {
+            let _ = match gone {
+                Some(gone) if gone > 0 => writeln!(
+                    out,
+                    "accepted by {}: {accepted}; {gone} no longer occur, run `sugomi baseline` \
+                     to update it",
+                    crate::baseline::FILE
+                ),
+                _ => writeln!(out, "accepted by {}: {accepted}", crate::baseline::FILE),
+            };
         }
         Ok(u8::from(failed))
     }
