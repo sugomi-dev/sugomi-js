@@ -1,4 +1,4 @@
 # commonjs-api
 
-<!-- modmap:start -->
-<!-- modmap:end -->
+<!-- sugomi:map:start -->
+<!-- sugomi:map:end -->

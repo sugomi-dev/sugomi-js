@@ -130,7 +130,7 @@ findings, and `2` when it cannot run.
 | `unused-catalog-entry` | A catalog of `pnpm-workspace.yaml` names a package no `package.json` takes. |
 | `optional-peer-import` | Warning: production code imports a package declared only as an optional peer dependency. |
 | `circular-import` | There is an import cycle. |
-| `unused-ignore` | A `prunr-ignore` comment that no longer ignores anything. |
+| `unused-ignore` | A `sugomi-ignore` comment that no longer ignores anything. |
 | `unresolved-require` | Warning: a `require` prunr cannot follow. |
 | `unparsed-file` | Warning: a file the graph reaches does not parse, so what it uses is unknown. |
 

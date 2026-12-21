@@ -4,7 +4,7 @@ For an export that is public API on purpose (used by whoever installs the packag
 by a plugin system), mark it in the code itself:
 
 ```js
-// prunr-ignore-next-line
+// sugomi-ignore-next-line
 export const register = () => {};
 
 /**
@@ -14,16 +14,16 @@ export const register = () => {};
 export function createClient() {}
 
 module.exports = {
-  // prunr-ignore-next-line: called by the scheduler
+  // sugomi-ignore-next-line: called by the scheduler
   hook() {},
 };
 ```
 
-- `// prunr-ignore-next-line` (or `/* ... */`, with a reason after it, if you want) ignores the
+- `// sugomi-ignore-next-line` (or `/* ... */`, with a reason after it, if you want) ignores the
   exports made on the next line: an `export` declaration, an `exports.x =`, a key of
   `module.exports = { ... }` or a static method.
 - The `@public` tag in a JSDoc comment does the same for the export it documents.
-- `/* prunr-ignore-file */` anywhere in the file keeps it out of `unused-file` and
+- `/* sugomi-ignore-file */` anywhere in the file keeps it out of `unused-file` and
   `unused-export`.
 
 An ignore comment that prevents no finding is `unused-ignore`, so they do not pile up: the export

@@ -18,7 +18,7 @@ cliente LSP mostra os achados como diagnósticos. No VS Code, uma extensão pequ
 - **Correções rápidas:** na linha de um achado, o editor oferece "Fix with prunr", que faz o que o
   `sugomi dead fix` faria só com aquele achado (tira o export ou o import, apaga o arquivo, edita o
   `package.json`), e, para um export, tipo ou arquivo sem uso, ignorá-lo com um comentário
-  `prunr-ignore-next-line` ou `prunr-ignore-file`. O que só os testes usam não tem correção, como
+  `sugomi-ignore-next-line` ou `sugomi-ignore-file`. O que só os testes usam não tem correção, como
   no `sugomi dead fix`.
 - **Ao passar o mouse:** sobre um arquivo, export ou dependência reportado, aparece o que o
   `sugomi dead why` diz dele: quem o usa, ou que ninguém usa.

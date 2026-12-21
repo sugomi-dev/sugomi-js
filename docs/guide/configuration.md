@@ -29,7 +29,7 @@ O que não tem equivalente (`project`, as outras opções dos plugins, um tipo d
 problema sem achado correspondente ou com severidade que não é texto, as `rules` de dentro de um
 pacote de `workspaces`) sai listado depois de `created sugomi.json from knip.json`, para você
 decidir: o prunr lê todo arquivo-fonte, e um arquivo de propósito sem uso pede um
-`// prunr-ignore-file`. Veja [Migrando do Knip](en/migrating-from-knip.md) (em inglês).
+`// sugomi-ignore-file`. Veja [Migrando do Knip](en/migrating-from-knip.md) (em inglês).
 
 ```json
 {

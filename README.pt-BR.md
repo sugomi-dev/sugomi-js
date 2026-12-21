@@ -132,7 +132,7 @@ rodar.
 | `unused-catalog-entry` | Um catálogo do `pnpm-workspace.yaml` tem um pacote que nenhum `package.json` pega. |
 | `optional-peer-import` | Aviso: código de produção importa um pacote declarado só como peer opcional. |
 | `circular-import` | Há um ciclo de imports. |
-| `unused-ignore` | Um comentário `prunr-ignore` que não ignora mais nada. |
+| `unused-ignore` | Um comentário `sugomi-ignore` que não ignora mais nada. |
 | `unresolved-require` | Aviso: um `require` que não dá para seguir. |
 | `unparsed-file` | Aviso: um arquivo que o grafo alcança não faz parse, então o que ele usa é desconhecido. |
 

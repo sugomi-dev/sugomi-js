@@ -1,5 +1,5 @@
-//! The diagrams in a Markdown file: what is between `<!-- modmap:start ... -->` and
-//! `<!-- modmap:end -->`, outside code blocks.
+//! The diagrams in a Markdown file: what is between `<!-- sugomi:map:start ... -->` and
+//! `<!-- sugomi:map:end -->`, outside code blocks.
 
 use crate::options::Options;
 
@@ -28,7 +28,7 @@ pub fn redraw(
         let number = index + 1;
         let trimmed = line.trim();
         if let Some(words) = trimmed
-            .strip_prefix("<!-- modmap:start")
+            .strip_prefix("<!-- sugomi:map:start")
             .and_then(|rest| rest.strip_suffix("-->"))
             .filter(|_| fence.is_none())
         {
@@ -79,8 +79,8 @@ pub fn redraw(
     }
 }
 
-const START: &str = "<!-- modmap:start -->";
-const END: &str = "<!-- modmap:end -->";
+const START: &str = "<!-- sugomi:map:start -->";
+const END: &str = "<!-- sugomi:map:end -->";
 
 #[cfg(test)]
 mod tests {
@@ -96,14 +96,14 @@ mod tests {
 
     #[test]
     fn each_diagram_is_drawn_between_its_markers() {
-        let text = "# App\n\n<!-- modmap:start -->\n<!-- modmap:end -->\n\nText.\n\n\
-                    <!-- modmap:start src --depth 1 -->\nold\n<!-- modmap:end -->\n";
+        let text = "# App\n\n<!-- sugomi:map:start -->\n<!-- sugomi:map:end -->\n\nText.\n\n\
+                    <!-- sugomi:map:start src --depth 1 -->\nold\n<!-- sugomi:map:end -->\n";
         let (drawn, blocks) = redraw(text, draw).unwrap();
         assert_eq!(
             drawn,
-            "# App\n\n<!-- modmap:start -->\n```mermaid\nflowchart LR\n  n0[\"\"]\n```\n\
-             <!-- modmap:end -->\n\nText.\n\n<!-- modmap:start src --depth 1 -->\n```mermaid\n\
-             flowchart LR\n  n0[\"src\"]\n```\n<!-- modmap:end -->\n"
+            "# App\n\n<!-- sugomi:map:start -->\n```mermaid\nflowchart LR\n  n0[\"\"]\n```\n\
+             <!-- sugomi:map:end -->\n\nText.\n\n<!-- sugomi:map:start src --depth 1 -->\n```mermaid\n\
+             flowchart LR\n  n0[\"src\"]\n```\n<!-- sugomi:map:end -->\n"
         );
         assert_eq!(blocks.len(), 2);
         assert_eq!((blocks[0].line, blocks[0].current), (3, false));
@@ -120,8 +120,14 @@ mod tests {
 
     #[test]
     fn markers_in_a_code_block_or_inside_a_line_are_no_diagram() {
-        let text = "```md\n<!-- modmap:start -->\n<!-- modmap:end -->\n```\n\
-                    Write `<!-- modmap:start -->` on a line.\n~~~\n<!-- modmap:end -->\n~~~\n";
+        let text = "```md\n<!-- sugomi:map:start -->\n<!-- sugomi:map:end -->\n```\n\
+                    Write `<!-- sugomi:map:start -->` on a line.\n~~~\n<!-- sugomi:map:end -->\n~~~\n";
+        assert_eq!(redraw(text, draw), Ok((text.to_string(), Vec::new())));
+    }
+
+    #[test]
+    fn the_markers_of_modmap_are_no_diagram() {
+        let text = "<!-- modmap:start -->\nold\n<!-- modmap:end -->\n";
         assert_eq!(redraw(text, draw), Ok((text.to_string(), Vec::new())));
     }
 
@@ -129,23 +135,23 @@ mod tests {
     fn a_wrong_marker_says_its_line() {
         let wrong = |text: &str| redraw(text, draw).unwrap_err();
         assert_eq!(
-            wrong("a\n<!-- modmap:start -->\nb\n"),
-            "line 2: <!-- modmap:start --> has no <!-- modmap:end --> after it"
+            wrong("a\n<!-- sugomi:map:start -->\nb\n"),
+            "line 2: <!-- sugomi:map:start --> has no <!-- sugomi:map:end --> after it"
         );
         assert_eq!(
-            wrong("<!-- modmap:end -->\n"),
-            "line 1: <!-- modmap:end --> has no <!-- modmap:start --> before it"
+            wrong("<!-- sugomi:map:end -->\n"),
+            "line 1: <!-- sugomi:map:end --> has no <!-- sugomi:map:start --> before it"
         );
         assert_eq!(
-            wrong("<!-- modmap:start -->\n<!-- modmap:start -->\n"),
-            "line 2: <!-- modmap:start --> inside the diagram of line 1"
+            wrong("<!-- sugomi:map:start -->\n<!-- sugomi:map:start -->\n"),
+            "line 2: <!-- sugomi:map:start --> inside the diagram of line 1"
         );
         assert_eq!(
-            wrong("<!-- modmap:start --depth x -->\n<!-- modmap:end -->\n"),
+            wrong("<!-- sugomi:map:start --depth x -->\n<!-- sugomi:map:end -->\n"),
             "line 1: --depth must be a whole number from 1: x"
         );
         assert_eq!(
-            wrong("\n<!-- modmap:start broken -->\n<!-- modmap:end -->\n"),
+            wrong("\n<!-- sugomi:map:start broken -->\n<!-- sugomi:map:end -->\n"),
             "line 2: no module to draw"
         );
     }

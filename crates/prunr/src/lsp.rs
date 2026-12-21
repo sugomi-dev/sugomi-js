@@ -174,8 +174,8 @@ impl Server<'_> {
             }));
         }
         let comment = match finding {
-            Finding::UnusedExport { .. } | Finding::UnusedType { .. } => "prunr-ignore-next-line",
-            Finding::UnusedFile { .. } => "prunr-ignore-file",
+            Finding::UnusedExport { .. } | Finding::UnusedType { .. } => "sugomi-ignore-next-line",
+            Finding::UnusedFile { .. } => "sugomi-ignore-file",
             _ => return actions,
         };
         let path = self.root.join(file);
@@ -622,13 +622,13 @@ mod tests {
                     }] }
                 },
                 {
-                    "title": "Ignore with prunr-ignore-next-line",
+                    "title": "Ignore with sugomi-ignore-next-line",
                     "kind": "quickfix",
                     "edit": { "documentChanges": [{
                         "textDocument": { "uri": a, "version": null },
                         "edits": [{
                             "range": range(1),
-                            "newText": "  // prunr-ignore-next-line\n"
+                            "newText": "  // sugomi-ignore-next-line\n"
                         }]
                     }] }
                 }
@@ -637,11 +637,11 @@ mod tests {
         assert_eq!(
             actions(3, "a.js", 2),
             json!([{
-                "title": "Ignore with prunr-ignore-next-line",
+                "title": "Ignore with sugomi-ignore-next-line",
                 "kind": "quickfix",
                 "edit": { "documentChanges": [{
                     "textDocument": { "uri": a, "version": null },
-                    "edits": [{ "range": range(2), "newText": "// prunr-ignore-next-line\n" }]
+                    "edits": [{ "range": range(2), "newText": "// sugomi-ignore-next-line\n" }]
                 }] }
             }]),
             "what only tests use has no fix: removing it breaks them"
@@ -656,11 +656,11 @@ mod tests {
                     "edit": { "documentChanges": [{ "kind": "delete", "uri": dead }] }
                 },
                 {
-                    "title": "Ignore with prunr-ignore-file",
+                    "title": "Ignore with sugomi-ignore-file",
                     "kind": "quickfix",
                     "edit": { "documentChanges": [{
                         "textDocument": { "uri": dead, "version": null },
-                        "edits": [{ "range": range(0), "newText": "// prunr-ignore-file\n" }]
+                        "edits": [{ "range": range(0), "newText": "// sugomi-ignore-file\n" }]
                     }] }
                 }
             ])

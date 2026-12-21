@@ -6,7 +6,7 @@ export function greet() {
 
 export const unusedConst = 1;
 
-// prunr-ignore-next-line
+// sugomi-ignore-next-line
 export const stillUsed = 2;
 
 const local = 3;

@@ -67,7 +67,7 @@ pub enum Finding {
         name: String,
         specifier: String,
     },
-    /// A `prunr-ignore-next-line` or `prunr-ignore-file` comment that keeps nothing from being
+    /// A `sugomi-ignore-next-line` or `sugomi-ignore-file` comment that keeps nothing from being
     /// reported: what it ignored is used now, or it is before no export.
     UnusedIgnore { file: FileId, line: u32 },
     /// Declared in `dependencies` or `devDependencies`, required by no file and run by no script.
