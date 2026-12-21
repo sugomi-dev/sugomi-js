@@ -293,9 +293,14 @@ hooks then leave out, saying how many they accepted and how many no longer occur
 | `archwarden describe`, `scaffold`, `agent-guide` | `sugomi describe`, `scaffold`, `agent-guide` |
 | `archwarden install-hooks --claude-code`     | `sugomi hooks install --claude-code`            |
 | `archwarden baseline`                        | `sugomi baseline`                               |
+| `archwarden decisions` (the pages of `.archwarden/decisions/`) | `sugomi decisions --write [<dir>]` (`--check` in CI) |
+| `archwarden mcp` and `hook claude-code` in a container | `sugomi mcp --host <dir>`; the hook reads the `cwd` of its payload |
 
 The rules of each module are flattened and the keys become camelCase; it checks that the result
 loads before it writes anything.
+
+`sugomi decisions --write` keeps what people wrote between the markers of a page, archwarden's
+included. To move the pages, `git mv .archwarden/decisions docs/decisions` and write them once.
 
 ## `sugomi hooks install --claude-code`
 
