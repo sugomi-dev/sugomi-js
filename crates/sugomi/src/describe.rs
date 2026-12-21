@@ -13,7 +13,8 @@ use crate::rules::{About, Rules};
 
 pub const DESCRIBE_USAGE: &str = "usage: sugomi describe <path> [--json] | sugomi describe --help";
 pub const SCAFFOLD_USAGE: &str = "usage: sugomi scaffold <path> [--json] | sugomi scaffold --help";
-pub const GUIDE_USAGE: &str = "usage: sugomi agent-guide [--json] | sugomi agent-guide --help";
+pub const GUIDE_USAGE: &str = "usage: sugomi agent-guide [--scope <dir>] [--kind <kinds>]... [--json] | \
+                                sugomi agent-guide --help";
 
 const DESCRIBE_HELP: &str = "sugomi describe says which rules of sugomi.json apply to a path, \
 which need not exist yet, and what each asks of it, with its why and the decision it keeps: \
@@ -25,7 +26,63 @@ the imports it may not have. It writes nothing.";
 
 const GUIDE_HELP: &str = "sugomi agent-guide prints every rule of sugomi.json as a short \
 Markdown digest for an agent's context (AGENTS.md, CLAUDE.md), with its why and decision; with \
---json, as data. Same config, same output.";
+--json, as data. Same config, same output.
+
+  --scope <dir>    only the rules that can fire in dir: on it, on a folder that holds it, or on
+                   something in it
+  --kind <kinds>   only these kinds, comma-separated and repeatable; import-boundary stands for
+                   forbid, allow and reaching, and import-cycle for cycles";
+
+/// The kinds of rule, layers' then conventions'.
+const KINDS: &[&str] = &[
+    "forbid",
+    "allow",
+    "reaching",
+    "cycles",
+    "structure",
+    "presence",
+    "spec-pair",
+    "naming",
+    "call-obligation",
+    "no-passthrough",
+    "chokepoint",
+    "pair",
+    "mirror",
+    "frontmatter",
+    "metadata",
+    "export-shape",
+    "frozen",
+    "call-matches-export",
+];
+
+/// The kinds a name given to --kind stands for: itself, or the kinds of an archwarden name.
+fn kinds_of(name: &str) -> Option<Vec<&'static str>> {
+    match name {
+        "import-boundary" => Some(vec!["forbid", "allow", "reaching"]),
+        "import-cycle" => Some(vec!["cycles"]),
+        _ => KINDS
+            .iter()
+            .find(|kind| **kind == name)
+            .map(|kind| vec![*kind]),
+    }
+}
+
+/// Whether a rule over `pattern` can fire in the folder `dir`: the pattern's folder, before its
+/// first wildcard, holds `dir` or is in it.
+fn reaches(pattern: &str, dir: &str) -> bool {
+    let literal = pattern
+        .split(['*', '?', '[', '{'])
+        .next()
+        .unwrap_or_default();
+    let literal = literal.trim_start_matches("./").trim_end_matches('/');
+    let within = |inner: &str, outer: &str| {
+        outer.is_empty()
+            || outer == "."
+            || inner == outer
+            || inner.starts_with(&format!("{outer}/"))
+    };
+    within(dir, literal) || within(literal, dir)
+}
 
 /// The keys `claims` and `deadline` ask for, as words: `: owner; stability one of a, b`.
 fn declaring(claims: &conventions::config::Claims, deadline: &[String]) -> String {
@@ -383,23 +440,51 @@ pub fn scaffold(args: &[String], root: &Path, out: &mut dyn Write, err: &mut dyn
 
 /// Runs `sugomi agent-guide <args>` in `root`; its exit code.
 pub fn guide(args: &[String], root: &Path, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let json = match args {
-        [] => false,
-        [arg] if arg == "--json" => true,
-        [arg] if arg == "--help" => {
-            let _ = writeln!(out, "{GUIDE_HELP}\n\n{GUIDE_USAGE}");
-            return 0;
-        }
-        _ => {
+    if args == ["--help"] {
+        let _ = writeln!(out, "{GUIDE_HELP}\n\n{GUIDE_USAGE}");
+        return 0;
+    }
+    let (mut json, mut scope, mut kinds) = (false, None, Vec::new());
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        let value = match arg.as_str() {
+            "--json" => {
+                json = true;
+                continue;
+            }
+            "--scope" | "--kind" => rest.next(),
+            _ => None,
+        };
+        let Some(value) = value else {
             let _ = writeln!(err, "{GUIDE_USAGE}");
             return 2;
+        };
+        if arg == "--scope" {
+            let dir = value.trim_start_matches("./").trim_end_matches('/');
+            scope = Some(dir.to_string());
+            continue;
         }
-    };
+        for name in value.split(',').map(str::trim) {
+            let Some(of) = kinds_of(name) else {
+                let known = format!("{}, import-boundary, import-cycle", KINDS.join(", "));
+                return fail(
+                    err,
+                    format!("no rule has the kind `{name}`; the kinds are {known}"),
+                );
+            };
+            kinds.extend(of);
+        }
+    }
     let rules = match Rules::load(root) {
         Ok(rules) => rules,
         Err(error) => return fail(err, error),
     };
-    let about = rules.about();
+    let mut about = rules.about();
+    about.retain(|rule| {
+        let in_scope = (scope.as_deref())
+            .is_none_or(|dir| rule.scope.iter().any(|pattern| reaches(pattern, dir)));
+        in_scope && (kinds.is_empty() || kinds.contains(&rule.kind))
+    });
     if json {
         let list: Vec<Value> = (about.iter())
             .map(|a| {

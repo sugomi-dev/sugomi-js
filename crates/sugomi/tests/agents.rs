@@ -936,3 +936,71 @@ fn a_hook_run_in_a_container_reads_the_host_path_from_the_cwd_of_the_payload() {
         "{answer}"
     );
 }
+
+#[test]
+fn agent_guide_takes_a_scope_and_kinds() {
+    let dir = fixture();
+    let root = dir.path();
+    let ids = |args: &[&str]| -> Vec<String> {
+        let mut args = args.to_vec();
+        args.push("--json");
+        let (code, out, err) = run(root, &args);
+        assert_eq!((code, err.as_str()), (0, ""), "{args:?}");
+        let answer: Value = serde_json::from_str(&out).unwrap();
+        (answer["rules"].as_array().unwrap().iter())
+            .map(|rule| rule["id"].as_str().unwrap().to_string())
+            .collect()
+    };
+    // What can fire in src/domain: the rules on it, on a folder that holds it, and on files in it.
+    assert_eq!(
+        ids(&["agent-guide", "--scope", "src/domain"]),
+        ["pure", "no-axios", "only-domain", "loops", "shape", "env"]
+    );
+    assert_eq!(ids(&["agent-guide", "--scope", "./src/lib/"]).len(), 7);
+    assert_eq!(
+        ids(&["agent-guide", "--kind", "cycles,presence"]),
+        ["loops", "lib-index"]
+    );
+    // archwarden's names of the kinds of layers.
+    assert_eq!(
+        ids(&[
+            "agent-guide",
+            "--kind",
+            "import-boundary",
+            "--kind",
+            "import-cycle"
+        ]),
+        ["pure", "no-axios", "only-domain", "no-reach", "loops"]
+    );
+    assert_eq!(
+        ids(&[
+            "agent-guide",
+            "--scope",
+            "src/domain",
+            "--kind",
+            "import-boundary"
+        ]),
+        ["pure", "no-axios", "only-domain"]
+    );
+    let (code, out, _) = run(
+        root,
+        &[
+            "agent-guide",
+            "--scope",
+            "src/controller",
+            "--kind",
+            "naming",
+        ],
+    );
+    assert_eq!(code, 0);
+    assert!(!out.contains("###"), "{out}");
+    let (code, _, err) = run(root, &["agent-guide", "--kind", "nope"]);
+    assert_eq!(code, 2);
+    assert!(
+        err.starts_with("error: no rule has the kind `nope`; the kinds are "),
+        "{err}"
+    );
+    for args in [&["agent-guide", "--scope"][..], &["agent-guide", "--kind"]] {
+        assert_eq!(run(root, args).0, 2, "{args:?}");
+    }
+}

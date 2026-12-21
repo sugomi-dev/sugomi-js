@@ -214,3 +214,37 @@ fn init_translates_the_baseline_of_archwarden() {
     std::fs::write(dir.path().join(".archwarden/baseline.json"), "nope").unwrap();
     assert_eq!(run(dir.path(), &["init", "--from", "archwarden"]).0, 2);
 }
+
+#[test]
+fn a_dry_run_says_what_the_baseline_would_accept_and_drop_and_writes_nothing() {
+    let dir = broken();
+    let root = dir.path();
+    let (code, out, _) = run(root, &["baseline", "--dry-run"]);
+    assert_eq!(code, 0);
+    assert!(
+        out.starts_with("sugomi.baseline.json would accept 2 findings, and drop 0:\n  + "),
+        "{out}"
+    );
+    assert!(!root.join("sugomi.baseline.json").exists());
+    run(root, &["baseline"]);
+    let (_, out, _) = run(root, &["baseline", "--dry-run"]);
+    assert_eq!(
+        out,
+        "sugomi.baseline.json would accept 2 findings, and drop 0: it is up to date.\n"
+    );
+    std::fs::write(
+        root.join("sugomi.baseline.json"),
+        r#"{ "accepted": [{ "rule": "gone", "file": "x.ts" }] }"#,
+    )
+    .unwrap();
+    let (_, out, _) = run(root, &["baseline", "--dry-run"]);
+    assert!(
+        out.starts_with("sugomi.baseline.json would accept 2 findings, and drop 1:\n"),
+        "{out}"
+    );
+    assert!(out.ends_with("  - gone x.ts\n"), "{out}");
+    assert_eq!(
+        std::fs::read_to_string(root.join("sugomi.baseline.json")).unwrap(),
+        r#"{ "accepted": [{ "rule": "gone", "file": "x.ts" }] }"#
+    );
+}
