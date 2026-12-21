@@ -10,6 +10,7 @@ pub fn json_schema() -> String {
     let layers = generator.subschema_for::<layers::config::Config>();
     let conventions = generator.subschema_for::<conventions::config::Config>();
     let decisions = generator.subschema_for::<Vec<sugomi_core::decisions::Decision>>();
+    let governance = generator.subschema_for::<crate::rules::Governance>();
     let schema = serde_json::json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "sugomi.json",
@@ -29,6 +30,7 @@ pub fn json_schema() -> String {
             },
             "conventions": conventions,
             "decisions": decisions,
+            "governance": governance,
             "dead": dead,
             "layers": layers
         },

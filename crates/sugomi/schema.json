@@ -31,6 +31,9 @@
         "$ref": "#/$defs/Decision"
       }
     },
+    "governance": {
+      "$ref": "#/$defs/Governance"
+    },
     "dead": {
       "$ref": "#/$defs/Config"
     },
@@ -2027,6 +2030,37 @@
         "whyNot"
       ],
       "description": "An option a decision rejected."
+    },
+    "Governance": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Mode"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "$ref": "#/$defs/Mode"
+            },
+            "level": {
+              "$ref": "#/$defs/Level",
+              "default": "error"
+            }
+          },
+          "required": [
+            "mode"
+          ]
+        }
+      ],
+      "description": "The `governance` of `sugomi.json`: `\"closed\"` makes each source no rule governs (and nothing\nignores) a finding of the rule `governance`; the long form gives those findings a level, so\na project can watch the number fall before it gates on it. A preset cannot set it."
+    },
+    "Mode": {
+      "type": "string",
+      "enum": [
+        "open",
+        "closed"
+      ],
+      "description": "Whether every source must be some rule's responsibility: `closed`, or `open` (the default)."
     }
   }
 }

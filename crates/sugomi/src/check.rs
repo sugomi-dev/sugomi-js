@@ -132,7 +132,11 @@ pub fn run(
     let checked = rules.and_then(|rules| match &target {
         None => {
             // Over the whole project, an entry of the baseline no finding matches is gone.
-            report.rules = Some(rules.about().iter().map(|r| r.id.to_string()).collect());
+            let mut ids: Vec<String> = rules.about().iter().map(|r| r.id.to_string()).collect();
+            if rules.governance.is_some() {
+                ids.push(crate::rules::GOVERNANCE.into());
+            }
+            report.rules = Some(ids);
             Ok(Checked {
                 findings: rules.findings(root)?,
                 unresolved: Vec::new(),

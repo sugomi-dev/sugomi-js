@@ -172,6 +172,20 @@ changes nothing when it refuses:
 - an import cannot be rewritten;
 - some files import a module named only at runtime (`--force` to move anyway).
 
+## Governance: is every file some rule's responsibility?
+
+```json
+{ "governance": "closed" }
+{ "governance": { "mode": "closed", "level": "warn" } }
+```
+
+With governance closed, `sugomi check` reports each source that no rule governs under the rule
+`governance`. A rule governs a file when the file is in `from` of a layers rule, a layer of
+`order` or the `roots` of `cycles`, or in a folder the `roots` of a conventions rule hold. An
+`ignore` then means *deliberately outside the architecture*. The long form gives the findings
+a level, so a project can watch the number fall in CI before it gates on it; `sugomi baseline`
+is the other way in. A preset cannot set it, and no rule may take the id `governance`.
+
 ## Presets: `extends`
 
 A `sugomi.json` can build on presets, shared by the projects of a team:

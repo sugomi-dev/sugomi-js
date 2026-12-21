@@ -1222,6 +1222,7 @@ dependencies = [
  "prunr",
  "regex",
  "schemars",
+ "serde",
  "serde_json",
  "sugomi-core",
  "tempfile",

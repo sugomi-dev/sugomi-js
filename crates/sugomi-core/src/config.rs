@@ -55,6 +55,10 @@ fn read(path: &Path, seen: &mut Vec<PathBuf>) -> Result<Object, Error> {
     let serde_json::Value::Object(mut config) = file else {
         return Err(Error::Invalid("expected an object".into()));
     };
+    // Closing the architecture is about the files of this tree, which no preset has seen.
+    if !seen.is_empty() {
+        config.remove("governance");
+    }
     let extends = match config.remove("extends") {
         None => Vec::new(),
         Some(serde_json::Value::String(one)) => vec![one],
