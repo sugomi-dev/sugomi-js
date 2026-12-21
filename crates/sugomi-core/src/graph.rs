@@ -38,13 +38,29 @@ impl Graph {
     /// declaration files, `node_modules` and what the ignore files leave out. An import of a
     /// file that is no source under `root` (JSON, a file above it) and of a builtin is left out.
     pub fn load(root: &Path) -> Self {
+        Self::load_with(root, &[])
+    }
+
+    /// The graph of the sources under `root`, as it would be with each of `planted` (a path
+    /// relative to the root, and its text) written: what a hook asks before the write lands.
+    pub fn load_with(root: &Path, planted: &[(String, String)]) -> Self {
         let root = canonical(root);
-        let walked = crate::walk::files(&root);
+        let mut walked = crate::walk::files(&root);
+        for (name, _) in planted {
+            let path = root.join(name);
+            if !walked.contains(&path) {
+                walked.push(path);
+            }
+        }
         let sources: BTreeMap<PathBuf, String> = walked
             .iter()
             .filter(|path| is_source(path))
             .map(|path| {
-                let path = canonical(path);
+                // A planted file need not exist yet, and its folder neither.
+                let path = match path.exists() {
+                    true => canonical(path),
+                    false => path.clone(),
+                };
                 let name = path
                     .strip_prefix(&root)
                     .expect("walked files are under the root")
@@ -58,7 +74,10 @@ impl Graph {
         let read: Vec<(String, Result<Module, String>)> = sources
             .par_iter()
             .map(|(path, name)| {
-                let source = std::fs::read_to_string(path).unwrap_or_default();
+                let source = match planted.iter().find(|(planted, _)| planted == name) {
+                    Some((_, text)) => text.clone(),
+                    None => std::fs::read_to_string(path).unwrap_or_default(),
+                };
                 let imports = crate::parse::parse(&source, path, |_, semantic| {
                     crate::imports::imports(semantic)
                 });
@@ -128,6 +147,37 @@ mod tests {
             std::fs::write(path, source).unwrap();
         }
         dir
+    }
+
+    #[test]
+    fn a_planted_text_stands_for_the_file_new_or_not() {
+        let dir = project(&[
+            ("src/a.ts", "import './b';"),
+            ("src/b.ts", ""),
+            ("src/c.ts", ""),
+        ]);
+        let planted = [
+            ("src/a.ts".to_string(), "import './c';".to_string()),
+            (
+                "src/new/d.ts".to_string(),
+                "import '../b';\nimport 'axios';".to_string(),
+            ),
+        ];
+        let graph = Graph::load_with(dir.path(), &planted);
+        let imports = |file: &str| {
+            graph.modules[file]
+                .imports
+                .keys()
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(imports("src/a.ts"), ["src/c.ts"]);
+        assert_eq!(imports("src/new/d.ts"), ["src/b.ts"]);
+        assert_eq!(
+            graph.modules["src/new/d.ts"].package_imports["axios"],
+            (2, false)
+        );
+        assert!(!dir.path().join("src/new").exists());
     }
 
     #[test]
