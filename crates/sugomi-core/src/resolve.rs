@@ -1,5 +1,6 @@
 //! Where a `require()` specifier points: a file, a package, or a Node.js builtin.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,6 +18,7 @@ pub struct Resolver {
     /// The same resolver without `tsconfig.json`: for when one cannot be loaded (it extends a
     /// package that is not installed), which would otherwise leave every specifier unresolved.
     plain: oxc_resolver::Resolver,
+    workspaces: BTreeMap<String, PathBuf>,
 }
 
 impl Default for Resolver {
@@ -47,6 +49,7 @@ impl Default for Resolver {
         Self {
             inner: oxc_resolver::Resolver::new(options),
             plain: oxc_resolver::Resolver::new(plain),
+            workspaces: BTreeMap::new(),
         }
     }
 }
@@ -54,6 +57,13 @@ impl Default for Resolver {
 impl Resolver {
     /// Resolves `specifier` as Node.js (and TypeScript, for `paths`) would from the file `from`.
     /// A bare specifier is a package unless it resolves to a file outside `node_modules`.
+    /// The packages of the repository, by name, with their directories: a specifier that names
+    /// one resolves to its files when no `node_modules` links it (a checkout not installed).
+    pub fn with_workspaces(mut self, packages: BTreeMap<String, PathBuf>) -> Self {
+        self.workspaces = packages;
+        self
+    }
+
     pub fn resolve(&self, from: &Path, specifier: &str) -> Target {
         // `/x` is a path on every system, even where an absolute path needs a drive (Windows).
         let local = specifier.starts_with(['.', '#', '/']) || Path::new(specifier).is_absolute();
@@ -94,8 +104,29 @@ impl Resolver {
                 Target::File(canonical(resolution.path()))
             }
             _ if local => Target::Unresolved,
-            _ => Target::Package(package_name(specifier).to_string()),
+            _ => self
+                .workspace_file(specifier)
+                .map(Target::File)
+                .unwrap_or_else(|| Target::Package(package_name(specifier).to_string())),
         }
+    }
+
+    /// The file of a package of the repository that `specifier` names, as the package would
+    /// resolve it once installed: from its own folder, which reads its `exports`, and else by its
+    /// path in the folder (its `main`, a file, its `index`).
+    fn workspace_file(&self, specifier: &str) -> Option<PathBuf> {
+        let name = package_name(specifier);
+        let dir = self.workspaces.get(name)?;
+        let manifest = dir.join("package.json");
+        let in_package = dir.join(specifier[name.len()..].trim_start_matches('/'));
+        self.inner
+            .resolve_file(&manifest, specifier)
+            .or_else(|_| {
+                self.inner
+                    .resolve_file(&manifest, &in_package.to_string_lossy())
+            })
+            .ok()
+            .map(|resolution| canonical(resolution.path()))
     }
 }
 
@@ -283,6 +314,81 @@ mod tests {
         assert_eq!(
             resolver.resolve(&root.join("content/page.mdx"), "@/components/missing"),
             Target::Package("@/components".into())
+        );
+    }
+
+    /// A monorepo whose packages are not installed: no `node_modules` links them.
+    fn monorepo() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        for (path, content) in [
+            ("apps/web/index.ts", ""),
+            (
+                "packages/ui/package.json",
+                r#"{ "name": "@acme/ui", "exports": { ".": "./src/index.ts", "./button": "./src/button.ts" } }"#,
+            ),
+            ("packages/ui/src/index.ts", ""),
+            ("packages/ui/src/button.ts", ""),
+            (
+                "packages/lib/package.json",
+                r#"{ "name": "@acme/lib", "main": "./src/main.ts" }"#,
+            ),
+            ("packages/lib/src/main.ts", ""),
+            ("packages/lib/src/util.ts", ""),
+            ("packages/plain/package.json", r#"{ "name": "plain" }"#),
+            ("packages/plain/index.js", ""),
+        ] {
+            let path = dir.path().join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, content).unwrap();
+        }
+        dir
+    }
+
+    fn workspaces(root: &Path) -> BTreeMap<String, PathBuf> {
+        [
+            ("@acme/ui", "packages/ui"),
+            ("@acme/lib", "packages/lib"),
+            ("plain", "packages/plain"),
+        ]
+        .into_iter()
+        .map(|(name, dir)| (name.to_string(), root.join(dir)))
+        .collect()
+    }
+
+    #[test]
+    fn a_package_of_the_repository_resolves_to_its_files_though_not_installed() {
+        let dir = monorepo();
+        let root = dir.path();
+        let resolver = Resolver::default().with_workspaces(workspaces(root));
+        let resolve = |specifier| resolver.resolve(&root.join("apps/web/index.ts"), specifier);
+        // Its `exports`, as Node.js would read them once installed.
+        assert_eq!(resolve("@acme/ui"), file(root, "packages/ui/src/index.ts"));
+        assert_eq!(
+            resolve("@acme/ui/button"),
+            file(root, "packages/ui/src/button.ts")
+        );
+        // Without `exports`: its `main`, any file by its path, and else its `index`.
+        assert_eq!(resolve("@acme/lib"), file(root, "packages/lib/src/main.ts"));
+        assert_eq!(
+            resolve("@acme/lib/src/util"),
+            file(root, "packages/lib/src/util.ts")
+        );
+        assert_eq!(resolve("plain"), file(root, "packages/plain/index.js"));
+        // A file it does not have, and a package that is not one of the repository's.
+        assert_eq!(
+            resolve("@acme/lib/missing"),
+            Target::Package("@acme/lib".into())
+        );
+        assert_eq!(resolve("lodash"), Target::Package("lodash".into()));
+    }
+
+    #[test]
+    fn without_its_workspaces_a_package_of_the_repository_is_a_package() {
+        let dir = monorepo();
+        let root = dir.path();
+        assert_eq!(
+            Resolver::default().resolve(&root.join("apps/web/index.ts"), "@acme/ui"),
+            Target::Package("@acme/ui".into())
         );
     }
 

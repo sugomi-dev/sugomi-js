@@ -34,11 +34,12 @@ impl Graph {
     /// file that is no source under `root` (JSON, a file above it) and of a builtin is left out.
     pub fn load(root: &Path) -> Self {
         let root = canonical(root);
-        let sources: BTreeMap<PathBuf, String> = crate::walk::files(&root)
-            .into_iter()
+        let walked = crate::walk::files(&root);
+        let sources: BTreeMap<PathBuf, String> = walked
+            .iter()
             .filter(|path| is_source(path))
             .map(|path| {
-                let path = canonical(&path);
+                let path = canonical(path);
                 let name = path
                     .strip_prefix(&root)
                     .expect("walked files are under the root")
@@ -47,7 +48,8 @@ impl Graph {
                 (path, name)
             })
             .collect();
-        let resolver = Resolver::default();
+        let resolver =
+            Resolver::default().with_workspaces(crate::workspaces::packages(&root, &walked));
         let read: Vec<(String, Result<Module, String>)> = sources
             .par_iter()
             .map(|(path, name)| {
@@ -146,6 +148,34 @@ mod tests {
         );
         assert_eq!(db.packages, BTreeSet::from(["pg".to_string()]));
         assert!(graph.broken.is_empty());
+    }
+
+    #[test]
+    fn a_package_of_the_repository_imported_by_its_name_is_a_source_though_not_installed() {
+        // A pnpm monorepo checked out without `pnpm install`: no `node_modules` links its packages.
+        let dir = project(&[
+            (
+                "pnpm-workspace.yaml",
+                "packages:\n  - apps/*\n  - packages/*\n",
+            ),
+            ("apps/api/package.json", r#"{ "name": "@acme/api" }"#),
+            (
+                "apps/api/src/index.ts",
+                "import { pay } from '@acme/billing/src/pay';\nimport { ui } from '@acme/ui';",
+            ),
+            (
+                "packages/billing/package.json",
+                r#"{ "name": "@acme/billing" }"#,
+            ),
+            ("packages/billing/src/pay.ts", "export const pay = 1;"),
+        ]);
+        let graph = Graph::load(dir.path());
+        let api = &graph.modules["apps/api/src/index.ts"];
+        assert_eq!(
+            api.imports,
+            BTreeMap::from([("packages/billing/src/pay.ts".to_string(), false)])
+        );
+        assert_eq!(api.packages, BTreeSet::from(["@acme/ui".to_string()]));
     }
 
     #[test]

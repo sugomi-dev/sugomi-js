@@ -1,7 +1,7 @@
 //! Monorepos: the packages a repository declares, whatever tool declares them.
 
-use std::collections::BTreeSet;
-use std::path::Path;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
@@ -11,7 +11,7 @@ use serde_json::Value;
 /// Each tool's declaration adds up: `workspaces` in `package.json` (npm, yarn, bun),
 /// `pnpm-workspace.yaml`, `lerna.json`, `rush.json`, and the folders with an nx `project.json`.
 /// turbo uses the package manager's. A file that does not parse adds nothing.
-pub fn discover(root: &Path, files: &[std::path::PathBuf]) -> Vec<String> {
+pub fn discover(root: &Path, files: &[PathBuf]) -> Vec<String> {
     let mut patterns: Vec<String> = Vec::new();
     let manifest = read_json(root, "package.json");
     let workspaces = &manifest["workspaces"];
@@ -64,6 +64,20 @@ pub fn discover(root: &Path, files: &[std::path::PathBuf]) -> Vec<String> {
         }
     }
     found.into_iter().collect()
+}
+
+/// The packages of the repository that have a name, by it, with their folders: what a
+/// `node_modules` would link once installed.
+pub fn packages(root: &Path, files: &[PathBuf]) -> BTreeMap<String, PathBuf> {
+    discover(root, files)
+        .into_iter()
+        .filter_map(|dir| {
+            let name = read_json(&root.join(&dir), "package.json")["name"]
+                .as_str()?
+                .to_string();
+            Some((name, root.join(dir)))
+        })
+        .collect()
 }
 
 fn read_json(root: &Path, name: &str) -> Value {
@@ -204,6 +218,28 @@ mod tests {
 
     fn dirs(items: &[&str]) -> Vec<String> {
         items.iter().map(|item| item.to_string()).collect()
+    }
+
+    #[test]
+    fn the_packages_are_their_names_with_their_folders() {
+        let mut files = PACKAGES.to_vec();
+        files.push((
+            "package.json",
+            r#"{ "workspaces": ["packages/*", "apps/*"] }"#,
+        ));
+        // A package without a name cannot be imported by one, and a broken manifest names none.
+        files.push(("packages/anonymous/package.json", "{}"));
+        files.push(("packages/broken/package.json", "{ nope"));
+        let dir = repository(&files);
+        let root = dir.path();
+        assert_eq!(
+            packages(root, &crate::walk::files(root)),
+            BTreeMap::from([
+                ("a".to_string(), root.join("packages/a")),
+                ("b".to_string(), root.join("packages/b")),
+                ("web".to_string(), root.join("apps/web")),
+            ])
+        );
     }
 
     #[test]
