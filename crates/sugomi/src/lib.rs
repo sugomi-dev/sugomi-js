@@ -3,3 +3,4 @@
 
 pub mod affected;
 pub mod cli;
+pub mod mcp;

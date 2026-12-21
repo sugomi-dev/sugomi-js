@@ -1,0 +1,360 @@
+//! `sugomi mcp`: the tools of sugomi as a Model Context Protocol server, on stdio.
+
+use std::io::{BufRead, BufReader, Write};
+use std::path::Path;
+use std::process::{Command, Stdio};
+
+use serde_json::{Value, json};
+
+/// The responses of the server in `root` to `messages`, one JSON-RPC message a line.
+fn serve(root: &Path, messages: &[Value]) -> Vec<Value> {
+    let input: String = messages.iter().map(|m| format!("{m}\n")).collect();
+    let mut output = Vec::new();
+    sugomi::mcp::serve(root, input.as_bytes(), &mut output);
+    String::from_utf8(output)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+
+/// The response of the server in `root` to one request.
+fn request(root: &Path, method: &str, params: Value) -> Value {
+    let responses = serve(
+        root,
+        &[json!({"jsonrpc": "2.0", "id": 7, "method": method, "params": params})],
+    );
+    assert_eq!(responses.len(), 1, "{responses:?}");
+    assert_eq!(responses[0]["id"], 7);
+    assert_eq!(responses[0]["jsonrpc"], "2.0");
+    responses[0].clone()
+}
+
+/// The result of calling the tool `name` with `arguments`: its text, and whether it is an error.
+fn call(root: &Path, name: &str, arguments: Value) -> (String, bool) {
+    let response = request(
+        root,
+        "tools/call",
+        json!({"name": name, "arguments": arguments}),
+    );
+    let result = &response["result"];
+    let content = result["content"].as_array().unwrap();
+    assert_eq!(content.len(), 1, "{result}");
+    assert_eq!(content[0]["type"], "text");
+    (
+        content[0]["text"].as_str().unwrap().to_string(),
+        result["isError"].as_bool().unwrap_or(false),
+    )
+}
+
+/// A small CommonJS and TypeScript project, with a config of prunr and a .env.example.
+fn project() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    for (path, source) in [
+        (
+            "package.json",
+            r#"{ "name": "app", "dependencies": { "lodash": "1" } }"#,
+        ),
+        (
+            "prunr.json",
+            r#"{ "entries": { "production": ["src/index.js"] } }"#,
+        ),
+        (".env.example", "DATABASE_URL=\nLEGACY_KEY=\n"),
+        (
+            "src/index.js",
+            "const db = require('./db');\nrequire('lodash');\nrequire('./gone');\n\
+             module.exports = db;\n",
+        ),
+        (
+            "src/db.js",
+            "module.exports = { url: process.env.DATABASE_URL };\n",
+        ),
+        ("src/orphan.js", "module.exports = 1;\n"),
+        ("src/types.ts", "export type Id = number;\n"),
+        (
+            "src/user.ts",
+            "import type { Id } from './types';\nexport const id: Id = 1;\n",
+        ),
+        ("test/db.test.js", "require('../src/db');\n"),
+    ] {
+        let path = dir.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, source).unwrap();
+    }
+    dir
+}
+
+#[test]
+fn initialize_agrees_on_a_version_and_teaches_the_agent_when_to_use_sugomi() {
+    let dir = project();
+    let response = request(
+        dir.path(),
+        "initialize",
+        json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}),
+    );
+    let result = &response["result"];
+    assert_eq!(result["protocolVersion"], "2025-06-18");
+    assert_eq!(result["serverInfo"]["name"], "sugomi");
+    assert_eq!(result["serverInfo"]["version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(result["capabilities"], json!({"tools": {}}));
+    let instructions = result["instructions"].as_str().unwrap();
+    for tool in [
+        "importers",
+        "imports",
+        "affected",
+        "why",
+        "dead",
+        "env",
+        "map",
+    ] {
+        assert!(
+            instructions.contains(&format!("`{tool}`")),
+            "{tool}: {instructions}"
+        );
+    }
+    assert!(instructions.contains("grep"), "{instructions}");
+
+    // A version it does not know is answered with the latest it does.
+    let response = request(
+        dir.path(),
+        "initialize",
+        json!({"protocolVersion": "1999-01-01", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}),
+    );
+    assert_eq!(
+        response["result"]["protocolVersion"],
+        sugomi::mcp::PROTOCOL_VERSIONS[0]
+    );
+}
+
+#[test]
+fn notifications_get_no_answer_and_wrong_messages_get_a_json_rpc_error() {
+    let dir = project();
+    let responses = serve(
+        dir.path(),
+        &[
+            json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+            json!({"jsonrpc": "2.0", "id": 1, "method": "ping"}),
+            json!({"jsonrpc": "2.0", "id": "two", "method": "resources/list"}),
+            json!([1, 2]),
+        ],
+    );
+    assert_eq!(
+        responses,
+        [
+            json!({"jsonrpc": "2.0", "id": 1, "result": {}}),
+            json!({"jsonrpc": "2.0", "id": "two", "error": {"code": -32601, "message": "no method resources/list"}}),
+            json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32600, "message": "a message is a JSON object"}}),
+        ]
+    );
+    let mut output = Vec::new();
+    sugomi::mcp::serve(dir.path(), "not json\n\n".as_bytes(), &mut output);
+    let response: Value = serde_json::from_slice(&output).unwrap();
+    assert_eq!(response["error"]["code"], -32700);
+    assert_eq!(response["id"], Value::Null);
+}
+
+#[test]
+fn every_tool_says_when_to_use_it_takes_an_object_and_only_reads() {
+    let dir = project();
+    let response = request(dir.path(), "tools/list", json!({}));
+    let tools = response["result"]["tools"].as_array().unwrap();
+    let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
+    assert_eq!(
+        names,
+        [
+            "importers",
+            "imports",
+            "affected",
+            "why",
+            "dead",
+            "env",
+            "map"
+        ]
+    );
+    for tool in tools {
+        let description = tool["description"].as_str().unwrap();
+        assert!(description.contains("Use "), "{description}");
+        assert_eq!(tool["inputSchema"]["type"], "object", "{tool}");
+        assert_eq!(tool["annotations"]["readOnlyHint"], true, "{tool}");
+    }
+}
+
+#[test]
+fn importers_and_imports_are_the_edges_of_a_file() {
+    let dir = project();
+    let (text, error) = call(dir.path(), "importers", json!({"file": "./src/db.js"}));
+    assert!(!error);
+    assert_eq!(
+        serde_json::from_str::<Value>(&text).unwrap(),
+        json!({"file": "src/db.js", "importers": [
+            {"file": "src/index.js", "typesOnly": false},
+            {"file": "test/db.test.js", "typesOnly": false},
+        ]})
+    );
+    let (text, _) = call(dir.path(), "importers", json!({"file": "src\\types.ts"}));
+    assert_eq!(
+        serde_json::from_str::<Value>(&text).unwrap()["importers"],
+        json!([{"file": "src/user.ts", "typesOnly": true}])
+    );
+    let (text, error) = call(dir.path(), "imports", json!({"file": "src/index.js"}));
+    assert!(!error);
+    assert_eq!(
+        serde_json::from_str::<Value>(&text).unwrap(),
+        json!({
+            "file": "src/index.js",
+            "imports": [{"file": "src/db.js", "typesOnly": false}],
+            "packages": ["lodash"],
+            "unresolved": ["./gone"],
+        })
+    );
+}
+
+#[test]
+fn a_file_that_is_no_source_says_how_to_name_one() {
+    let dir = project();
+    for tool in ["importers", "imports"] {
+        let (text, error) = call(dir.path(), tool, json!({"file": "src/nope.js"}));
+        assert!(error);
+        assert_eq!(
+            text,
+            "src/nope.js is no JavaScript or TypeScript source of the project. Name a file by its \
+             path from the root of the project, such as src/index.js."
+        );
+        let (text, error) = call(dir.path(), tool, json!({}));
+        assert!(error);
+        assert_eq!(text, "file: a path from the root of the project is needed");
+    }
+}
+
+#[test]
+fn affected_lists_what_a_change_reaches() {
+    let dir = project();
+    let (text, error) = call(
+        dir.path(),
+        "affected",
+        json!({"files": ["src/db.js", "README.md"]}),
+    );
+    assert!(!error, "{text}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&text).unwrap(),
+        json!({"changed": ["src/db.js"], "unknown": ["README.md"], "affected": ["src/db.js", "src/index.js", "test/db.test.js"]})
+    );
+    let (text, _) = call(
+        dir.path(),
+        "affected",
+        json!({"files": ["src/db.js"], "tests": true}),
+    );
+    assert_eq!(
+        serde_json::from_str::<Value>(&text).unwrap()["affected"],
+        json!(["test/db.test.js"])
+    );
+    let (text, error) = call(dir.path(), "affected", json!({}));
+    assert!(error);
+    assert_eq!(text, "files or since: name the changed files, or a git ref");
+    let (text, error) = call(dir.path(), "affected", json!({"since": "--output=x"}));
+    assert!(error);
+    assert_eq!(text, "since: a git ref does not start with -");
+    let (text, error) = call(dir.path(), "affected", json!({"since": "main"}));
+    assert!(error);
+    assert!(text.starts_with("sugomi affected: "), "{text}");
+}
+
+#[test]
+fn why_dead_env_and_map_answer_as_their_commands() {
+    let dir = project();
+    let (text, error) = call(dir.path(), "why", json!({"target": "src/db.js"}));
+    assert!(!error);
+    assert!(
+        text.starts_with("src/db.js is used in production:"),
+        "{text}"
+    );
+    let (text, error) = call(dir.path(), "why", json!({}));
+    assert!(error);
+    assert_eq!(text, "target: a file, file:export or package is needed");
+
+    let (text, error) = call(dir.path(), "dead", json!({}));
+    assert!(!error, "{text}");
+    let findings = serde_json::from_str::<Value>(&text).unwrap();
+    assert!(
+        findings["findings"]
+            .as_array()
+            .unwrap()
+            .contains(&json!({"kind": "unused-file", "file": "src/orphan.js"})),
+        "{findings}"
+    );
+    assert!(!text.contains('\n'), "compact JSON: {text}");
+    let (production, _) = call(dir.path(), "dead", json!({"production": true}));
+    assert_ne!(production, text);
+
+    let (text, error) = call(dir.path(), "env", json!({}));
+    assert!(!error, "{text}");
+    let drift = serde_json::from_str::<Value>(&text).unwrap();
+    assert_eq!(drift["examples"][0]["orphans"][0]["name"], "LEGACY_KEY");
+    let (text, error) = call(dir.path(), "env", json!({"example": "nope.env"}));
+    assert!(error);
+    assert!(text.starts_with("sugomi env: "), "{text}");
+
+    let (text, error) = call(dir.path(), "map", json!({}));
+    assert!(!error, "{text}");
+    assert!(text.starts_with("flowchart"), "{text}");
+    let (folder, _) = call(dir.path(), "map", json!({"folder": "src", "depth": 1}));
+    assert!(folder.starts_with("flowchart"), "{folder}");
+    assert_ne!(folder, text);
+}
+
+#[test]
+fn a_command_that_cannot_run_is_an_error_of_the_tool() {
+    let dir = tempfile::tempdir().unwrap();
+    let (text, error) = call(dir.path(), "dead", json!({}));
+    assert!(error);
+    assert!(text.contains("`sugomi dead init` creates one"), "{text}");
+}
+
+#[test]
+fn an_unknown_tool_or_call_is_a_json_rpc_error() {
+    let dir = project();
+    let response = request(dir.path(), "tools/call", json!({"name": "nope"}));
+    assert_eq!(
+        response["error"],
+        json!({"code": -32602, "message": "no tool nope"})
+    );
+    let response = request(dir.path(), "tools/call", json!({}));
+    assert_eq!(
+        response["error"],
+        json!({"code": -32602, "message": "no tool "})
+    );
+}
+
+#[test]
+fn sugomi_mcp_serves_on_stdio_until_its_input_ends() {
+    let dir = project();
+    let (code, out, err) = {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let args = ["mcp".to_string(), "--nope".to_string()];
+        let code = sugomi::cli::run(&args, dir.path(), false, &mut out, &mut err);
+        (code, out, String::from_utf8(err).unwrap())
+    };
+    assert_eq!((code, out.len()), (2, 0));
+    assert_eq!(err, format!("{}\n", sugomi::mcp::USAGE));
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_sugomi"))
+        .arg("mcp")
+        .current_dir(dir.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    writeln!(
+        stdin,
+        "{}",
+        json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "importers", "arguments": {"file": "src/db.js"}}})
+    )
+    .unwrap();
+    drop(stdin);
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let response: Value = serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
+    assert_eq!(response["result"]["isError"], false);
+    assert!(lines.next().is_none());
+    assert!(child.wait().unwrap().success());
+}

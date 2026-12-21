@@ -25,7 +25,7 @@ fn help_lists_the_commands() {
     let dir = tempfile::tempdir().unwrap();
     let (code, out, err) = run(dir.path(), &["--help"]);
     assert_eq!((code, err.as_str()), (0, ""));
-    for command in ["affected", "dead", "env", "map"] {
+    for command in ["affected", "dead", "env", "map", "mcp"] {
         assert!(out.contains(&format!("\n  {command} ")), "{command}: {out}");
     }
     assert!(out.ends_with(&format!("{}\n", sugomi::cli::USAGE)), "{out}");
