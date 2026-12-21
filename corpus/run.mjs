@@ -12,7 +12,7 @@
 // (default: ~/.cache/prunr-corpus). See corpus/README.md.
 
 import { spawn } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism, homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
@@ -96,15 +96,20 @@ async function install(dir) {
   return result.status === 0 ? "installed" : `failed: ${result.stderr.slice(-400)}`;
 }
 
-/** The prunr.json of the corpus for this repository, or one `prunr init` writes. */
+/**
+ * The sugomi.json of the corpus for this repository, or one `sugomi dead init` writes. A config
+ * of the corpus written for prunr, without a `dead` section, is put under one.
+ */
 async function configure(repo, dir) {
   const config = join(here, "configs", `${repo.name}.json`);
   if (existsSync(config)) {
-    copyFileSync(config, join(dir, "prunr.json"));
+    const corpus = JSON.parse(readFileSync(config, "utf8"));
+    const file = "dead" in corpus ? corpus : { dead: corpus };
+    writeFileSync(join(dir, "sugomi.json"), `${JSON.stringify(file, null, 2)}\n`);
     return "corpus";
   }
-  if (existsSync(join(dir, "prunr.json")) && !flag("reinit")) return "existing";
-  rmSync(join(dir, "prunr.json"), { force: true });
+  if (existsSync(join(dir, "sugomi.json")) && !flag("reinit")) return "existing";
+  rmSync(join(dir, "sugomi.json"), { force: true });
   const result = await run(sugomi, ["dead", "init"], dir);
   return result.status === 0 ? "init" : `init failed: ${result.stderr.trim()}`;
 }

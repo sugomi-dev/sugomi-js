@@ -11,7 +11,7 @@ cargo build --release
 node corpus/run.mjs                      # todos os projetos, só o prunr
 node corpus/run.mjs --only express,koa   # alguns
 node corpus/run.mjs --install --knip     # instala as dependências e compara com o Knip
-node corpus/run.mjs --reinit             # gera de novo os prunr.json do `prunr init`
+node corpus/run.mjs --reinit             # gera de novo os sugomi.json do `sugomi dead init`
 node corpus/run.mjs --jobs 1             # um projeto por vez: para os tempos do benchmark
 ```
 
