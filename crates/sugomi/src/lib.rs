@@ -13,5 +13,6 @@ pub mod hook;
 pub mod impact;
 pub mod init;
 pub mod mcp;
+pub mod orphans;
 pub mod rules;
 pub mod schema;

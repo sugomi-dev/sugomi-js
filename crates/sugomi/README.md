@@ -172,6 +172,27 @@ changes nothing when it refuses:
 - an import cannot be rewritten;
 - some files import a module named only at runtime (`--force` to move anyway).
 
+## Does this folder have a reason to exist? `sugomi orphans`
+
+```sh
+sugomi orphans                         # every folder
+sugomi orphans 'src/**/shared/**'
+sugomi orphans src/order --by-file
+```
+
+For each source it reports who imports it: files of its own module, files outside it, both,
+or nobody. The results are grouped by folder. A folder that is all one kind gets a verdict:
+
+- **only used from outside** its module: it belongs to its callers, so its boundary is drawn
+  elsewhere;
+- **only used from inside**: it could be private;
+- **nobody**: dead, or reached only through a dynamic import.
+
+A module is the deepest folder the `roots` of a conventions rule hold, else the layer of
+`layers.order` that holds the file. Specs never get a row. A file's own spec never counts as an
+importer. Another file's spec is counted apart (`specs-only`), and it withholds the "drawn
+elsewhere" verdict when it sits in the same module.
+
 ## Governance: is every file some rule's responsibility?
 
 ```json
