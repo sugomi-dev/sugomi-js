@@ -318,5 +318,8 @@ several required files can be created in any order. The hook never blocks by fai
 unreadable event or a broken `sugomi.json` lets the write through and says that sugomi did not
 check it. It edits only the `hooks` and `mcpServers` keys, keeps the order of the rest, and
 `sugomi hooks remove --claude-code` takes it all out again. The hooks name sugomi as the project
-runs it (`./node_modules/.bin/sugomi`, else `npx sugomi`); if the dependencies live only in a
-container, point them at a wrapper that runs sugomi there.
+runs it (`"$CLAUDE_PROJECT_DIR"/node_modules/.bin/sugomi`, else `npx sugomi`), so they work from
+any folder of the project the session is in, and the hook finds the root of the project from
+`CLAUDE_PROJECT_DIR`, else from the nearest `sugomi.json` above it. Installing again brings the
+hooks of an older install up to date. If the dependencies live only in a container, point them at
+a wrapper that runs sugomi there.

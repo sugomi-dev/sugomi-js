@@ -562,6 +562,17 @@ fn hooks_name_sugomi_as_the_project_runs_it() {
         sugomi::hook::command(installed.path()),
         "./node_modules/.bin/sugomi"
     );
+    // The harness runs a hook where the session is, which may be a folder of the project: the
+    // hook names the binary from the root, the MCP server (started at the root) does not need to.
+    let (code, _, _) = run(installed.path(), &["hooks", "install", "--claude-code"]);
+    assert_eq!(code, 0);
+    let settings = std::fs::read_to_string(installed.path().join(".claude/settings.json")).unwrap();
+    assert!(
+        settings.contains(
+            r#""command": "\"$CLAUDE_PROJECT_DIR\"/node_modules/.bin/sugomi hook claude-code""#
+        ),
+        "{settings}"
+    );
     let bare = project("{}", &[]);
     assert_eq!(sugomi::hook::command(bare.path()), "sugomi");
     let (code, _, _) = run(bare.path(), &["hooks", "install", "--claude-code"]);
@@ -1003,4 +1014,93 @@ fn agent_guide_takes_a_scope_and_kinds() {
     for args in [&["agent-guide", "--scope"][..], &["agent-guide", "--kind"]] {
         assert_eq!(run(root, args).0, 2, "{args:?}");
     }
+}
+
+#[test]
+fn hooks_install_brings_the_command_of_an_older_install_up_to_date() {
+    let old =
+        json!([{"type": "command", "command": "./node_modules/.bin/sugomi hook claude-code"}]);
+    let settings = json!({"hooks": {
+        "PreToolUse": [{"hooks": old, "matcher": "Write|Edit|MultiEdit"}],
+        "SessionStart": [{"hooks": old}],
+        "Stop": [{"hooks": [{"type": "command", "command": "mine"}]}, {"hooks": old}],
+    }});
+    let dir = project(
+        "{}",
+        &[
+            ("node_modules/.bin/sugomi", ""),
+            (".claude/settings.json", &settings.to_string()),
+        ],
+    );
+    let root = dir.path();
+    let (code, out, _) = run(root, &["hooks", "install", "--claude-code"]);
+    assert_eq!(code, 0);
+    assert!(out.starts_with("Wrote the hooks of sugomi"), "{out}");
+    let new = json!([{"type": "command",
+        "command": "\"$CLAUDE_PROJECT_DIR\"/node_modules/.bin/sugomi hook claude-code"}]);
+    let read: Value =
+        serde_json::from_str(&std::fs::read_to_string(root.join(".claude/settings.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        read["hooks"],
+        json!({
+            "PreToolUse": [{"hooks": new, "matcher": "Write|Edit|MultiEdit"}],
+            "SessionStart": [{"hooks": new}],
+            "Stop": [{"hooks": [{"type": "command", "command": "mine"}]}, {"hooks": new}],
+        })
+    );
+}
+
+#[test]
+fn a_hook_finds_the_root_of_the_project_from_a_folder_of_it() {
+    let dir = fixture();
+    let root = dir.path();
+    let folder = root.join("src/domain");
+    // Claude Code says where the project is.
+    assert_eq!(
+        sugomi::hook::project_root(&folder, Some(root.as_os_str())),
+        root
+    );
+    // Without it (another harness, or by hand), the nearest folder holding sugomi.json.
+    assert_eq!(sugomi::hook::project_root(&folder, None), root);
+    assert_eq!(
+        sugomi::hook::project_root(&folder, Some(std::ffi::OsStr::new(""))),
+        root
+    );
+    // Without a sugomi.json above it, where it runs.
+    let elsewhere = tempfile::tempdir().unwrap();
+    assert_eq!(
+        sugomi::hook::project_root(elsewhere.path(), None),
+        elsewhere.path()
+    );
+}
+
+#[test]
+fn the_binary_runs_a_hook_from_a_folder_of_the_project() {
+    let dir = fixture();
+    let root = dir.path();
+    let event = json!({"hook_event_name": "PreToolUse", "tool_name": "Write",
+        "tool_input": {"file_path": root.join("src/domain/model.ts").to_str().unwrap(),
+                       "content": "import '../service/user.service';"}});
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_sugomi"))
+        .args(["hook", "claude-code"])
+        .current_dir(root.join("src/domain"))
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    use std::io::Write;
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(event.to_string().as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    let answer: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        answer["hookSpecificOutput"]["permissionDecision"], "deny",
+        "{answer}"
+    );
 }

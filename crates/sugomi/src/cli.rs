@@ -64,7 +64,9 @@ pub fn run(
             crate::check::run(args, root, &mut std::io::stdin(), out, err)
         }
         [command, args @ ..] if command == "hook" => {
-            crate::hook::run(args, root, &mut std::io::stdin(), out, err)
+            let project_dir = std::env::var_os("CLAUDE_PROJECT_DIR");
+            let root = crate::hook::project_root(root, project_dir.as_deref());
+            crate::hook::run(args, &root, &mut std::io::stdin(), out, err)
         }
         [command, args @ ..] if command == "hooks" => crate::hook::hooks(args, root, out, err),
         [command, args @ ..] if command == "describe" => {

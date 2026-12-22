@@ -34,6 +34,20 @@ reads its settings at startup: the hooks run from the next session on.";
 
 const MATCHER: &str = "Write|Edit|MultiEdit";
 
+/// The root of the project a hook runs for. The harness starts a hook where the session is, which
+/// may be a folder of the project: the root is `project_dir` when the harness gives it
+/// (`CLAUDE_PROJECT_DIR`), else the nearest folder above `cwd` that holds a sugomi.json, else `cwd`.
+pub fn project_root(cwd: &Path, project_dir: Option<&std::ffi::OsStr>) -> std::path::PathBuf {
+    match project_dir.filter(|dir| !dir.is_empty()) {
+        Some(dir) => dir.into(),
+        None => cwd
+            .ancestors()
+            .find(|dir| dir.join("sugomi.json").is_file())
+            .unwrap_or(cwd)
+            .to_path_buf(),
+    }
+}
+
 /// Runs `sugomi hook <args>` in `root`, reading the event from `input`; its exit code.
 pub fn run(
     args: &[String],
@@ -283,7 +297,18 @@ pub fn settings(
         let present = entries.iter().any(ours);
         if !install {
             entries.retain(|entry| !ours(entry));
-        } else if !present {
+        } else if present {
+            // An older install may name sugomi otherwise: it runs as this one would.
+            let commands = entries.iter_mut().filter(|entry| ours(entry));
+            let commands = commands.flat_map(|entry| entry["hooks"].as_array_mut().expect("ours"));
+            for command in commands.filter(|h| {
+                h["command"]
+                    .as_str()
+                    .is_some_and(|c| c.ends_with("sugomi hook claude-code"))
+            }) {
+                command["command"] = json!(hook);
+            }
+        } else {
             let mut entry = json!({"hooks": [{"type": "command", "command": hook}]});
             if let Some(matcher) = matcher {
                 entry["matcher"] = json!(matcher);
@@ -353,7 +378,12 @@ pub fn hooks(args: &[String], root: &Path, out: &mut dyn Write, err: &mut dyn Wr
         }
     };
     let command = command(root);
-    let hook = format!("{command} hook claude-code");
+    // A hook runs where the session is, the MCP server at the root: the hook names the binary of
+    // the project from its root.
+    let hook = match command.strip_prefix("./") {
+        Some(path) => format!("\"$CLAUDE_PROJECT_DIR\"/{path} hook claude-code"),
+        None => format!("{command} hook claude-code"),
+    };
     let (settings_path, mcp_path) = (root.join(".claude/settings.json"), root.join(".mcp.json"));
     let done = read_json(&settings_path).and_then(|current| {
         let mcp_current = read_json(&mcp_path)?;
