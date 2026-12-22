@@ -504,7 +504,7 @@ pub fn guide(args: &[String], root: &Path, out: &mut dyn Write, err: &mut dyn Wr
          `sugomi describe <path>` for the rules that apply to it, and `sugomi scaffold <path>` \
          for the shape it must have. If a rule looks wrong, ask before you change sugomi.json."
     );
-    for command in ["layers", "conventions"] {
+    for command in ["layers", "conventions", "metrics"] {
         let of: Vec<&About> = about.iter().filter(|a| a.command == command).collect();
         if of.is_empty() {
             continue;

@@ -142,3 +142,133 @@ fn help_and_wrong_arguments() {
         );
     }
 }
+
+fn check(dir: &Path, args: &[&str]) -> (u8, String, String) {
+    let args: Vec<String> = std::iter::once("check")
+        .chain(args.iter().copied())
+        .map(String::from)
+        .collect();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = sugomi::cli::run(&args, dir, false, &mut out, &mut err);
+    (
+        code,
+        String::from_utf8(out).unwrap(),
+        String::from_utf8(err).unwrap(),
+    )
+}
+
+#[test]
+fn a_module_over_its_budget_is_a_finding_of_sugomi_check() {
+    let dir = app();
+    std::fs::write(
+        dir.path().join("sugomi.json"),
+        r#"{ "metrics": { "budgets": [
+            { "id": "core-is-stable", "modules": "src/core", "maxInstability": 0.4, "why": "the core is depended on" },
+            { "id": "each-folder", "modules": "src", "depth": 1, "maxCe": 1, "level": "warn" },
+            { "id": "util-is-a-leaf", "modules": "src/util", "maxCa": 5 },
+            { "modules": "src/app/", "maxCa": 0, "maxCe": 1 }
+        ] } }"#,
+    )
+    .unwrap();
+    let (code, out, err) = check(dir.path(), &[]);
+    assert_eq!((code, err.as_str()), (1, ""));
+    assert_eq!(
+        out,
+        "src/app has Ce 2, over its budget of 1 (budgets[3])\n\
+         warning: src/app has Ce 2, over its budget of 1 (each-folder)\n\
+         src/core has instability 0.50, over its budget of 0.4 (core-is-stable)\n\
+         \x20 why: the core is depended on\n\
+         \nerrors: 2, warnings: 1\n"
+    );
+    // The baseline accepts them as any other finding.
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let args = ["baseline".to_string()];
+    assert_eq!(
+        sugomi::cli::run(&args, dir.path(), false, &mut out, &mut err),
+        0
+    );
+    let (code, out, _) = check(dir.path(), &[]);
+    assert_eq!(
+        (code, out.as_str()),
+        (0, "No findings.\naccepted by sugomi.baseline.json: 3\n")
+    );
+}
+
+#[test]
+fn a_budget_that_cannot_be_read_is_an_error() {
+    for (config, error) in [
+        (
+            r#"{ "metrics": { "budgets": [{ "modules": "src", "maxInstability": 1.5 }] } }"#,
+            "budgets[0]: maxInstability is from 0 to 1: 1.5",
+        ),
+        (
+            r#"{ "metrics": { "budgets": [{ "modules": "src" }] } }"#,
+            "budgets[0]: it sets no maximum: give maxCa, maxCe or maxInstability",
+        ),
+        (
+            r#"{ "metrics": { "budgets": [{ "id": "x", "modules": "src", "maxCa": 1 }, { "id": "x", "modules": "a", "maxCa": 1 }] } }"#,
+            "the id `x` names two budgets",
+        ),
+        (
+            r#"{ "metrics": { "budget": [] } }"#,
+            "unknown field `budget`",
+        ),
+    ] {
+        let dir = app();
+        std::fs::write(dir.path().join("sugomi.json"), config).unwrap();
+        let (code, out, err) = check(dir.path(), &[]);
+        assert_eq!((code, out.as_str()), (2, ""), "{config}");
+        assert!(err.contains("invalid sugomi.json: metrics: "), "{err}");
+        assert!(err.contains(error), "{config}: {err}");
+    }
+}
+
+fn sugomi(dir: &Path, args: &[&str]) -> (u8, String, String) {
+    let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = sugomi::cli::run(&args, dir, false, &mut out, &mut err);
+    (
+        code,
+        String::from_utf8(out).unwrap(),
+        String::from_utf8(err).unwrap(),
+    )
+}
+
+#[test]
+fn a_budget_is_a_rule_explain_and_the_agent_guide_show_and_that_governs_its_modules() {
+    let dir = app();
+    std::fs::write(
+        dir.path().join("sugomi.json"),
+        r#"{ "decisions": [{ "id": "ADR-1", "title": "A stable core" }],
+             "governance": "closed",
+             "metrics": { "budgets": [
+                 { "id": "core-is-stable", "modules": "src", "maxInstability": 0.4, "decision": "ADR-1" }
+             ] } }"#,
+    )
+    .unwrap();
+    let (_, out, _) = sugomi(dir.path(), &["explain", "core-is-stable"]);
+    assert!(
+        out.starts_with("core-is-stable (metrics budget), error\n"),
+        "{out}"
+    );
+    assert!(out.contains("  governs: src\n"), "{out}");
+    let (_, out, _) = sugomi(dir.path(), &["agent-guide"]);
+    assert!(
+        out.contains("\n## metrics\n\n### core-is-stable\n\nerror budget, on src\n"),
+        "{out}"
+    );
+    // Only index.js, outside src, is governed by no rule.
+    let (_, out, _) = check(dir.path(), &["--summary"]);
+    assert!(out.starts_with("    1  governance\n"), "{out}");
+
+    std::fs::write(
+        dir.path().join("sugomi.json"),
+        r#"{ "metrics": { "budgets": [{ "id": "b", "modules": "src", "maxCa": 1, "decision": "ADR-9" }] } }"#,
+    )
+    .unwrap();
+    assert_eq!(
+        check(dir.path(), &[]).2,
+        "error: invalid sugomi.json: the rule `b` keeps the decision `ADR-9`, which decisions \
+         does not declare\n"
+    );
+}

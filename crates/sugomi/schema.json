@@ -45,6 +45,9 @@
     },
     "licenses": {
       "$ref": "#/$defs/Licenses"
+    },
+    "metrics": {
+      "$ref": "#/$defs/Metrics"
     }
   },
   "additionalProperties": false,
@@ -2163,6 +2166,94 @@
         }
       },
       "description": "The configuration of `sugomi licenses`."
+    },
+    "Metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "budgets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Budget"
+          },
+          "description": "The most coupling each module may have: a module over its budget is a finding of\n`sugomi check`."
+        }
+      },
+      "description": "The `metrics` section of `sugomi.json`."
+    },
+    "Budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The rule's name in the report; `budgets[0]` and so on by default."
+        },
+        "modules": {
+          "type": "string",
+          "description": "The folder whose modules it bounds: `src/domain`."
+        },
+        "depth": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0,
+          "description": "Without it the folder is one module; with it, each folder this many levels below it is."
+        },
+        "maxCa": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0,
+          "description": "The most files outside a module that may import one of its files."
+        },
+        "maxCe": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0,
+          "description": "The most files outside a module that its files may import."
+        },
+        "maxInstability": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "The most instability, Ce / (Ca + Ce), from 0 to 1, a module may have."
+        },
+        "level": {
+          "$ref": "#/$defs/Level",
+          "default": "error"
+        },
+        "why": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The reason the report shows."
+        },
+        "decision": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The decision of `decisions` the budget keeps."
+        }
+      },
+      "required": [
+        "modules"
+      ],
+      "description": "The most coupling the modules of a folder may have."
     },
     "Decision": {
       "type": "object",
