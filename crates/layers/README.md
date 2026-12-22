@@ -59,7 +59,9 @@ Declare the layers in the `layers` section of `sugomi.json`:
 - **`reaching`** lists files that `from` may not reach through other files. The finding shows the
   chain. A direct import is left to `forbid`.
 - **`cycles`** lists folders where no file may sit on an import loop. Each file of a loop is
-  reported with its shortest loop.
+  reported with its shortest loop. `viaOnly` reports only the loops whose every file is one of
+  its paths (the loops through a barrel: `["src/index.ts", "src/features"]`), and `viaNot` only
+  the loops with no file of its paths (`["src/generated"]`).
 - `forbid`, `allow` and `reaching` take `whenDeclaring` and `whenNotDeclaring`: the directives
   a file of `from` must open with (any of them) and may not. Two files of one folder can sit on
   opposite sides of a boundary that a directive draws, as React's `"use client"` does:
@@ -69,6 +71,17 @@ Declare the layers in the `layers` section of `sugomi.json`:
     "to": "src/db", "whenDeclaring": ["use client"] }
   ```
 - **`ignore`** lists files that are neither checked nor counted as imported.
+- **Captures.** A folder of `from` written `<name>` matches any one folder and names it. In
+  `to`, `exceptTo` and `only`, the same `<name>` stands for the folder of the importing file. One
+  rule then keeps sibling folders apart, a new one included:
+
+  ```json
+  { "id": "features-are-islands", "from": "src/features/<f>", "to": "src/features",
+    "exceptTo": ["src/features/<f>", "src/features/shared"] }
+  ```
+
+  A capture is a whole folder or file, before any `**`. Every path of `from` captures the names
+  that `to`, `exceptTo` and `only` use.
 
 Every rule takes the same four fields:
 

@@ -329,7 +329,7 @@
           }
         }
       ],
-      "description": "One folder, file or glob, or a list of them."
+      "description": "One folder, file or glob, or a list of them. A folder written `<name>` in `from` captures\nany one folder, which the same `<name>` stands for in `to`, `exceptTo` and `only`."
     },
     "Forbid": {
       "type": "object",
@@ -621,6 +621,22 @@
         "includeTypeOnly": {
           "type": "boolean",
           "default": true
+        },
+        "viaOnly": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Only the loops whose every file is one of these are reported: `src/index.ts` for\nthe loops through a barrel.",
+          "default": []
+        },
+        "viaNot": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Only the loops with no file of these are reported: `src/generated`.",
+          "default": []
         }
       },
       "required": [

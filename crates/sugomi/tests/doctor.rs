@@ -450,3 +450,44 @@ fn verify_plants_a_violation_of_each_new_kind_of_conventions() {
     let (_, out, _) = run(dir.path(), &["doctor"]);
     assert!(!out.contains("frozen-with-nothing-accepted"), "{out}");
 }
+
+#[test]
+fn verify_plants_in_another_folder_than_the_one_a_capture_names() {
+    // `<f>` of exceptTo is the folder of the importing file: the planted import goes to another.
+    let dir = project(
+        r#"{ "layers": {
+            "forbid": [{ "id": "islands", "from": "features/<f>", "to": "features", "exceptTo": ["features/<f>"] }],
+            "reaching": [{ "id": "far", "from": "features/<f>", "to": "features", "exceptTo": ["features/<f>"] }]
+        } }"#,
+        &[("features/cart/a.ts", ""), ("features/checkout/c.ts", "")],
+    );
+    let (code, out, err) = run(dir.path(), &["doctor", "--verify"]);
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert_eq!(
+        out,
+        "✓ islands: fires on `features/cart/a.ts` importing `features/checkout/c.ts`\n\
+         ✓ far: fires on `features/cart/a.ts → sugomi-planted/middle.ts → features/checkout/c.ts`\n\
+         \n2 enforce something, 0 enforce nothing, 0 not verified\n"
+    );
+}
+
+#[test]
+fn verify_plants_a_loop_through_the_files_via_only_and_via_not_leave() {
+    let dir = project(
+        r#"{ "layers": { "cycles": [
+            { "id": "barrel", "roots": "src", "viaOnly": ["src/index.ts", "src/a.ts"], "viaNot": ["src/gen"] },
+            { "id": "lonely", "roots": "src", "viaOnly": ["src/index.ts"] },
+            { "id": "not-gen", "roots": "src/gen", "viaNot": ["src/gen"] }
+        ] } }"#,
+        &[("src/index.ts", ""), ("src/a.ts", ""), ("src/gen/g.ts", "")],
+    );
+    let (code, out, err) = run(dir.path(), &["doctor", "--verify"]);
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert_eq!(
+        out,
+        "✓ barrel: fires on `src/a.ts → src/index.ts → src/a.ts`\n\
+         ? lonely: not verified: viaOnly holds no two files to plant a loop through\n\
+         ? not-gen: not verified: roots hold no folder to plant a loop in\n\
+         \n1 enforce something, 0 enforce nothing, 2 not verified\n"
+    );
+}

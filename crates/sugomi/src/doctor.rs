@@ -8,7 +8,7 @@ use std::path::Path;
 use conventions::check::{Project, check_rule, parent};
 use conventions::config::{Check, Conventions, Files, Scope};
 use conventions::facts::{Export, Facts};
-use layers::config::{Layers, Pattern};
+use layers::config::{Captured, Layers, Pattern, captured};
 use sugomi_core::findings::Level;
 use sugomi_core::graph::{Graph, Module};
 
@@ -346,32 +346,37 @@ fn example(patterns: &[Pattern], file: &str) -> Option<String> {
 /// A source of the graph the patterns hold and the exceptions do not, else an example of them.
 /// A file of `from` to plant an import in or to import, other than `not`: one that `except` and
 /// the files layers ignores leave in, since a violation there would say nothing of the rule.
+/// The captures of the rule stand for what `captured` names: the folders of the file that imports.
 fn importer(
     layers: &Layers,
     graph: &Graph,
-    from: &[Pattern],
-    except: &[Pattern],
+    (from, except): (&[Pattern], &[Pattern]),
+    captured: &Captured,
     not: &str,
 ) -> Option<String> {
     let held = |file: &String| {
         file != not
-            && from.iter().any(|p| p.holds(file))
-            && !except.iter().chain(&layers.ignore).any(|p| p.holds(file))
+            && from.iter().any(|p| p.holds_as(captured, file))
+            && !except.iter().any(|p| p.holds_as(captured, file))
+            && !layers.ignore.iter().any(|p| p.holds(file))
     };
     (graph.modules.keys().find(|file| held(file)).cloned())
         .or_else(|| example(from, &format!("{PLANTED}.ts")).filter(|file| held(file)))
 }
 
 fn plant_layers(layers: &Layers, id: &str, graph: &mut Graph) -> Verdict {
+    let none = Captured::new();
     let mut edges: Vec<(String, String)> = Vec::new();
     let mut package: Option<(String, String)> = None;
     if let Some(rule) = layers.forbid.iter().find(|r| r.rule.id == id) {
-        let Some(from) = importer(layers, graph, &rule.from, &rule.except_from, "") else {
+        let Some(from) = importer(layers, graph, (&rule.from, &rule.except_from), &none, "") else {
             return Verdict::Unverified("from holds no file to plant an import in".into());
         };
         match (rule.to.first(), rule.packages.first()) {
             (Some(_), _) => {
-                let Some(to) = importer(layers, graph, &rule.to, &rule.except_to, "") else {
+                let captured = captured(&rule.from, &from);
+                let to = importer(layers, graph, (&rule.to, &rule.except_to), &captured, "");
+                let Some(to) = to else {
                     return Verdict::Unverified("to holds no file to import".into());
                 };
                 edges.push((from, to));
@@ -383,15 +388,17 @@ fn plant_layers(layers: &Layers, id: &str, graph: &mut Graph) -> Verdict {
             (None, None) => return Verdict::Unverified("it names nothing to forbid".into()),
         }
     } else if let Some(rule) = layers.allow.iter().find(|r| r.rule.id == id) {
-        let Some(from) = importer(layers, graph, &rule.from, &rule.except_from, "") else {
+        let Some(from) = importer(layers, graph, (&rule.from, &rule.except_from), &none, "") else {
             return Verdict::Unverified("from holds no file to plant an import in".into());
         };
         edges.push((from, format!("{PLANTED}/outside.ts")));
     } else if let Some(rule) = layers.reaching.iter().find(|r| r.rule.id == id) {
-        let from = importer(layers, graph, &rule.from, &rule.except_from, "");
+        let from = importer(layers, graph, (&rule.from, &rule.except_from), &none, "");
         // A file reaching itself is no chain: the end is another file.
-        let to = (from.as_deref())
-            .and_then(|from| importer(layers, graph, &rule.to, &rule.except_to, from));
+        let to = (from.as_deref()).and_then(|from| {
+            let captured = captured(&rule.from, from);
+            importer(layers, graph, (&rule.to, &rule.except_to), &captured, from)
+        });
         let (Some(from), Some(to)) = (from, to) else {
             return Verdict::Unverified("from or to holds no file to plant a chain in".into());
         };
@@ -403,12 +410,31 @@ fn plant_layers(layers: &Layers, id: &str, graph: &mut Graph) -> Verdict {
             .iter()
             .find(|r| r.rule.id == id)
             .expect("a rule of layers");
-        let a = example(&rule.roots, &format!("{PLANTED}-a.ts"));
-        let Some(a) = a.filter(|a| !layers.ignore.iter().any(|p| p.holds(a))) else {
-            return Verdict::Unverified("roots hold no folder to plant a loop in".into());
-        };
-        let b = format!("{}/{PLANTED}-b.ts", parent(&a));
-        edges.extend([(a.clone(), b.clone()), (b, a)]);
+        let ignored = |file: &String| layers.ignore.iter().any(|p| p.holds(file));
+        if rule.via_only.is_empty() {
+            let a = example(&rule.roots, &format!("{PLANTED}-a.ts"));
+            let a = a.filter(|a| !ignored(a) && !rule.via_not.iter().any(|p| p.holds(a)));
+            let Some(a) = a else {
+                return Verdict::Unverified("roots hold no folder to plant a loop in".into());
+            };
+            let b = format!("{}/{PLANTED}-b.ts", parent(&a));
+            edges.extend([(a.clone(), b.clone()), (b, a)]);
+        } else {
+            // A reported loop passes only through files of viaOnly: two of them close one.
+            let held = |file: &&String| {
+                rule.roots.iter().any(|p| p.holds(file))
+                    && rule.via_only.iter().any(|p| p.holds(file))
+                    && !rule.via_not.iter().any(|p| p.holds(file))
+                    && !ignored(file)
+            };
+            let files: Vec<&String> = graph.modules.keys().filter(held).take(2).collect();
+            let [a, b] = files[..] else {
+                return Verdict::Unverified(
+                    "viaOnly holds no two files to plant a loop through".into(),
+                );
+            };
+            edges.extend([(a.clone(), b.clone()), (b.clone(), a.clone())]);
+        }
     }
     let description = match (&package, edges.as_slice()) {
         (Some((from, name)), _) => format!("`{from}` importing `{name}`"),

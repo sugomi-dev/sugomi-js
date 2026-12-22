@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use sugomi_core::cycles::cyclic;
 use sugomi_core::graph::Graph;
 
-use crate::options::Options;
+use crate::options::{Format, Options};
 
 /// The most nodes a diagram has before its files are drawn as folders.
 pub const MOST_NODES: usize = 30;
@@ -26,6 +26,7 @@ pub fn diagram(graph: &Graph, options: &Options) -> Result<String, String> {
                 && !exclude.is_match(file)
         })
         .collect();
+    let files = narrow(graph, files, options)?;
     if files.is_empty() {
         return Err("no module to draw".to_string());
     }
@@ -84,32 +85,17 @@ pub fn diagram(graph: &Graph, options: &Options) -> Result<String, String> {
     }
 
     // Each node in a subgraph of its parent folder, named by what is left of its path.
-    let mut out = String::from("flowchart LR\n");
-    let mut folders: BTreeMap<&str, Vec<(&str, &str)>> = BTreeMap::new();
+    let mut folders: BTreeMap<&str, Vec<Node>> = BTreeMap::new();
     for node in &nodes {
         let path = node.strip_suffix('/').unwrap_or(node);
         let (folder, name) = match path.rsplit_once('/') {
             Some((folder, _)) => (folder, &node[folder.len() + 1..]),
             None => ("", node.as_str()),
         };
-        folders.entry(folder).or_default().push((node, name));
-    }
-    let mut subgraphs = 0;
-    for (folder, nodes) in &folders {
-        let indent = match folder.is_empty() {
-            true => "  ",
-            false => {
-                out += &format!("  subgraph s{subgraphs}[\"{folder}\"]\n");
-                subgraphs += 1;
-                "    "
-            }
-        };
-        for (node, name) in nodes {
-            out += &format!("{indent}{}[\"{name}\"]\n", id[node]);
-        }
-        if !folder.is_empty() {
-            out += "  end\n";
-        }
+        folders.entry(folder).or_default().push(Node {
+            id: id[node.as_str()].clone(),
+            name: name.to_string(),
+        });
     }
     let packages: BTreeSet<(String, &str)> = match options.packages {
         true => files
@@ -130,36 +116,224 @@ pub fn diagram(graph: &Graph, options: &Options) -> Result<String, String> {
         .enumerate()
         .map(|(index, package)| (*package, format!("p{index}")))
         .collect();
-    for (package, id) in &package_id {
-        out += &format!("  {id}{{{{\"{package}\"}}}}\n");
+    let mut arrows: Vec<Arrow> = edges
+        .iter()
+        .map(|((from, to), &type_only)| {
+            let cycle = cycle_of.get(from.as_str());
+            Arrow {
+                from: id[from.as_str()].clone(),
+                to: id[to.as_str()].clone(),
+                type_only,
+                red: !type_only && cycle.is_some() && cycle == cycle_of.get(to.as_str()),
+            }
+        })
+        .collect();
+    arrows.extend(packages.iter().map(|(from, package)| Arrow {
+        from: id[from.as_str()].clone(),
+        to: package_id[package].clone(),
+        type_only: false,
+        red: false,
+    }));
+    let drawing = Drawing {
+        folders,
+        packages: package_id
+            .into_iter()
+            .map(|(package, id)| Node {
+                id,
+                name: package.to_string(),
+            })
+            .collect(),
+        arrows,
+        red: nodes
+            .iter()
+            .filter(|node| red.contains(*node))
+            .map(|node| id[node.as_str()].clone())
+            .collect(),
+    };
+    Ok(match options.format {
+        Format::Mermaid => mermaid(&drawing),
+        Format::Dot => dot(&drawing),
+    })
+}
+
+/// A node of a diagram: its id and what it says.
+struct Node {
+    id: String,
+    name: String,
+}
+
+/// An import between two nodes, or of a package.
+struct Arrow {
+    from: String,
+    to: String,
+    /// It brings only types.
+    type_only: bool,
+    /// It is on a cycle.
+    red: bool,
+}
+
+/// What a diagram shows, in any format.
+struct Drawing<'a> {
+    /// The nodes in each folder, `""` for those in none.
+    folders: BTreeMap<&'a str, Vec<Node>>,
+    packages: Vec<Node>,
+    /// The imports between nodes, then those of packages.
+    arrows: Vec<Arrow>,
+    /// The ids of the nodes on a cycle, or that hold one.
+    red: Vec<String>,
+}
+
+/// The Mermaid flowchart of a drawing.
+fn mermaid(drawing: &Drawing) -> String {
+    let mut out = String::from("flowchart LR\n");
+    let mut subgraphs = 0;
+    for (folder, nodes) in &drawing.folders {
+        let indent = match folder.is_empty() {
+            true => "  ",
+            false => {
+                out += &format!("  subgraph s{subgraphs}[\"{folder}\"]\n");
+                subgraphs += 1;
+                "    "
+            }
+        };
+        for Node { id, name } in nodes {
+            out += &format!("{indent}{id}[\"{name}\"]\n");
+        }
+        if !folder.is_empty() {
+            out += "  end\n";
+        }
+    }
+    for Node { id, name } in &drawing.packages {
+        out += &format!("  {id}{{{{\"{name}\"}}}}\n");
     }
     let mut red_edges = Vec::new();
-    for (index, ((from, to), type_only)) in edges.iter().enumerate() {
-        let arrow = match type_only {
+    for (index, arrow) in drawing.arrows.iter().enumerate() {
+        let line = match arrow.type_only {
             true => "-.->",
             false => "-->",
         };
-        out += &format!("  {} {arrow} {}\n", id[from.as_str()], id[to.as_str()]);
-        let cycle = cycle_of.get(from.as_str());
-        if !type_only && cycle.is_some() && cycle == cycle_of.get(to.as_str()) {
+        out += &format!("  {} {line} {}\n", arrow.from, arrow.to);
+        if arrow.red {
             red_edges.push(index.to_string());
         }
     }
-    for (from, package) in &packages {
-        out += &format!("  {} --> {}\n", id[from.as_str()], package_id[package]);
-    }
-    if !red.is_empty() {
-        let red: Vec<&str> = nodes
-            .iter()
-            .filter(|node| red.contains(*node))
-            .map(|node| id[node.as_str()].as_str())
-            .collect();
-        out += &format!("  classDef cycle {RED}\n  class {} cycle\n", red.join(","));
+    if !drawing.red.is_empty() {
+        out += &format!(
+            "  classDef cycle {RED}\n  class {} cycle\n",
+            drawing.red.join(",")
+        );
     }
     if !red_edges.is_empty() {
         out += &format!("  linkStyle {} {RED}\n", red_edges.join(","));
     }
-    Ok(out)
+    out
+}
+
+/// The Graphviz digraph of a drawing, with a cluster for each folder.
+fn dot(drawing: &Drawing) -> String {
+    let mut out = String::from("digraph {\n  rankdir=LR\n  node [shape=box]\n");
+    let red = |id: &str| match drawing.red.iter().any(|red| red == id) {
+        true => format!(", {DOT_RED}"),
+        false => String::new(),
+    };
+    let mut clusters = 0;
+    for (folder, nodes) in &drawing.folders {
+        let indent = match folder.is_empty() {
+            true => "  ",
+            false => {
+                out += &format!("  subgraph cluster_{clusters} {{\n    label=\"{folder}\"\n");
+                clusters += 1;
+                "    "
+            }
+        };
+        for Node { id, name } in nodes {
+            out += &format!("{indent}{id} [label=\"{name}\"{}]\n", red(id));
+        }
+        if !folder.is_empty() {
+            out += "  }\n";
+        }
+    }
+    for Node { id, name } in &drawing.packages {
+        out += &format!("  {id} [label=\"{name}\", shape=hexagon]\n");
+    }
+    for arrow in &drawing.arrows {
+        let style = match (arrow.type_only, arrow.red) {
+            (true, _) => " [style=dashed]".to_string(),
+            (false, true) => format!(" [{DOT_RED}]"),
+            (false, false) => String::new(),
+        };
+        out += &format!("  {} -> {}{style}\n", arrow.from, arrow.to);
+    }
+    out + "}\n"
+}
+
+/// How cycles are drawn in Graphviz: in red, thicker.
+const DOT_RED: &str = "color=\"#cf222e\", penwidth=2";
+
+/// `files` narrowed by `--focus` and `--reaches`, to those both keep. Fails when a path given
+/// names no file.
+fn narrow<'a>(
+    graph: &Graph,
+    files: BTreeSet<&'a str>,
+    options: &Options,
+) -> Result<BTreeSet<&'a str>, String> {
+    // The imports between the files, types and all.
+    let targets: BTreeMap<&str, BTreeSet<&str>> = files
+        .iter()
+        .map(|file| {
+            let imports = graph.modules[*file].imports.keys();
+            let imports = imports.filter_map(|target| files.get(target.as_str()).copied());
+            (*file, imports.collect())
+        })
+        .collect();
+    let mut kept = files.clone();
+    if !options.focus.is_empty() {
+        let given = named(&files, &options.focus, "--focus")?;
+        kept.retain(|file| {
+            given.contains(file)
+                || !targets[file].is_disjoint(&given)
+                || given.iter().any(|given| targets[given].contains(file))
+        });
+    }
+    if !options.reaches.is_empty() {
+        let given = named(&files, &options.reaches, "--reaches")?;
+        let mut reach = given.clone();
+        let mut todo: Vec<&str> = given.into_iter().collect();
+        while let Some(target) = todo.pop() {
+            for (file, imports) in &targets {
+                if imports.contains(target) && reach.insert(file) {
+                    todo.push(file);
+                }
+            }
+        }
+        kept.retain(|file| reach.contains(file));
+    }
+    Ok(kept)
+}
+
+/// The files of `files` that `paths` name, each a file or a folder that holds them. Fails when
+/// a path of `flag` names none.
+fn named<'a>(
+    files: &BTreeSet<&'a str>,
+    paths: &[String],
+    flag: &str,
+) -> Result<BTreeSet<&'a str>, String> {
+    let mut named = BTreeSet::new();
+    for path in paths {
+        let found: Vec<&str> = files
+            .iter()
+            .copied()
+            .filter(|file| {
+                file.strip_prefix(path.as_str())
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+            })
+            .collect();
+        if found.is_empty() {
+            return Err(format!("{flag} {path} matches no module drawn"));
+        }
+        named.extend(found);
+    }
+    Ok(named)
 }
 
 /// How cycles are drawn: in red, thicker.
@@ -408,6 +582,118 @@ flowchart LR
         assert_eq!(
             draw(&app(), "--include docs/**"),
             Err("no module to draw".to_string())
+        );
+    }
+
+    #[test]
+    fn a_focus_draws_the_files_given_and_their_neighbours() {
+        assert_eq!(
+            draw(&app(), "--focus api/users.js"),
+            Ok("\
+flowchart LR
+  n2[\"index.js\"]
+  subgraph s0[\"api\"]
+    n0[\"types.ts\"]
+    n1[\"users.js\"]
+  end
+  subgraph s1[\"lib\"]
+    n3[\"db.js\"]
+  end
+  n1 -.-> n0
+  n1 --> n3
+  n2 --> n1
+  n2 --> n3
+"
+            .to_string())
+        );
+        let folder = draw(&app(), "--focus lib/").unwrap();
+        assert!(folder.contains("[\"log.js\"]"), "{folder}");
+        assert!(!folder.contains("[\"types.ts\"]"), "{folder}");
+    }
+
+    #[test]
+    fn reaches_draws_the_files_that_lead_to_the_ones_given_through_types_too() {
+        assert_eq!(
+            draw(&app(), "--reaches api/types.ts --depth 1"),
+            Ok("\
+flowchart LR
+  n0[\"api/\"]
+  n1[\"index.js\"]
+  n1 --> n0
+"
+            .to_string())
+        );
+        let drawn = draw(&app(), "--reaches lib/log.js").unwrap();
+        assert!(drawn.contains("[\"users.js\"]"), "{drawn}");
+        assert!(!drawn.contains("[\"types.ts\"]"), "{drawn}");
+    }
+
+    #[test]
+    fn focus_and_reaches_together_draw_the_files_both_keep() {
+        assert_eq!(
+            draw(&app(), "--focus lib --reaches api/users.js"),
+            Ok("\
+flowchart LR
+  n1[\"index.js\"]
+  subgraph s0[\"api\"]
+    n0[\"users.js\"]
+  end
+  n1 --> n0
+"
+            .to_string())
+        );
+    }
+
+    #[test]
+    fn a_focus_or_reaches_of_no_module_is_an_error() {
+        assert_eq!(
+            draw(&app(), "--focus nope"),
+            Err("--focus nope matches no module drawn".to_string())
+        );
+        assert_eq!(
+            draw(&app(), "--reaches test/db.test.js"),
+            Err("--reaches test/db.test.js matches no module drawn".to_string())
+        );
+        assert_eq!(
+            draw(&app(), "--focus lib/log.js --reaches api/types.ts"),
+            Err("no module to draw".to_string())
+        );
+    }
+
+    #[test]
+    fn dot_draws_the_same_graph_for_graphviz() {
+        assert_eq!(
+            draw(&app(), "--format dot --packages"),
+            Ok("\
+digraph {
+  rankdir=LR
+  node [shape=box]
+  n2 [label=\"index.js\"]
+  subgraph cluster_0 {
+    label=\"api\"
+    n0 [label=\"types.ts\"]
+    n1 [label=\"users.js\"]
+  }
+  subgraph cluster_1 {
+    label=\"lib\"
+    n3 [label=\"db.js\", color=\"#cf222e\", penwidth=2]
+    n4 [label=\"log.js\", color=\"#cf222e\", penwidth=2]
+  }
+  p0 [label=\"express\", shape=hexagon]
+  p1 [label=\"pg\", shape=hexagon]
+  p2 [label=\"zod\", shape=hexagon]
+  n1 -> n0 [style=dashed]
+  n1 -> n3
+  n2 -> n1
+  n2 -> n3
+  n3 -> n4 [color=\"#cf222e\", penwidth=2]
+  n4 -> n3 [color=\"#cf222e\", penwidth=2]
+  n1 -> p2
+  n2 -> p0
+  n3 -> p1
+}
+"
+            .to_string())
         );
     }
 

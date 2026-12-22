@@ -176,6 +176,27 @@ fn print_draws_a_folder_with_the_options_as_flags() {
 }
 
 #[test]
+fn print_draws_the_neighbours_of_a_file_in_dot() {
+    let (code, out, err) = run(
+        &fixture("esm-typescript"),
+        &[
+            "--print",
+            "src",
+            "--focus",
+            "db/client.ts",
+            "--format",
+            "dot",
+        ],
+    );
+    assert!(out.starts_with("digraph {\n"), "{out}");
+    assert!(out.contains("[label=\"client.ts\"]"), "{out}");
+    assert!(out.contains("[label=\"report.ts\"]"), "{out}");
+    assert!(!out.contains("[label=\"main.ts\"]"), "{out}");
+    assert_eq!(err, "");
+    assert_eq!(code, 0);
+}
+
+#[test]
 fn without_a_diagram_in_the_docs_it_prints_one_and_says_how_to_keep_it() {
     let (code, out, err) = run(&fixture("esm-typescript"), &[]);
     assert_eq!(
@@ -356,7 +377,7 @@ fn a_wrong_option_says_what_is_wrong() {
     assert_eq!(
         err,
         "sugomi map: unknown option --check: sugomi map knows --depth, --include, --exclude, --files, \
-         --packages and --tests\n"
+         --packages, --tests, --focus, --reaches and --format\n"
     );
     assert_eq!(code, 2);
     let (code, _, err) = run(&fixture("monorepo"), &["--print", "apps", "packages"]);

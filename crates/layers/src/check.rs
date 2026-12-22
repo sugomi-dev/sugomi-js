@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use sugomi_core::findings::{Finding, Level};
 use sugomi_core::graph::Graph;
 
-use crate::config::{Layers, Pattern, Rule, any};
+use crate::config::{Layers, Pattern, Rule, any, any_as, captured};
 
 /// Chains longer than this are not followed: nobody reads a forty-file chain.
 const LONGEST_CHAIN: usize = 12;
@@ -100,7 +100,10 @@ fn forbidding<'a>(
         .filter(|r| on(&r.rule) && (r.include_type_only || !type_only))
         .filter(|r| any(&r.from, file) && !any(&r.except_from, file))
         .filter(|r| directives.is_none_or(|directives| r.when.holds(directives)))
-        .filter(|r| any(&r.to, target) && !any(&r.except_to, target))
+        .filter(|r| {
+            let captured = captured(&r.from, file);
+            any_as(&r.to, &captured, target) && !any_as(&r.except_to, &captured, target)
+        })
         .map(|r| &r.rule)
         .collect()
 }
@@ -142,12 +145,13 @@ fn allowing(layers: &Layers, graph: &Graph, file: &str) -> Vec<Finding> {
         any(&r.from, file) && !any(&r.except_from, file) && r.when.holds(&module.directives)
     };
     for rule in rules.filter(held) {
+        let captured = captured(&rule.from, file);
         for (target, &type_only) in &module.imports {
             let counts = rule.include_type_only || !type_only;
             if counts
                 && !any(&layers.ignore, target)
-                && !any(&rule.from, target)
-                && !any(&rule.only, target)
+                && !any_as(&rule.from, &captured, target)
+                && !any_as(&rule.only, &captured, target)
             {
                 let message = format!("imports {target}, which allow.only leaves out");
                 findings.push(finding(&rule.rule, file, module.lines[target], message));
@@ -223,8 +227,11 @@ fn reaching(layers: &Layers, graph: &Graph) -> Vec<Finding> {
             .filter(|file| rule.when.holds(&graph.modules[file.as_str()].directives));
         // A chain ends at the first file it may not reach: past it, the import to blame is that
         // file's own, and a direct import of it is forbid's finding, not this one.
-        let forbidden = |file: &str| any(&rule.to, file) && !any(&rule.except_to, file);
         for file in starts {
+            let captured = captured(&rule.from, file);
+            let forbidden = |target: &str| {
+                any_as(&rule.to, &captured, target) && !any_as(&rule.except_to, &captured, target)
+            };
             for (target, chain) in chains(&edges, file, &forbidden) {
                 if chain.len() > 2 && forbidden(&target) {
                     let line = graph.modules[file].lines[&chain[1]];
@@ -242,7 +249,12 @@ fn reaching(layers: &Layers, graph: &Graph) -> Vec<Finding> {
 fn cycles(layers: &Layers, graph: &Graph) -> Vec<Finding> {
     let mut findings = Vec::new();
     for rule in layers.cycles.iter().filter(|r| on(&r.rule)) {
-        let inside = |file: &String| any(&rule.roots, file);
+        // A loop is reported when every file on it may be: one of viaOnly, none of viaNot.
+        let inside = |file: &String| {
+            any(&rule.roots, file)
+                && (rule.via_only.is_empty() || any(&rule.via_only, file))
+                && !any(&rule.via_not, file)
+        };
         let edges: BTreeMap<String, BTreeSet<String>> =
             edges(layers, graph, rule.include_type_only)
                 .into_iter()
@@ -288,8 +300,8 @@ pub fn verdict(layers: &Layers, file: &str, target: &str) -> Option<(String, Str
         on(&r.rule)
             && any(&r.from, file)
             && !any(&r.except_from, file)
-            && !any(&r.from, target)
-            && !any(&r.only, target)
+            && !any_as(&r.from, &captured(&r.from, file), target)
+            && !any_as(&r.only, &captured(&r.from, file), target)
     }) {
         let why = (rule.rule.why.clone()).unwrap_or_else(|| "allow.only leaves it out".into());
         return Some((rule.rule.id.clone(), why));

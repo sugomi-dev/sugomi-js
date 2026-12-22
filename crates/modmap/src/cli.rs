@@ -14,7 +14,7 @@ use crate::options::Options;
 
 pub const USAGE: &str = "usage: sugomi map [<file.md>...] [--check [--github]] | sugomi map \
 --print [<folder>] [--depth <n>] [--files] [--include <glob>] [--exclude <glob>] [--packages] \
-[--tests] | sugomi map --help";
+[--tests] [--focus <path>] [--reaches <path>] [--format mermaid|dot] | sugomi map --help";
 
 const HELP: &str = "sugomi map draws the module graph of a JavaScript or TypeScript project as a \
 Mermaid diagram, and keeps it in the project's Markdown files, between <!-- sugomi:map:start --> and \
@@ -35,6 +35,13 @@ What a diagram shows, in its marker (<!-- sugomi:map:start src --depth 2 -->) or
   --files           a node per file, however many
   --packages        the packages imported, too
   --tests           the tests too: test/, tests/, __tests__/, __mocks__/, *.test.*, *.spec.*
+  --focus <path>    only this file or folder, from the folder drawn, and the files it imports
+                    or is imported by
+  --reaches <path>  only this file or folder and the files that reach it through imports
+  --format <name>   mermaid (default), or dot for Graphviz: sugomi map --print --format dot |
+                    dot -Tsvg; a diagram in Markdown is always Mermaid
+
+--focus and --reaches can be repeated and put together, and --depth groups what they keep.
 
 Exit code: 0 when the diagrams are drawn or up to date, 1 when --check finds one stale, 2 on an
 error.";
