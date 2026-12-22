@@ -368,10 +368,14 @@ fn plant_layers(layers: &Layers, id: &str, graph: &mut Graph) -> Verdict {
     let none = Captured::new();
     let mut edges: Vec<(String, String)> = Vec::new();
     let mut package: Option<(String, String)> = None;
+    // A specifier planted that resolves to nothing, and whether the import is made with import().
+    let mut unresolved: Option<(String, String)> = None;
+    let mut dynamic = false;
     if let Some(rule) = layers.forbid.iter().find(|r| r.rule.id == id) {
         let Some(from) = importer(layers, graph, (&rule.from, &rule.except_from), &none, "") else {
             return Verdict::Unverified("from holds no file to plant an import in".into());
         };
+        dynamic = rule.dynamic == Some(true);
         match (rule.to.first(), rule.packages.first()) {
             (Some(_), _) => {
                 let captured = captured(&rule.from, &from);
@@ -385,6 +389,7 @@ fn plant_layers(layers: &Layers, id: &str, graph: &mut Graph) -> Verdict {
                 let name = name.text.replace('*', PLANTED);
                 package = Some((from, name));
             }
+            (None, None) if rule.unresolvable => unresolved = Some((from, format!("./{PLANTED}"))),
             (None, None) => return Verdict::Unverified("it names nothing to forbid".into()),
         }
     } else if let Some(rule) = layers.allow.iter().find(|r| r.rule.id == id) {
@@ -436,10 +441,14 @@ fn plant_layers(layers: &Layers, id: &str, graph: &mut Graph) -> Verdict {
             edges.extend([(a.clone(), b.clone()), (b.clone(), a.clone())]);
         }
     }
-    let description = match (&package, edges.as_slice()) {
-        (Some((from, name)), _) => format!("`{from}` importing `{name}`"),
-        (None, [(from, to)]) => format!("`{from}` importing `{to}`"),
-        (None, edges) => {
+    let with = if dynamic { " with import()" } else { "" };
+    let description = match (&package, &unresolved, edges.as_slice()) {
+        (_, Some((from, specifier)), _) => {
+            format!("`{from}` importing `{specifier}`, which resolves to no file")
+        }
+        (Some((from, name)), _, _) => format!("`{from}` importing `{name}`{with}"),
+        (None, _, [(from, to)]) => format!("`{from}` importing `{to}`{with}"),
+        (None, _, edges) => {
             let chain: Vec<&str> = std::iter::once(edges[0].0.as_str())
                 .chain(edges.iter().map(|(_, to)| to.as_str()))
                 .collect();
@@ -449,7 +458,12 @@ fn plant_layers(layers: &Layers, id: &str, graph: &mut Graph) -> Verdict {
     // Plant, check, and put the graph back as it was.
     let touched: BTreeSet<String> = (edges.iter())
         .flat_map(|(a, b)| [a.clone(), b.clone()])
-        .chain(package.iter().map(|(from, _)| from.clone()))
+        .chain(
+            package
+                .iter()
+                .chain(&unresolved)
+                .map(|(from, _)| from.clone()),
+        )
         .collect();
     let saved: Vec<(String, Option<Module>)> = (touched.iter())
         .map(|file| (file.clone(), graph.modules.remove(file)))
@@ -460,6 +474,8 @@ fn plant_layers(layers: &Layers, id: &str, graph: &mut Graph) -> Verdict {
             copy.imports = module.imports.clone();
             copy.lines = module.lines.clone();
             copy.package_imports = module.package_imports.clone();
+            copy.unresolved = module.unresolved.clone();
+            copy.dynamic = module.dynamic.clone();
         }
         graph.modules.insert(file.clone(), copy);
     }
@@ -467,10 +483,20 @@ fn plant_layers(layers: &Layers, id: &str, graph: &mut Graph) -> Verdict {
         let module = graph.modules.get_mut(from).expect("planted");
         module.imports.insert(to.clone(), false);
         module.lines.insert(to.clone(), 1);
+        if dynamic {
+            module.dynamic.insert(to.clone());
+        }
     }
     if let Some((from, name)) = &package {
         let module = graph.modules.get_mut(from).expect("planted");
         module.package_imports.insert(name.clone(), (1, false));
+        if dynamic {
+            module.dynamic.insert(name.clone());
+        }
+    }
+    if let Some((from, specifier)) = &unresolved {
+        let module = graph.modules.get_mut(from).expect("planted");
+        module.unresolved.insert(specifier.clone(), 1);
     }
     let fired = layers::check::check(graph, &layers.only(id))
         .map(|findings| {

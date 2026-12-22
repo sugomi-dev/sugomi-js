@@ -114,6 +114,12 @@ rule! {
         /// Whether an import of types only counts.
         #[serde(default = "yes")]
         pub include_type_only: bool,
+        /// Only the imports made with `import()` (`true`), or only the others (`false`).
+        #[serde(default)]
+        pub dynamic: Option<bool>,
+        /// Whether an import that resolves to no file, a package nor a builtin breaks it.
+        #[serde(default)]
+        pub unresolvable: bool,
         /// Only the files of `from` that open with one of these directives: `use client`.
         #[serde(default)]
         pub when_declaring: Vec<String>,
@@ -374,6 +380,10 @@ pub struct ForbidRule {
     pub except_from: Vec<Pattern>,
     pub except_to: Vec<Pattern>,
     pub include_type_only: bool,
+    /// Only the imports made with `import()` (`true`), or only the others (`false`).
+    pub dynamic: Option<bool>,
+    /// Whether an import that resolves to nothing breaks it.
+    pub unresolvable: bool,
 }
 
 /// A rule of `allow`, compiled.
@@ -504,6 +514,8 @@ impl Layers {
                     except_from: patterns(&rule.except_from)?,
                     except_to,
                     include_type_only: rule.include_type_only,
+                    dynamic: rule.dynamic,
+                    unresolvable: rule.unresolvable,
                 })
             })
             .collect::<Result<_, String>>()?;

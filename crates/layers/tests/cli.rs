@@ -807,3 +807,43 @@ fn via_only_and_via_not_say_which_files_a_reported_loop_may_pass_through() {
          \nerrors: 6, warnings: 0\n"
     );
 }
+
+#[test]
+fn a_forbid_rule_may_count_only_dynamic_or_only_static_imports_or_those_that_resolve_to_nothing() {
+    let dir = project(
+        r#"{ "forbid": [
+            { "id": "pages-load-lazily", "from": "src", "to": "src/pages", "dynamic": false },
+            { "id": "the-domain-loads-nothing-lazily", "from": "src/domain", "to": "src", "packages": ["*"], "dynamic": true },
+            { "id": "imports-resolve", "from": "src", "unresolvable": true },
+            { "id": "no-builtins-in-ui", "from": "src/ui", "packages": ["node:*"] }
+        ] }"#,
+        &[
+            (
+                "src/app.ts",
+                "import './pages/home';\nconst about = import('./pages/about');\nimport './missing';",
+            ),
+            ("src/pages/home.ts", ""),
+            ("src/pages/about.ts", ""),
+            (
+                "src/domain/d.ts",
+                "import '../util';\nconst u = import('../lazy');\nconst l = import('lodash');",
+            ),
+            ("src/util.ts", ""),
+            ("src/lazy.ts", ""),
+            (
+                "src/ui/button.ts",
+                "import fs from 'fs';\nimport path from 'node:path';\nimport x from 'axios';",
+            ),
+        ],
+    );
+    assert_eq!(
+        forbidden(dir.path()),
+        "src/app.ts:1 imports src/pages/home.ts (pages-load-lazily)\n\
+         src/app.ts:3 imports ./missing, which resolves to no file (imports-resolve)\n\
+         src/domain/d.ts:2 imports src/lazy.ts (the-domain-loads-nothing-lazily)\n\
+         src/domain/d.ts:3 imports lodash (the-domain-loads-nothing-lazily)\n\
+         src/ui/button.ts:1 imports node:fs (no-builtins-in-ui)\n\
+         src/ui/button.ts:2 imports node:path (no-builtins-in-ui)\n\
+         \nerrors: 6, warnings: 0\n"
+    );
+}

@@ -396,6 +396,19 @@
           "description": "Whether an import of types only counts.",
           "default": true
         },
+        "dynamic": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Only the imports made with `import()` (`true`), or only the others (`false`).",
+          "default": null
+        },
+        "unresolvable": {
+          "type": "boolean",
+          "description": "Whether an import that resolves to no file, a package nor a builtin breaks it.",
+          "default": false
+        },
         "whenDeclaring": {
           "type": "array",
           "items": {

@@ -491,3 +491,26 @@ fn verify_plants_a_loop_through_the_files_via_only_and_via_not_leave() {
          \n1 enforce something, 0 enforce nothing, 2 not verified\n"
     );
 }
+
+#[test]
+fn verify_plants_a_dynamic_import_or_one_that_resolves_to_nothing_when_a_rule_counts_only_it() {
+    let dir = project(
+        r#"{ "layers": { "forbid": [
+            { "id": "lazy", "from": "domain", "to": "service", "dynamic": true },
+            { "id": "lazy-package", "from": "domain", "packages": ["axios"], "dynamic": true },
+            { "id": "eager", "from": "domain", "to": "service", "dynamic": false },
+            { "id": "resolves", "from": "domain", "unresolvable": true }
+        ] } }"#,
+        &[("domain/c.ts", ""), ("service/b.ts", "")],
+    );
+    let (code, out, err) = run(dir.path(), &["doctor", "--verify"]);
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert_eq!(
+        out,
+        "✓ lazy: fires on `domain/c.ts` importing `service/b.ts` with import()\n\
+         ✓ lazy-package: fires on `domain/c.ts` importing `axios` with import()\n\
+         ✓ eager: fires on `domain/c.ts` importing `service/b.ts`\n\
+         ✓ resolves: fires on `domain/c.ts` importing `./sugomi-planted`, which resolves to no file\n\
+         \n4 enforce something, 0 enforce nothing, 0 not verified\n"
+    );
+}

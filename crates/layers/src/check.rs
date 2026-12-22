@@ -38,7 +38,11 @@ pub fn check(graph: &Graph, layers: &Layers) -> Result<Vec<Finding>, String> {
                 continue;
             }
             let line = module.lines[target];
-            let broken = forbidding(layers, Some(&module.directives), file, target, type_only);
+            let import = Import {
+                type_only,
+                dynamic: module.dynamic.contains(target),
+            };
+            let broken = forbidding(layers, Some(&module.directives), file, target, import);
             for rule in &broken {
                 findings.push(finding(rule, file, line, format!("imports {target}")));
             }
@@ -57,8 +61,22 @@ pub fn check(graph: &Graph, layers: &Layers) -> Result<Vec<Finding>, String> {
             }
         }
         for (package, &(line, type_only)) in &module.package_imports {
-            for rule in packages_forbidding(layers, graph, file, package, type_only) {
+            let import = Import {
+                type_only,
+                dynamic: module.dynamic.contains(package),
+            };
+            for rule in packages_forbidding(layers, graph, file, package, import) {
                 findings.push(finding(rule, file, line, format!("imports {package}")));
+            }
+        }
+        for (specifier, &line) in &module.unresolved {
+            let rules = (layers.forbid.iter())
+                .filter(|r| on(&r.rule) && r.unresolvable)
+                .filter(|r| any(&r.from, file) && !any(&r.except_from, file))
+                .filter(|r| r.when.holds(&module.directives));
+            for rule in rules {
+                let message = format!("imports {specifier}, which resolves to no file");
+                findings.push(finding(&rule.rule, file, line, message));
             }
         }
         findings.extend(allowing(layers, graph, file));
@@ -85,6 +103,23 @@ fn on(rule: &Rule) -> bool {
     rule.level != Level::Off
 }
 
+/// How a file imports another, or a package.
+#[derive(Clone, Copy)]
+struct Import {
+    type_only: bool,
+    /// With `import()`.
+    dynamic: bool,
+}
+
+impl Import {
+    /// Whether `rule` counts it.
+    fn counts(self, rule: &crate::config::ForbidRule) -> bool {
+        on(&rule.rule)
+            && (rule.include_type_only || !self.type_only)
+            && rule.dynamic.is_none_or(|dynamic| dynamic == self.dynamic)
+    }
+}
+
 /// The rules of `forbid` that refuse the import of `target` by `file`.
 /// The directives of `file` are `None` when they are not known: a rule they narrow may apply.
 fn forbidding<'a>(
@@ -92,12 +127,12 @@ fn forbidding<'a>(
     directives: Option<&BTreeSet<String>>,
     file: &str,
     target: &str,
-    type_only: bool,
+    import: Import,
 ) -> Vec<&'a Rule> {
     layers
         .forbid
         .iter()
-        .filter(|r| on(&r.rule) && (r.include_type_only || !type_only))
+        .filter(|r| import.counts(r))
         .filter(|r| any(&r.from, file) && !any(&r.except_from, file))
         .filter(|r| directives.is_none_or(|directives| r.when.holds(directives)))
         .filter(|r| {
@@ -114,13 +149,13 @@ fn packages_forbidding<'a>(
     graph: &Graph,
     file: &str,
     package: &str,
-    type_only: bool,
+    import: Import,
 ) -> Vec<&'a Rule> {
     let directives = &graph.modules[file].directives;
     layers
         .forbid
         .iter()
-        .filter(|r| on(&r.rule) && (r.include_type_only || !type_only))
+        .filter(|r| import.counts(r))
         .filter(|r| any(&r.from, file) && !any(&r.except_from, file) && r.when.holds(directives))
         .filter(|r| any(&r.packages, package))
         .map(|r| &r.rule)
@@ -289,7 +324,11 @@ pub fn verdict(layers: &Layers, file: &str, target: &str) -> Option<(String, Str
     if any(&layers.ignore, file) || any(&layers.ignore, target) {
         return None;
     }
-    if let Some(rule) = forbidding(layers, None, file, target, false).first() {
+    let import = Import {
+        type_only: false,
+        dynamic: false,
+    };
+    if let Some(rule) = forbidding(layers, None, file, target, import).first() {
         let why = rule
             .why
             .clone()

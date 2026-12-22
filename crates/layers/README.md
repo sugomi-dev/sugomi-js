@@ -54,6 +54,13 @@ Declare the layers in the `layers` section of `sugomi.json`:
   packages (`packages`, where `axios` holds `axios/lib/x` and `fs` is `node:fs`).
   - `exceptFrom` leaves out importers, and `exceptTo` leaves out imported files.
   - A forbid rule wins over the order, so an import is reported once.
+  - `"dynamic": true` counts only the imports made with `import()`, and `"dynamic": false` only
+    the others. Pages that load lazily, for example:
+    `{ "from": "src", "to": "src/pages", "dynamic": false }`. An import of a file made both ways
+    is not dynamic.
+  - `"unresolvable": true` reports the imports of `from` that resolve to no file, package or
+    builtin: `{ "from": "src", "unresolvable": true }`.
+  - `"packages": ["node:*"]` names every builtin, so a layer can be kept free of Node.js.
 - **`allow`** lists what alone the files of `from` may import: the files of `only` and of
   `from`. When `packages` is given, only those packages are allowed too.
 - **`reaching`** lists files that `from` may not reach through other files. The finding shows the

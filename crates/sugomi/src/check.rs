@@ -57,7 +57,7 @@ pub fn file(rules: &Rules, root: &Path, file: &str, text: Option<&str>) -> Resul
             .findings
             .extend(findings.into_iter().filter(|f| f.file == file));
         if let Some(module) = graph.modules.get(file) {
-            checked.unresolved = module.unresolved.clone();
+            checked.unresolved = module.unresolved.keys().cloned().collect();
         }
     }
     if let Some(conventions) = &rules.conventions {

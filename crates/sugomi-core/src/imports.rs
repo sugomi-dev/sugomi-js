@@ -17,33 +17,37 @@ pub struct Import {
     pub type_only: bool,
     /// The line it is on, from 1.
     pub line: u32,
+    /// Made with `import()`, which loads the module when the call runs.
+    pub dynamic: bool,
 }
 
 /// The modules the program of `semantic` imports, in the order they appear. A specifier only
 /// known at runtime (`require(name)`) is left out.
 pub fn imports(semantic: &Semantic) -> Vec<Import> {
     let source = semantic.source_text();
-    let mut found: Vec<(u32, String, bool)> = semantic
+    let mut found: Vec<(u32, String, bool, bool)> = semantic
         .nodes()
         .iter()
         .filter_map(|node| {
             let (specifier, type_only) = import_at(semantic, node.kind())?;
-            Some((node.kind().span().start, specifier, type_only))
+            let dynamic = matches!(node.kind(), AstKind::ImportExpression(_));
+            Some((node.kind().span().start, specifier, type_only, dynamic))
         })
         .collect();
     found.extend(
         jsdoc_imports(source, semantic.comments())
             .into_iter()
-            .map(|import| (import.offset, import.specifier, true)),
+            .map(|import| (import.offset, import.specifier, true, false)),
     );
     found.sort_by_key(|(offset, ..)| *offset);
     let newlines: Vec<usize> = source.match_indices('\n').map(|(at, _)| at).collect();
     found
         .into_iter()
-        .map(|(offset, specifier, type_only)| Import {
+        .map(|(offset, specifier, type_only, dynamic)| Import {
             specifier,
             type_only,
             line: newlines.partition_point(|&at| at < offset as usize) as u32 + 1,
+            dynamic,
         })
         .collect()
 }
@@ -259,6 +263,27 @@ mod tests {
         assert_eq!(
             found(source, "x.js"),
             runtime(&["./a", "./b", "./c", "./d"])
+        );
+    }
+
+    #[test]
+    fn an_import_call_is_dynamic_and_a_require_or_a_declaration_is_not() {
+        let source = "import a from './a';\nconst b = import('./b');\nrequire('./c');\n\
+                      export * from './d';";
+        let dynamic: Vec<(String, bool)> =
+            crate::parse::parse(source, Path::new("x.js"), |_, semantic| imports(semantic))
+                .unwrap()
+                .into_iter()
+                .map(|import| (import.specifier, import.dynamic))
+                .collect();
+        assert_eq!(
+            dynamic,
+            [
+                ("./a".to_string(), false),
+                ("./b".to_string(), true),
+                ("./c".to_string(), false),
+                ("./d".to_string(), false),
+            ]
         );
     }
 

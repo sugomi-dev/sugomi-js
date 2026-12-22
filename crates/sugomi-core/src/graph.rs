@@ -21,8 +21,12 @@ pub struct Module {
     /// The first line that imports each of those packages, and of each builtin module (as
     /// `node:fs`, however it is written), and whether only for types.
     pub package_imports: BTreeMap<String, (u32, bool)>,
-    /// The specifiers of the files it imports that do not exist, as written.
-    pub unresolved: Vec<String>,
+    /// The specifiers of the files it imports that do not exist, as written, with the first
+    /// line that imports each.
+    pub unresolved: BTreeMap<String, u32>,
+    /// The sources and packages it imports only with `import()`: an import that loads one
+    /// at once too leaves it out.
+    pub dynamic: BTreeSet<String>,
     /// The directives it opens with: `use client`, `use strict`.
     pub directives: BTreeSet<String>,
     /// Whether it imports a module named only at runtime: `import(name)`, `require(name)`.
@@ -95,10 +99,13 @@ impl Graph {
                         opaque,
                         ..Module::default()
                     };
+                    // The sources and packages it imports at once, which `import()` too leaves at once.
+                    let mut at_once = BTreeSet::new();
                     for import in imports {
-                        match resolver.resolve(path, &import.specifier) {
+                        let name = match resolver.resolve(path, &import.specifier) {
                             Target::File(file) => {
-                                if let Some(target) = sources.get(&file) {
+                                let target = sources.get(&file);
+                                if let Some(target) = target {
                                     module.lines.entry(target.clone()).or_insert(import.line);
                                     let type_only = module
                                         .imports
@@ -106,6 +113,7 @@ impl Graph {
                                         .or_insert(import.type_only);
                                     *type_only &= import.type_only;
                                 }
+                                target.cloned()
                             }
                             Target::Package(package) => {
                                 let (_, type_only) = module
@@ -113,17 +121,32 @@ impl Graph {
                                     .entry(package.clone())
                                     .or_insert((import.line, import.type_only));
                                 *type_only &= import.type_only;
-                                module.packages.insert(package);
+                                module.packages.insert(package.clone());
+                                Some(package)
                             }
                             Target::Builtin => {
+                                let name = crate::resolve::builtin_name(&import.specifier);
                                 module
                                     .package_imports
-                                    .entry(crate::resolve::builtin_name(&import.specifier))
+                                    .entry(name.clone())
                                     .or_insert((import.line, false));
+                                Some(name)
                             }
-                            Target::Unresolved => module.unresolved.push(import.specifier),
+                            Target::Unresolved => {
+                                (module.unresolved)
+                                    .entry(import.specifier)
+                                    .or_insert(import.line);
+                                None
+                            }
+                        };
+                        if let Some(name) = name {
+                            match import.dynamic {
+                                true => module.dynamic.insert(name),
+                                false => at_once.insert(name),
+                            };
                         }
                     }
+                    module.dynamic.retain(|name| !at_once.contains(name));
                     module
                 });
                 (name.clone(), module)
@@ -218,7 +241,11 @@ mod tests {
             BTreeMap::from([("src/db.ts".to_string(), false)])
         );
         assert_eq!(index.packages, BTreeSet::from(["express".to_string()]));
-        assert_eq!(index.unresolved, ["./missing"]);
+        assert_eq!(
+            index.unresolved,
+            BTreeMap::from([("./missing".to_string(), 5)])
+        );
+        assert!(index.dynamic.is_empty());
         let db = &graph.modules["src/db.ts"];
         assert_eq!(
             db.imports,

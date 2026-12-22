@@ -143,7 +143,7 @@ impl Graphs<'_> {
                 );
             }
             for (file, module) in &graph.modules {
-                for specifier in &module.unresolved {
+                for specifier in module.unresolved.keys() {
                     let _ = writeln!(
                         err,
                         "sugomi map: {prefix}{file} imports {specifier}, which is no file"
