@@ -27,6 +27,7 @@ and TypeScript do: `tsconfig` `paths`, `package.json` `imports` and `exports`, `
 | `env`      | the environment variables the code reads and `.env.example` does not document ([envdrift](../envdrift/README.md)) |
 | `conventions` | the folders, files, specs, export names and calls the project's conventions ask for ([conventions](../conventions/README.md)) |
 | `decisions`| the architecture decisions of `sugomi.json`, and the rules that keep them        |
+| `diff`     | what a branch changed in the module graph since a git ref, for a pull request ([below](#what-a-branch-changed-sugomi-diff)) |
 | `explain`  | what a rule or a decision is for, what it governs and what it finds now |
 | `layers`   | the imports that go against the layers the project declares ([layers](../layers/README.md)) |
 | `licenses` | the licenses of the dependencies that the `licenses` section forbids or does not allow (`--list` for all of them) |
@@ -144,6 +145,7 @@ a wrong call says how to make the right one.
 | `map`       | for an overview of a folder: its module graph in Mermaid                        |
 | `metrics`   | before a refactor across folders: which modules many files depend on            |
 | `hotspots`  | before it changes code it does not know: where a change needs the most care     |
+| `diff`      | before it finishes a change: what the change did to the module graph since a ref |
 
 The tools only read. Each call reads the files on disk, so the answers follow the agent's own
 edits; a project of 17,000 files takes about half a second a call.
@@ -294,6 +296,45 @@ to make: read the first ones with care, and split them before they grow. Files t
 not parse or are no sources are left out. `--json` gives
 `{"hotspots": [{"file", "commits", "complexity", "score"}]}`. It needs git, and the hooks'
 `SessionStart` tells the agent the top five when git can tell.
+
+## What a branch changed: `sugomi diff`
+
+```sh
+sugomi diff --since main               # the imports, loops, findings and instability it changed
+sugomi diff --since main --depth 2     # between folders two levels down
+sugomi diff --since main --markdown    # for a comment on the pull request
+```
+
+Nobody reads a whole module graph, but a reviewer reads "this pull request makes `domain`
+import `service`". `sugomi diff` writes the project as it was at the git ref to a temporary
+folder. It reads both graphs the same way and reports:
+
+- the imports between files that the branch added and removed, or between folders with
+  `--depth`;
+- the import loops that are new;
+- the findings of the rules that are new: both sides are checked with `sugomi.json` as it is
+  now;
+- the modules, there before and after, whose instability (see `sugomi metrics`) went up.
+
+`--json` gives `{"since", "imports": {"added", "removed"}, "loops", "findings", "unstable"}`.
+The command reports and exits 0, or 2 on an error. As a comment on each pull request:
+
+```yaml
+on: pull_request
+permissions:
+  pull-requests: write
+jobs:
+  diff:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: npx sugomi diff --since origin/${{ github.base_ref }} --markdown > diff.md
+      - run: gh pr comment ${{ github.event.number }} --edit-last --create-if-none --body-file diff.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+```
 
 ## Licenses of the dependencies: `sugomi licenses`
 

@@ -192,6 +192,17 @@ pub fn list() -> Value {
                 "top": {"type": "integer", "minimum": 1, "description": "Only the first files (default 10)."},
             }}),
         ),
+        (
+            "diff",
+            "What the working tree changed in the module graph since a git ref: the imports \
+             added and removed, the new import loops, the new findings of the rules, and the \
+             modules that became more unstable. Use it before you finish a change, to see what \
+             it does to the architecture as a reviewer of the pull request will.",
+            json!({"type": "object", "required": ["since"], "properties": {
+                "since": {"type": "string", "description": "The git ref to compare with: the branch the change will merge into, such as main."},
+                "depth": {"type": "integer", "minimum": 1, "description": "A module per folder this many levels down (default a module per file)."},
+            }}),
+        ),
     ];
     tools
         .into_iter()
@@ -228,6 +239,7 @@ pub fn call(root: &Path, params: &Value) -> Result<Value, String> {
         "map" => map(root, arguments),
         "metrics" => metrics(root, arguments),
         "hotspots" => hotspots(root, arguments),
+        "diff" => diff(root, arguments),
         _ => return Err(format!("no tool {name}")),
     };
     let (text, error) = match answer {
@@ -498,6 +510,21 @@ fn hotspots(root: &Path, arguments: &Value) -> Answer {
         args.extend(["--top".to_string(), top.to_string()]);
     }
     command(&mut |out, err| crate::hotspots::run(&args, root, out, err))
+}
+
+fn diff(root: &Path, arguments: &Value) -> Answer {
+    let since = arguments["since"]
+        .as_str()
+        .ok_or("since: a git ref is needed")?;
+    let mut args = vec![
+        "--json".to_string(),
+        "--since".to_string(),
+        since.to_string(),
+    ];
+    if let Some(depth) = arguments["depth"].as_u64() {
+        args.extend(["--depth".to_string(), depth.to_string()]);
+    }
+    command(&mut |out, err| crate::diff::run(&args, root, out, err))
 }
 
 /// What a command printed: its output, with JSON made compact to spare the agent's context, or

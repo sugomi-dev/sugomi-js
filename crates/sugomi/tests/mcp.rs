@@ -111,6 +111,7 @@ fn initialize_agrees_on_a_version_and_teaches_the_agent_when_to_use_sugomi() {
         "map",
         "metrics",
         "hotspots",
+        "diff",
     ] {
         assert!(
             instructions.contains(&format!("`{tool}`")),
@@ -188,7 +189,8 @@ fn every_tool_says_when_to_use_it_takes_an_object_and_only_reads() {
             "licenses",
             "map",
             "metrics",
-            "hotspots"
+            "hotspots",
+            "diff"
         ]
     );
     for tool in tools {
@@ -357,6 +359,47 @@ fn why_dead_env_map_and_metrics_answer_as_their_commands() {
     let (text, error) = call(dir.path(), "hotspots", json!({}));
     assert!(error);
     assert!(text.starts_with("error: "), "{text}");
+
+    let (text, error) = call(dir.path(), "diff", json!({"since": "main"}));
+    assert!(error);
+    assert!(
+        text.starts_with("error: git knows no commit main"),
+        "{text}"
+    );
+    let (text, error) = call(dir.path(), "diff", json!({}));
+    assert!(error);
+    assert_eq!(text, "since: a git ref is needed");
+    for args in [
+        &["init", "-q"][..],
+        &["add", "."][..],
+        &["commit", "-qm", "x"][..],
+    ] {
+        let status = std::process::Command::new("git")
+            .args([
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .current_dir(dir.path())
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+    std::fs::write(dir.path().join("src/orphan.js"), "require('./db');").unwrap();
+    let (text, error) = call(dir.path(), "diff", json!({"since": "HEAD", "depth": 1}));
+    assert!(!error, "{text}");
+    let report = serde_json::from_str::<Value>(&text).unwrap();
+    assert_eq!(report["since"], "HEAD");
+    let (text, _) = call(dir.path(), "diff", json!({"since": "HEAD"}));
+    let report = serde_json::from_str::<Value>(&text).unwrap();
+    assert_eq!(
+        report["imports"]["added"],
+        json!([{"from": "src/orphan.js", "to": "src/db.js"}])
+    );
 }
 
 #[test]

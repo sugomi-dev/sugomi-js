@@ -57,28 +57,86 @@ fn churn_with(program: &str, root: &Path, since: &str) -> Result<BTreeMap<String
 }
 
 /// The text of `path`, relative to `root`, as it is at `reference`; `None` when it did not
-/// exist there. Git's message when `reference` is no commit.
+/// exist there. An error when `reference` is no commit.
 pub fn show(root: &Path, reference: &str, path: &str) -> Result<Option<String>, String> {
+    commit(root, reference)?;
+    Ok(output("git", root, &["show", &format!("{reference}:./{path}")]).ok())
+}
+
+/// That `reference` names a commit git knows, from `root`.
+fn commit(root: &Path, reference: &str) -> Result<(), String> {
     let commit = format!("{reference}^{{commit}}");
     output(
         "git",
         root,
         &["rev-parse", "--verify", "--end-of-options", &commit],
-    )?;
-    Ok(output("git", root, &["show", &format!("{reference}:./{path}")]).ok())
+    )
+    .map(|_| ())
+    .map_err(|error| format!("git knows no commit {reference}: {error}"))
+}
+
+/// Writes into `into` the files of the folder `root` as they are at `reference`: the project
+/// as it was then, or what went wrong.
+pub fn checkout(root: &Path, reference: &str, into: &Path) -> Result<(), String> {
+    commit(root, reference)?;
+    // From a folder of the repository, git lists the files under it, relative to it.
+    let listed = output("git", root, &["ls-tree", "-r", "-z", reference])?;
+    let blobs: Vec<(&str, &str)> = (listed.split('\0'))
+        .filter_map(|entry| {
+            let (meta, path) = entry.split_once('\t')?;
+            let mut meta = meta.split(' ').skip(1);
+            (meta.next()? == "blob").then_some((meta.next()?, path))
+        })
+        .collect();
+    let ids: String = blobs.iter().map(|(id, _)| format!("{id}\n")).collect();
+    let printed = piped("git", root, &["cat-file", "--batch"], ids.into_bytes())?;
+    // Each blob is a line `<id> blob <size>`, its bytes, and a newline.
+    let mut rest = printed.as_slice();
+    for (_, path) in blobs {
+        let end = rest.iter().position(|&b| b == b'\n').expect("a header");
+        let header = String::from_utf8_lossy(&rest[..end]);
+        let size: usize = (header.rsplit(' ').next())
+            .and_then(|size| size.parse().ok())
+            .expect("the size of a blob");
+        let (body, after) = rest[end + 1..].split_at(size);
+        rest = &after[1..];
+        let file = into.join(path);
+        let folder = file.parent().expect("a file is in a folder");
+        let written = std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&file, body));
+        written.map_err(|error| format!("{}: {error}", file.display()))?;
+    }
+    Ok(())
 }
 
 /// What `program` (git) prints, or its message when it fails.
 fn output(program: &str, root: &Path, args: &[&str]) -> Result<String, String> {
-    let output = std::process::Command::new(program)
+    let printed = piped(program, root, args, Vec::new())?;
+    Ok(String::from_utf8_lossy(&printed).into_owned())
+}
+
+/// What `program` prints when `input` is its standard input, or its message when it fails.
+fn piped(program: &str, root: &Path, args: &[&str], input: Vec<u8>) -> Result<Vec<u8>, String> {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut child = std::process::Command::new(program)
         .args(args)
         .current_dir(root)
-        .output()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .map_err(|error| format!("cannot run {program}: {error}"))?;
+    let mut stdin = child.stdin.take().expect("a piped input");
+    // Written apart: git may fill its output before it has read all of its input.
+    let writer = std::thread::spawn(move || stdin.write_all(&input));
+    let output = child
+        .wait_with_output()
+        .expect("a program that started ends");
+    let _ = writer.join();
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
     }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    Ok(output.stdout)
 }
 
 /// The names `program` (git) prints, each ended by a NUL, or its message when it fails.
@@ -187,6 +245,35 @@ pub(crate) mod tests {
             since(&root.join("apps/api"), "HEAD"),
             Ok(set(&["a.js", "n.js"]))
         );
+    }
+
+    #[test]
+    fn a_checkout_writes_the_files_of_the_folder_as_they_were() {
+        let dir = repository(&[
+            ("apps/api/a.js", "1"),
+            ("apps/api/lib/b.js", "bytes\n\nand lines"),
+            ("packages/c.js", "1"),
+        ]);
+        let root = dir.path();
+        write(root, &[("apps/api/a.js", "2"), ("apps/api/new.js", "")]);
+        let into = tempfile::tempdir().unwrap();
+        assert_eq!(
+            checkout(&root.join("apps/api"), "HEAD", into.path()),
+            Ok(())
+        );
+        let read = |path: &str| std::fs::read_to_string(into.path().join(path)).unwrap();
+        assert_eq!(read("a.js"), "1");
+        assert_eq!(read("lib/b.js"), "bytes\n\nand lines");
+        assert!(!into.path().join("new.js").exists());
+        assert!(!into.path().join("packages").exists());
+
+        assert!(
+            checkout(root, "nope", into.path())
+                .unwrap_err()
+                .contains("nope")
+        );
+        let error = checkout(root, "HEAD", &into.path().join("a.js")).unwrap_err();
+        assert!(error.contains("a.js"), "{error}");
     }
 
     #[test]

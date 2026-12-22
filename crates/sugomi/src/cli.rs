@@ -17,6 +17,7 @@ Commands:
   dead      the files, exports, types and dependencies nothing uses (prunr)
   decisions the architecture decisions of sugomi.json, and the rules that keep them
   describe  the rules that apply to a path, and what each asks of it
+  diff      what a branch changed in the module graph: imports, loops, findings, instability
   doctor    whether the config of sugomi.json means what you think, and whether its rules bite
   env       the environment variables the code reads and .env.example does not document
   explain   what a rule or a decision is for, what it governs and what it finds
@@ -95,6 +96,7 @@ pub fn run(
         [command, args @ ..] if command == "map" => modmap::cli::run(args, root, out, err),
         [command, args @ ..] if command == "metrics" => crate::metrics::run(args, root, out, err),
         [command, args @ ..] if command == "hotspots" => crate::hotspots::run(args, root, out, err),
+        [command, args @ ..] if command == "diff" => crate::diff::run(args, root, out, err),
         [command, args @ ..] if command == "mcp" => crate::mcp::run(args, root, out, err),
         [command] if command == "schema" => {
             let _ = out.write_all(crate::schema::json_schema().as_bytes());

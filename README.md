@@ -89,6 +89,7 @@ Windows x64), with no install script. The binaries are also attached to every
 | [`sugomi map`](crates/modmap/README.md) | The module graph as a Mermaid diagram, kept up to date in your docs. |
 | [`sugomi metrics`](crates/sugomi/README.md#how-coupled-is-each-module-sugomi-metrics) | The coupling of each file or folder: who imports it, what it imports, and how unstable it is. |
 | [`sugomi hotspots`](crates/sugomi/README.md#where-is-a-change-risky-sugomi-hotspots) | The files that change most and are the most complex, from git: where a change needs the most care. |
+| [`sugomi diff`](crates/sugomi/README.md#what-a-branch-changed-sugomi-diff) | What a branch changed in the module graph: imports, loops, findings and instability, as a comment for the pull request. |
 
 ### For AI agents
 

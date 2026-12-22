@@ -7,6 +7,7 @@ pub mod check;
 pub mod cli;
 pub mod decisions;
 pub mod describe;
+pub mod diff;
 pub mod doctor;
 pub mod explain;
 pub mod hook;
