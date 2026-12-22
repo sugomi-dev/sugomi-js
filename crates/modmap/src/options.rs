@@ -36,6 +36,8 @@ pub enum Format {
     Mermaid,
     /// A Graphviz digraph, for `dot -Tsvg`.
     Dot,
+    /// One HTML page to explore the graph in a browser.
+    Html,
 }
 
 impl Options {
@@ -78,7 +80,10 @@ impl Options {
                     options.format = match value()? {
                         "mermaid" => Format::Mermaid,
                         "dot" => Format::Dot,
-                        other => return Err(format!("--format must be mermaid or dot: {other}")),
+                        "html" => Format::Html,
+                        other => {
+                            return Err(format!("--format must be mermaid, dot or html: {other}"));
+                        }
                     }
                 }
                 "--files" => options.files = true,
@@ -171,7 +176,7 @@ mod tests {
         );
         assert_eq!(
             args("--format svg"),
-            Err("--format must be mermaid or dot: svg".into())
+            Err("--format must be mermaid, dot or html: svg".into())
         );
         assert_eq!(args("--focus"), Err("--focus needs a value".into()));
         assert_eq!(

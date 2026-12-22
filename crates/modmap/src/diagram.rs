@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use sugomi_core::cycles::cyclic;
+use sugomi_core::findings::Finding;
 use sugomi_core::graph::Graph;
 
 use crate::options::{Format, Options};
@@ -11,9 +12,25 @@ use crate::options::{Format, Options};
 /// The most nodes a diagram has before its files are drawn as folders.
 pub const MOST_NODES: usize = 30;
 
-/// The Mermaid flowchart of `graph` as `options` say, with paths relative to the graph's root.
-/// Fails when no module is left to draw.
-pub fn diagram(graph: &Graph, options: &Options) -> Result<String, String> {
+/// The diagram of `graph` as `options` say, with paths relative to the graph's root. An HTML
+/// page also lists `findings`, of files `prefix` (the folder of the graph, with its `/`) leads
+/// to, and marks the imports they blame. Fails when no module is left to draw.
+pub fn diagram(
+    graph: &Graph,
+    options: &Options,
+    findings: &[Finding],
+    prefix: &str,
+) -> Result<String, String> {
+    // The rules each import breaks, by the file that makes it and its line.
+    let mut blamed: BTreeMap<(&str, u32), BTreeSet<&str>> = BTreeMap::new();
+    for finding in findings {
+        if let (Some(file), Some(line)) = (finding.file.strip_prefix(prefix), finding.line) {
+            blamed
+                .entry((file, line))
+                .or_default()
+                .insert(&finding.rule);
+        }
+    }
     let include = globs(&options.include);
     let exclude = globs(&options.exclude);
     let files: BTreeSet<&str> = graph
@@ -40,11 +57,13 @@ pub fn diagram(graph: &Graph, options: &Options) -> Result<String, String> {
     // The imports between the files drawn, as edges between their nodes; an edge brings only
     // types when every import it stands for does.
     let mut edges: BTreeMap<(String, String), bool> = BTreeMap::new();
+    let mut rules: BTreeMap<(String, String), BTreeSet<&str>> = BTreeMap::new();
     let mut runtime: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
     for file in &files {
-        let imports = &graph.modules[*file].imports;
+        let module = &graph.modules[*file];
         let targets = runtime.entry(file).or_default();
-        for (target, &type_only) in imports {
+        for (target, &type_only) in &module.imports {
+            let line = module.lines.get(target).copied();
             let Some(target) = files.get(target.as_str()) else {
                 continue;
             };
@@ -53,6 +72,14 @@ pub fn diagram(graph: &Graph, options: &Options) -> Result<String, String> {
             }
             let (from, to) = (node(file), node(target));
             if from != to {
+                let broken = line
+                    .and_then(|line| blamed.get(&(*file, line)))
+                    .into_iter()
+                    .flatten();
+                rules
+                    .entry((from.clone(), to.clone()))
+                    .or_default()
+                    .extend(broken);
                 *edges.entry((from, to)).or_insert(type_only) &= type_only;
             }
         }
@@ -125,6 +152,10 @@ pub fn diagram(graph: &Graph, options: &Options) -> Result<String, String> {
                 to: id[to.as_str()].clone(),
                 type_only,
                 red: !type_only && cycle.is_some() && cycle == cycle_of.get(to.as_str()),
+                rules: rules[&(from.clone(), to.clone())]
+                    .iter()
+                    .map(|rule| rule.to_string())
+                    .collect(),
             }
         })
         .collect();
@@ -133,7 +164,17 @@ pub fn diagram(graph: &Graph, options: &Options) -> Result<String, String> {
         to: package_id[package].clone(),
         type_only: false,
         red: false,
+        rules: Vec::new(),
     }));
+    // Each finding on the node of its file, when the file is drawn.
+    let findings: Vec<Located> = (findings.iter())
+        .map(|finding| Located {
+            node: (finding.file.strip_prefix(prefix))
+                .and_then(|file| files.get(file))
+                .map(|file| id[node(file).as_str()].clone()),
+            finding,
+        })
+        .collect();
     let drawing = Drawing {
         folders,
         packages: package_id
@@ -149,38 +190,50 @@ pub fn diagram(graph: &Graph, options: &Options) -> Result<String, String> {
             .filter(|node| red.contains(*node))
             .map(|node| id[node.as_str()].clone())
             .collect(),
+        findings,
     };
     Ok(match options.format {
         Format::Mermaid => mermaid(&drawing),
         Format::Dot => dot(&drawing),
+        Format::Html => crate::page::page(&drawing),
     })
 }
 
 /// A node of a diagram: its id and what it says.
-struct Node {
-    id: String,
-    name: String,
+pub(crate) struct Node {
+    pub id: String,
+    pub name: String,
 }
 
 /// An import between two nodes, or of a package.
-struct Arrow {
-    from: String,
-    to: String,
+pub(crate) struct Arrow {
+    pub from: String,
+    pub to: String,
     /// It brings only types.
-    type_only: bool,
+    pub type_only: bool,
     /// It is on a cycle.
-    red: bool,
+    pub red: bool,
+    /// The rules of the findings that blame an import it stands for.
+    pub rules: Vec<String>,
+}
+
+/// A finding, and the id of the node of its file when the file is drawn.
+pub(crate) struct Located<'a> {
+    pub finding: &'a Finding,
+    pub node: Option<String>,
 }
 
 /// What a diagram shows, in any format.
-struct Drawing<'a> {
+pub(crate) struct Drawing<'a> {
     /// The nodes in each folder, `""` for those in none.
-    folders: BTreeMap<&'a str, Vec<Node>>,
-    packages: Vec<Node>,
+    pub folders: BTreeMap<&'a str, Vec<Node>>,
+    pub packages: Vec<Node>,
     /// The imports between nodes, then those of packages.
-    arrows: Vec<Arrow>,
+    pub arrows: Vec<Arrow>,
     /// The ids of the nodes on a cycle, or that hold one.
-    red: Vec<String>,
+    pub red: Vec<String>,
+    /// The findings to list, in an HTML page.
+    pub findings: Vec<Located<'a>>,
 }
 
 /// The Mermaid flowchart of a drawing.
@@ -447,6 +500,8 @@ mod tests {
         diagram(
             graph,
             &Options::from_args(words.split_whitespace()).unwrap(),
+            &[],
+            "",
         )
     }
 

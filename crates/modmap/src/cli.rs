@@ -10,11 +10,12 @@ use sugomi_core::graph::Graph;
 
 use crate::diagram::diagram;
 use crate::docs::redraw;
-use crate::options::Options;
+use crate::options::{Format, Options};
+use sugomi_core::config::Error;
 
 pub const USAGE: &str = "usage: sugomi map [<file.md>...] [--check [--github]] | sugomi map \
 --print [<folder>] [--depth <n>] [--files] [--include <glob>] [--exclude <glob>] [--packages] \
-[--tests] [--focus <path>] [--reaches <path>] [--format mermaid|dot] | sugomi map --help";
+[--tests] [--focus <path>] [--reaches <path>] [--format mermaid|dot|html] | sugomi map --help";
 
 const HELP: &str = "sugomi map draws the module graph of a JavaScript or TypeScript project as a \
 Mermaid diagram, and keeps it in the project's Markdown files, between <!-- sugomi:map:start --> and \
@@ -38,8 +39,10 @@ What a diagram shows, in its marker (<!-- sugomi:map:start src --depth 2 -->) or
   --focus <path>    only this file or folder, from the folder drawn, and the files it imports
                     or is imported by
   --reaches <path>  only this file or folder and the files that reach it through imports
-  --format <name>   mermaid (default), or dot for Graphviz: sugomi map --print --format dot |
-                    dot -Tsvg; a diagram in Markdown is always Mermaid
+  --format <name>   mermaid (default), dot for Graphviz (sugomi map --print --format dot |
+                    dot -Tsvg), or html, one page to explore that lists the findings of the
+                    layers too (sugomi map --print --format html > map.html); a diagram in
+                    Markdown is always Mermaid
 
 --focus and --reaches can be repeated and put together, and --depth groups what they keep.
 
@@ -130,7 +133,24 @@ impl Graphs<'_> {
         options: &Options,
         err: &mut dyn Write,
     ) -> Result<String, String> {
-        let graph = self.loaded.entry(folder.to_string()).or_insert_with(|| {
+        let prefix = match folder {
+            "" => String::new(),
+            folder => format!("{folder}/"),
+        };
+        // A page lists what the layers find, over the whole project: a rule sees past a folder.
+        let findings = match options.format {
+            Format::Html => match layers(self.root)? {
+                Some(layers) => layers::check::check(self.graph("", err), &layers)?,
+                None => Vec::new(),
+            },
+            Format::Mermaid | Format::Dot => Vec::new(),
+        };
+        diagram(self.graph(folder, err), options, &findings, &prefix)
+    }
+
+    /// The graph of `folder`, loaded the first time with what it cannot read told on `err`.
+    fn graph(&mut self, folder: &str, err: &mut dyn Write) -> &Graph {
+        self.loaded.entry(folder.to_string()).or_insert_with(|| {
             let graph = Graph::load(&self.root.join(folder));
             let prefix = match folder {
                 "" => String::new(),
@@ -151,8 +171,15 @@ impl Graphs<'_> {
                 }
             }
             graph
-        });
-        diagram(graph, options)
+        })
+    }
+}
+
+/// The layers of the `sugomi.json` at `root`; none without the file or the section.
+fn layers(root: &Path) -> Result<Option<layers::config::Layers>, String> {
+    match sugomi_core::config::section(root, "layers") {
+        Err(Error::Missing(_) | Error::NoSection(_)) => Ok(None),
+        _ => layers::config::Layers::load(root).map(Some),
     }
 }
 

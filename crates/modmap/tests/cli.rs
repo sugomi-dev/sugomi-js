@@ -406,3 +406,143 @@ fn help() {
     assert!(modmap::cli::USAGE.starts_with("usage: sugomi map "));
     assert_eq!(code, 0);
 }
+
+/// The data an HTML page of `sugomi map` embeds, and the page.
+fn page(root: &Path, args: &[&str]) -> (serde_json::Value, String) {
+    let (code, out, err) = run(root, args);
+    assert_eq!((code, err.as_str()), (0, ""), "{out}");
+    let start = r#"<script type="application/json" id="sugomi-data">"#;
+    let data = out.split_once(start).expect("the data").1;
+    let data = data.split_once("</script>").expect("its end").0;
+    (serde_json::from_str(data).expect("JSON"), out)
+}
+
+#[test]
+fn html_is_one_page_with_the_graph_its_cycles_and_the_imports_the_layers_forbid() {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |path: &str, text: &str| {
+        let path = dir.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write(
+        "sugomi.json",
+        r#"{ "layers": { "forbid": [{ "id": "pure", "from": "src/domain", "to": "src/service", "why": "the domain is pure" }] } }"#,
+    );
+    write("src/domain/d.ts", "import '../service/s';");
+    write(
+        "src/service/s.ts",
+        "import '../repo/r';\nimport type { T } from '../domain/t';\nimport 'lodash';",
+    );
+    write("src/repo/r.ts", "import '../service/s';");
+    write("src/domain/t.ts", "export type T = 1;");
+
+    let (data, html) = page(
+        dir.path(),
+        &["--print", "src", "--files", "--format", "html"],
+    );
+    assert!(html.starts_with("<!DOCTYPE html>\n"), "{html}");
+    assert!(html.ends_with("</html>\n"), "{html}");
+    // One file that works offline: nothing to fetch.
+    for fetch in ["src=", "href=", "url(", "@import", "<link", "fetch("] {
+        assert!(!html.contains(fetch), "{fetch}: {html}");
+    }
+    assert!(html.contains(r#"<input type="search""#), "{html}");
+    let name = |id: &serde_json::Value| {
+        let nodes = data["nodes"].as_array().unwrap();
+        let node = nodes.iter().find(|node| &node["id"] == id).unwrap();
+        format!(
+            "{}/{}",
+            node["folder"].as_str().unwrap(),
+            node["name"].as_str().unwrap()
+        )
+    };
+    let nodes: Vec<(String, bool)> = (data["nodes"].as_array().unwrap().iter())
+        .map(|node| (name(&node["id"]), node["red"].as_bool().unwrap()))
+        .collect();
+    assert_eq!(
+        nodes,
+        [
+            ("domain/d.ts".to_string(), false),
+            ("domain/t.ts".to_string(), false),
+            ("repo/r.ts".to_string(), true),
+            ("service/s.ts".to_string(), true),
+        ]
+    );
+    let edges: Vec<String> = (data["edges"].as_array().unwrap().iter())
+        .map(|edge| {
+            format!(
+                "{} -> {} typeOnly={} red={} rules={}",
+                name(&edge["from"]),
+                name(&edge["to"]),
+                edge["typeOnly"],
+                edge["red"],
+                edge["rules"]
+            )
+        })
+        .collect();
+    assert_eq!(
+        edges,
+        [
+            r#"domain/d.ts -> service/s.ts typeOnly=false red=false rules=["pure"]"#,
+            r#"repo/r.ts -> service/s.ts typeOnly=false red=true rules=[]"#,
+            r#"service/s.ts -> domain/t.ts typeOnly=true red=false rules=[]"#,
+            r#"service/s.ts -> repo/r.ts typeOnly=false red=true rules=[]"#,
+        ]
+    );
+    let finding = &data["findings"][0];
+    assert_eq!(data["findings"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        (
+            &finding["file"],
+            &finding["line"],
+            &finding["rule"],
+            &finding["message"],
+            &finding["why"]
+        ),
+        (
+            &serde_json::json!("src/domain/d.ts"),
+            &serde_json::json!(1),
+            &serde_json::json!("pure"),
+            &serde_json::json!("imports src/service/s.ts"),
+            &serde_json::json!("the domain is pure"),
+        )
+    );
+    assert_eq!(name(&finding["node"]), "domain/d.ts");
+
+    // Folders as nodes: the edge between them carries the rule of the imports it stands for.
+    let (data, _) = page(dir.path(), &["--print", "--depth", "2", "--format", "html"]);
+    let edge = (data["edges"].as_array().unwrap().iter())
+        .find(|edge| edge["rules"] == serde_json::json!(["pure"]))
+        .expect("the forbidden edge");
+    assert_eq!(edge["red"], false);
+    assert_eq!(data["findings"][0]["node"], edge["from"]);
+
+    // A folder: a finding of a file outside it is listed on no node, and packages are nodes.
+    let (data, _) = page(
+        dir.path(),
+        &["--print", "src/service", "--packages", "--format", "html"],
+    );
+    assert_eq!(data["findings"][0]["node"], serde_json::Value::Null);
+    assert_eq!(data["packages"][0]["name"], "lodash");
+}
+
+#[test]
+fn html_without_layers_has_no_findings_and_a_broken_layers_section_is_an_error() {
+    let (data, _) = page(&fixture("esm-typescript"), &["--print", "--format", "html"]);
+    assert_eq!(data["findings"], serde_json::json!([]));
+    assert!(!data["nodes"].as_array().unwrap().is_empty());
+
+    let dir = copy("esm-typescript");
+    std::fs::write(
+        dir.path().join("sugomi.json"),
+        r#"{ "layers": { "order": 1 } }"#,
+    )
+    .unwrap();
+    let (code, _, err) = run(dir.path(), &["--print", "--format", "html"]);
+    assert_eq!(code, 2);
+    assert!(
+        err.starts_with("sugomi map: invalid sugomi.json: layers: "),
+        "{err}"
+    );
+}

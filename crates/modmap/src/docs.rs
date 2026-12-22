@@ -40,9 +40,8 @@ pub fn redraw(
             let options = Options::from_args(words.split_whitespace())
                 .and_then(|options| match options.format {
                     Format::Mermaid => Ok(options),
-                    Format::Dot => Err("a diagram in Markdown is Mermaid: --format dot only goes \
-                                        with --print"
-                        .to_string()),
+                    Format::Dot => Err(only_print("dot")),
+                    Format::Html => Err(only_print("html")),
                 })
                 .map_err(|error| format!("line {number}: {error}"))?;
             out += line;
@@ -87,6 +86,11 @@ pub fn redraw(
 
 const START: &str = "<!-- sugomi:map:start -->";
 const END: &str = "<!-- sugomi:map:end -->";
+
+/// Why a diagram in Markdown may not be written in `format`.
+fn only_print(format: &str) -> String {
+    format!("a diagram in Markdown is Mermaid: --format {format} only goes with --print")
+}
 
 #[cfg(test)]
 mod tests {
@@ -159,6 +163,10 @@ mod tests {
         assert_eq!(
             wrong("<!-- sugomi:map:start --format dot -->\n<!-- sugomi:map:end -->\n"),
             "line 1: a diagram in Markdown is Mermaid: --format dot only goes with --print"
+        );
+        assert_eq!(
+            wrong("<!-- sugomi:map:start --format html -->\n<!-- sugomi:map:end -->\n"),
+            "line 1: a diagram in Markdown is Mermaid: --format html only goes with --print"
         );
         assert_eq!(
             wrong("\n<!-- sugomi:map:start broken -->\n<!-- sugomi:map:end -->\n"),

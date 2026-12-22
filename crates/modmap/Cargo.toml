@@ -9,6 +9,8 @@ publish = false
 
 [dependencies]
 globset.workspace = true
+layers = { path = "../layers" }
+serde_json.workspace = true
 sugomi-core.workspace = true
 
 [dev-dependencies]

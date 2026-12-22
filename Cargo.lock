@@ -508,6 +508,8 @@ name = "modmap"
 version = "0.1.0"
 dependencies = [
  "globset",
+ "layers",
+ "serde_json",
  "sugomi-core",
  "tempfile",
 ]

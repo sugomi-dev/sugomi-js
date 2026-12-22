@@ -95,7 +95,7 @@ The options of a diagram go in its start marker, as flags:
 | `--tests` | | The tests too: `test/`, `tests/`, `__tests__/`, `__mocks__/`, `*.test.*`, `*.spec.*` |
 | `--focus <path>` | | Only this file or folder, from the folder drawn, and the files it imports or is imported by |
 | `--reaches <path>` | | Only this file or folder, and the files that reach it through imports: what a change to it can break |
-| `--format <name>` | `mermaid` | `dot` prints a Graphviz digraph instead; only with `--print` |
+| `--format <name>` | `mermaid` | `dot` prints a Graphviz digraph instead, and `html` a page to explore ([below](#a-page-to-explore-the-graph)); only with `--print` |
 
 `--focus` and `--reaches` can be repeated and put together (a file is drawn when both keep it),
 and `--depth` groups what they keep into folders.
@@ -129,7 +129,22 @@ npx sugomi map README.md             # only the diagrams of README.md
 npx sugomi map --check               # write nothing; exit 1 when one is stale
 npx sugomi map --print src --depth 1 # print a diagram, with the options of a marker
 npx sugomi map --print --focus src/db --format dot | dot -Tsvg > db.svg # with Graphviz
+npx sugomi map --print --format html > map.html                       # a page to explore
 ```
+
+## A page to explore the graph
+
+`npx sugomi map --print --format html > map.html` writes one HTML file that fetches nothing:
+the graph is in it as JSON, and a short script draws it. It takes every option of `--print`,
+`--depth`, `--focus` and `--reaches` included.
+
+- Click a node: its imports turn blue, its importers purple, and the rest fades.
+- The search box marks the files and folders whose path holds what you type.
+- Click a folder in the list to fold it into one node, and the node to unfold it.
+- Cycles are red, and imports of types only are dashed.
+- With a `layers` section in `sugomi.json`, the page lists what `sugomi layers` finds over the
+  whole project. A click on a finding selects its file. An import a finding blames is drawn
+  thick and orange, and its tooltip names the rules.
 
 With no diagram in the Markdown files, `npx sugomi map` prints the one of the project and
 how to keep it.
