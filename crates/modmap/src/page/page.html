@@ -1,0 +1,44 @@
+<aside>
+  <div class="brand">
+    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+      <rect width="28" height="28" rx="7" fill="var(--text)"/>
+      <circle cx="9" cy="9" r="3" fill="var(--s1)"/>
+      <circle cx="19" cy="14" r="3" fill="var(--s3)"/>
+      <circle cx="9" cy="19" r="3" fill="var(--s2)"/>
+      <path d="M11.5 10.5 16.5 13M11.5 17.5 16.5 15" stroke="var(--bg)" stroke-width="1.6"/>
+    </svg>
+    <div><b>sugomi</b> <span>module map</span></div>
+    <button id="theme" title="Light or dark">◐</button>
+  </div>
+  <div id="stats"></div>
+  <input type="search" id="search" placeholder="Search a file or folder  ( / )" autocomplete="off">
+  <section>
+    <h2>Findings of the layers</h2>
+    <div class="cards" id="findings"></div>
+  </section>
+  <section>
+    <h2>Folders <button id="fold-all">Fold all</button><button id="unfold-all">Unfold</button></h2>
+    <ul class="tree" id="folders"></ul>
+  </section>
+  <section>
+    <h2>Legend</h2>
+    <div id="legend">
+      <div><svg width="34" height="8"><path d="M1 4H33" class="edge"/></svg> imports</div>
+      <div><svg width="34" height="8"><path d="M1 4H33" class="edge types"/></svg> imports types only</div>
+      <div><svg width="34" height="8"><path d="M1 4H33" class="edge loop"/></svg> ↻ on an import loop</div>
+      <div><svg width="34" height="8"><path d="M1 4H33" class="edge broken"/></svg> ⚠ breaks a rule of the layers</div>
+      <div><span class="dot" style="background: var(--s1)"></span> the color of a node is its folder</div>
+    </div>
+  </section>
+  <footer>Drawn by sugomi map, from the imports on disk. Click a node to see what it imports and what imports it.</footer>
+</aside>
+<main>
+  <div id="graph"><div id="viewport"></div></div>
+  <div id="details"></div>
+  <div class="toolbar">
+    <button id="zoom-out" title="Zoom out">−</button>
+    <button id="zoom-fit" title="Fit to screen">⤢</button>
+    <button id="zoom-in" title="Zoom in">+</button>
+  </div>
+</main>
+<div id="tip"></div>

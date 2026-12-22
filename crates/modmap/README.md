@@ -134,17 +134,24 @@ npx sugomi map --print --format html > map.html                       # a page t
 
 ## A page to explore the graph
 
-`npx sugomi map --print --format html > map.html` writes one HTML file that fetches nothing:
-the graph is in it as JSON, and a short script draws it. It takes every option of `--print`,
-`--depth`, `--focus` and `--reaches` included.
+`npx sugomi map --print --format html > map.html` writes one HTML file that fetches nothing.
+Mermaid is inside it and draws the graph, with folders as boxes and a color for each top folder.
+The file weighs about 3.6 MB, Mermaid included. It takes every option of `--print`, including
+`--depth`, `--focus` and `--reaches`.
 
-- Click a node: its imports turn blue, its importers purple, and the rest fades.
-- The search box marks the files and folders whose path holds what you type.
-- Click a folder in the list to fold it into one node, and the node to unfold it.
-- Cycles are red, and imports of types only are dashed.
-- With a `layers` section in `sugomi.json`, the page lists what `sugomi layers` finds over the
-  whole project. A click on a finding selects its file. An import a finding blames is drawn
-  thick and orange, and its tooltip names the rules.
+- The side panel gives the numbers: modules, imports, files on import loops and findings.
+- **Click a node** to see it in a panel: what it imports, what imports it and its findings. Its
+  imports and importers stay lit, and the rest fades.
+- **Moving around:** drag to pan, scroll to zoom, and `⤢` fits the graph to the screen.
+- **Search:** the box (or `/`) marks the files and folders whose path holds what you type, and
+  Enter jumps to the first one.
+- **Folders:** click a folder in the list to fold it into one node, and the node to unfold it. A
+  project of more than 60 files opens with its top folders folded.
+- **Marks:** import loops are red with `↻`, and imports of types only are dashed.
+- **Findings:** with a `layers` section in `sugomi.json`, the page lists what `sugomi layers`
+  finds over the whole project. Click a finding to select its file. An import a finding blames is
+  drawn thick and orange.
+- **Themes:** light and dark, following the system, with `◐` to switch.
 
 With no diagram in the Markdown files, `npx sugomi map` prints the one of the project and
 how to keep it.
