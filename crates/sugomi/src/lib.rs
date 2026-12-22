@@ -17,5 +17,6 @@ pub mod licenses;
 pub mod mcp;
 pub mod metrics;
 pub mod orphans;
+pub mod patch;
 pub mod rules;
 pub mod schema;
