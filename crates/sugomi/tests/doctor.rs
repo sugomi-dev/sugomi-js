@@ -540,3 +540,44 @@ fn verify_plants_an_import_past_the_public_api_of_a_module() {
         "{out}"
     );
 }
+
+#[test]
+fn verify_plants_an_import_a_tag_rule_refuses() {
+    let dir = project(
+        r#"{ "layers": {
+            "tags": { "ui": ["type:ui"], "admin": ["scope:admin"], "gone": ["scope:gone"] },
+            "tagRules": [
+                { "id": "ui-only-ui", "tag": "type:ui", "onlyTags": ["type:ui"] },
+                { "id": "ui-not-admin", "tag": "type:ui", "notTags": ["scope:admin"] },
+                { "id": "ui-not-gone", "tag": "type:ui", "notTags": ["scope:gone"] }
+            ],
+            "ignore": ["**/__mocks__/**"]
+        } }"#,
+        &[
+            ("ui/__mocks__/m.ts", ""),
+            ("ui/a.ts", ""),
+            ("admin/b.ts", ""),
+        ],
+    );
+    let (code, out, err) = run(dir.path(), &["doctor", "--verify"]);
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert_eq!(
+        out,
+        "✓ ui-only-ui: fires on `ui/a.ts` importing `admin/b.ts`\n\
+         ✓ ui-not-admin: fires on `ui/a.ts` importing `admin/b.ts`\n\
+         ? ui-not-gone: not verified: no file of the tag may import one the rule refuses\n\
+         \n2 enforce something, 0 enforce nothing, 1 not verified\n"
+    );
+    let dir = project(
+        r#"{ "layers": {
+            "tags": { "ui": ["type:ui"] },
+            "tagRules": [{ "id": "nobody", "tag": "type:ui", "onlyTags": ["type:ui"] }]
+        } }"#,
+        &[("lib/a.ts", "")],
+    );
+    let (_, out, _) = run(dir.path(), &["doctor"]);
+    assert!(
+        out.contains("warning nobody [scope-matches-nothing] tag matches no source file"),
+        "{out}"
+    );
+}

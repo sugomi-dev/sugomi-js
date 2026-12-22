@@ -619,6 +619,40 @@ fn layers_says_an_import_past_the_public_api_of_a_module_is_not_allowed() {
 }
 
 #[test]
+fn layers_says_an_import_a_tag_rule_refuses_is_not_allowed() {
+    let dir = tempfile::tempdir().unwrap();
+    for (path, source) in [
+        (
+            "sugomi.json",
+            r#"{ "layers": {
+                "tags": { "ui": ["type:ui"], "admin": ["scope:admin"] },
+                "tagRules": [{ "id": "ui-low", "tag": "type:ui", "onlyTags": ["type:ui"], "notTags": ["scope:admin"] }]
+            } }"#,
+        ),
+        ("ui/a.js", ""),
+        ("admin/b.js", ""),
+    ] {
+        let path = dir.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, source).unwrap();
+    }
+    let verdict = answer(dir.path(), json!({"from": "ui/a.js", "to": "admin/b.js"}));
+    assert_eq!(verdict["rule"], "ui-low");
+    assert_eq!(
+        verdict["why"],
+        "imports admin/b.js, tagged scope:admin: type:ui may import only type:ui"
+    );
+    assert_eq!(
+        answer(dir.path(), json!({"from": "ui/new.js"}))["rules"],
+        json!([{"id": "ui-low", "kind": "tagRules", "paths": ["type:ui", "scope:admin"]}])
+    );
+    assert_eq!(
+        answer(dir.path(), json!({"from": "admin/new.js"}))["rules"],
+        json!([])
+    );
+}
+
+#[test]
 fn layers_of_one_file_is_what_it_may_import() {
     let dir = layered();
     assert_eq!(

@@ -49,6 +49,9 @@ pub fn check(graph: &Graph, layers: &Layers) -> Result<Vec<Finding>, String> {
             for (rule, message) in public_api(layers, file, target, type_only) {
                 findings.push(finding(rule, file, line, message));
             }
+            for (rule, message) in tagged(layers, file, target, type_only) {
+                findings.push(finding(rule, file, line, message));
+            }
             if broken.is_empty()
                 && let Some(message) = order(layers, file, target)
             {
@@ -122,6 +125,20 @@ fn public_api<'a>(
             let message = format!("imports {target}, past the public API of {module} ({entry})");
             Some((&r.rule, message))
         })
+        .collect()
+}
+
+/// The rules of `tagRules` that refuse the import of `target` by `file`, each with what is
+/// wrong.
+fn tagged<'a>(
+    layers: &'a Layers,
+    file: &str,
+    target: &str,
+    type_only: bool,
+) -> Vec<(&'a Rule, String)> {
+    (layers.tag_rules.iter())
+        .filter(|r| on(&r.rule) && (r.include_type_only || !type_only))
+        .filter_map(|r| Some((&r.rule, r.refuses(layers, file, target)?)))
         .collect()
 }
 
@@ -357,7 +374,8 @@ pub fn verdict(layers: &Layers, file: &str, target: &str) -> Option<(String, Str
             .unwrap_or_else(|| format!("imports {target}"));
         return Some((rule.id.clone(), why));
     }
-    if let Some((rule, message)) = public_api(layers, file, target, false).into_iter().next() {
+    let refusing = public_api(layers, file, target, false).into_iter();
+    if let Some((rule, message)) = refusing.chain(tagged(layers, file, target, false)).next() {
         return Some((rule.id.clone(), rule.why.clone().unwrap_or(message)));
     }
     if let Some(rule) = layers.allow.iter().find(|r| {
@@ -377,7 +395,7 @@ pub fn verdict(layers: &Layers, file: &str, target: &str) -> Option<(String, Str
 #[derive(Debug, PartialEq, Eq)]
 pub struct Applying<'a> {
     pub rule: &'a Rule,
-    /// `forbid`, `allow`, `reaching`, `cycles` or `publicApi`.
+    /// `forbid`, `allow`, `reaching`, `cycles`, `publicApi` or `tagRules`.
     pub kind: &'static str,
     /// What it refuses, or for `allow` what alone it lets in; packages included.
     pub paths: Vec<&'a str>,
@@ -465,6 +483,17 @@ pub fn allowance<'a>(layers: &'a Layers, file: &str) -> Allowance<'a> {
             paths: texts(&r.modules),
             when: None,
         });
+    }
+    for r in &layers.tag_rules {
+        if applies(&r.rule, &r.from, &[]) {
+            let only = r.only.iter().flatten();
+            rules.push(Applying {
+                rule: &r.rule,
+                kind: "tagRules",
+                paths: only.chain(&r.not).map(String::as_str).collect(),
+                when: None,
+            });
+        }
     }
     Allowance {
         layer: layer.map(|(_, layer)| layer),

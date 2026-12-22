@@ -316,6 +316,24 @@
           },
           "description": "Modules that files outside them may import only through their entry files."
         },
+        "tags": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": "The tags of the files each path holds: `{ \"src/billing\": [\"scope:billing\"] }`. A file\nhas the tags of every path that holds it.",
+          "default": {}
+        },
+        "tagRules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TagRules"
+          },
+          "description": "What the files of a tag may import, by the tags of the imported file."
+        },
         "ignore": {
           "type": "array",
           "items": {
@@ -720,6 +738,68 @@
         "entry"
       ],
       "description": "From outside a module of `modules`, only its `entry` files may be imported; the files\nof a module import each other freely."
+    },
+    "TagRules": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "How the report names it; `forbid[0]` and so on when it has none.",
+          "default": null
+        },
+        "level": {
+          "$ref": "#/$defs/Level",
+          "default": "error"
+        },
+        "why": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why the rule exists, as the report shows it.",
+          "default": null
+        },
+        "decision": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The decision of `decisions` the rule keeps.",
+          "default": null
+        },
+        "tag": {
+          "type": "string"
+        },
+        "onlyTags": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "default": null
+        },
+        "notTags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "includeTypeOnly": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "required": [
+        "tag"
+      ],
+      "description": "The files of `tag` may import only files with one of `onlyTags`, and none with one of\n`notTags`; a file with no tag has none of `onlyTags`. Files that one path of `tags`\nholds import each other freely."
     },
     "Conventions": {
       "type": "object",

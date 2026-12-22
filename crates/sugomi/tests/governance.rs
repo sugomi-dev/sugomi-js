@@ -134,3 +134,22 @@ fn the_modules_of_a_public_api_are_governed() {
     );
     assert!(!out.contains("scripts/f.ts"), "{out}");
 }
+
+#[test]
+fn the_files_of_a_tag_are_governed() {
+    let dir = project(&[
+        ("ui/a.ts", ""),
+        ("tools/g.ts", ""),
+        (
+            "sugomi.json",
+            r#"{ "governance": "closed", "layers": { "tags": { "ui": ["type:ui"] } } }"#,
+        ),
+    ]);
+    let (code, out, _) = run(dir.path(), &["check"]);
+    assert_eq!(code, 1);
+    assert!(
+        out.starts_with("tools/g.ts is governed by no rule"),
+        "{out}"
+    );
+    assert!(!out.contains("ui/a.ts"), "{out}");
+}
