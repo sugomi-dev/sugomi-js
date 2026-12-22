@@ -470,3 +470,24 @@ fn verify_plants_in_another_folder_than_the_one_a_capture_names() {
          \n2 enforce something, 0 enforce nothing, 0 not verified\n"
     );
 }
+
+#[test]
+fn verify_plants_a_loop_through_the_files_via_only_and_via_not_leave() {
+    let dir = project(
+        r#"{ "layers": { "cycles": [
+            { "id": "barrel", "roots": "src", "viaOnly": ["src/index.ts", "src/a.ts"], "viaNot": ["src/gen"] },
+            { "id": "lonely", "roots": "src", "viaOnly": ["src/index.ts"] },
+            { "id": "not-gen", "roots": "src/gen", "viaNot": ["src/gen"] }
+        ] } }"#,
+        &[("src/index.ts", ""), ("src/a.ts", ""), ("src/gen/g.ts", "")],
+    );
+    let (code, out, err) = run(dir.path(), &["doctor", "--verify"]);
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert_eq!(
+        out,
+        "✓ barrel: fires on `src/a.ts → src/index.ts → src/a.ts`\n\
+         ? lonely: not verified: viaOnly holds no two files to plant a loop through\n\
+         ? not-gen: not verified: roots hold no folder to plant a loop in\n\
+         \n1 enforce something, 0 enforce nothing, 2 not verified\n"
+    );
+}

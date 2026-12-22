@@ -410,12 +410,31 @@ fn plant_layers(layers: &Layers, id: &str, graph: &mut Graph) -> Verdict {
             .iter()
             .find(|r| r.rule.id == id)
             .expect("a rule of layers");
-        let a = example(&rule.roots, &format!("{PLANTED}-a.ts"));
-        let Some(a) = a.filter(|a| !layers.ignore.iter().any(|p| p.holds(a))) else {
-            return Verdict::Unverified("roots hold no folder to plant a loop in".into());
-        };
-        let b = format!("{}/{PLANTED}-b.ts", parent(&a));
-        edges.extend([(a.clone(), b.clone()), (b, a)]);
+        let ignored = |file: &String| layers.ignore.iter().any(|p| p.holds(file));
+        if rule.via_only.is_empty() {
+            let a = example(&rule.roots, &format!("{PLANTED}-a.ts"));
+            let a = a.filter(|a| !ignored(a) && !rule.via_not.iter().any(|p| p.holds(a)));
+            let Some(a) = a else {
+                return Verdict::Unverified("roots hold no folder to plant a loop in".into());
+            };
+            let b = format!("{}/{PLANTED}-b.ts", parent(&a));
+            edges.extend([(a.clone(), b.clone()), (b, a)]);
+        } else {
+            // A reported loop passes only through files of viaOnly: two of them close one.
+            let held = |file: &&String| {
+                rule.roots.iter().any(|p| p.holds(file))
+                    && rule.via_only.iter().any(|p| p.holds(file))
+                    && !rule.via_not.iter().any(|p| p.holds(file))
+                    && !ignored(file)
+            };
+            let files: Vec<&String> = graph.modules.keys().filter(held).take(2).collect();
+            let [a, b] = files[..] else {
+                return Verdict::Unverified(
+                    "viaOnly holds no two files to plant a loop through".into(),
+                );
+            };
+            edges.extend([(a.clone(), b.clone()), (b.clone(), a.clone())]);
+        }
     }
     let description = match (&package, edges.as_slice()) {
         (Some((from, name)), _) => format!("`{from}` importing `{name}`"),

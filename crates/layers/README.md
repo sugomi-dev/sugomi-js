@@ -59,7 +59,9 @@ Declare the layers in the `layers` section of `sugomi.json`:
 - **`reaching`** lists files that `from` may not reach through other files. The finding shows the
   chain. A direct import is left to `forbid`.
 - **`cycles`** lists folders where no file may sit on an import loop. Each file of a loop is
-  reported with its shortest loop.
+  reported with its shortest loop. `viaOnly` reports only the loops whose every file is one of
+  its paths (the loops through a barrel: `["src/index.ts", "src/features"]`), and `viaNot` only
+  the loops with no file of its paths (`["src/generated"]`).
 - `forbid`, `allow` and `reaching` take `whenDeclaring` and `whenNotDeclaring`: the directives
   a file of `from` must open with (any of them) and may not. Two files of one folder can sit on
   opposite sides of a boundary that a directive draws, as React's `"use client"` does:

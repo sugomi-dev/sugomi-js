@@ -249,7 +249,12 @@ fn reaching(layers: &Layers, graph: &Graph) -> Vec<Finding> {
 fn cycles(layers: &Layers, graph: &Graph) -> Vec<Finding> {
     let mut findings = Vec::new();
     for rule in layers.cycles.iter().filter(|r| on(&r.rule)) {
-        let inside = |file: &String| any(&rule.roots, file);
+        // A loop is reported when every file on it may be: one of viaOnly, none of viaNot.
+        let inside = |file: &String| {
+            any(&rule.roots, file)
+                && (rule.via_only.is_empty() || any(&rule.via_only, file))
+                && !any(&rule.via_not, file)
+        };
         let edges: BTreeMap<String, BTreeSet<String>> =
             edges(layers, graph, rule.include_type_only)
                 .into_iter()

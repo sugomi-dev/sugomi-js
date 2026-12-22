@@ -621,6 +621,22 @@
         "includeTypeOnly": {
           "type": "boolean",
           "default": true
+        },
+        "viaOnly": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Only the loops whose every file is one of these are reported: `src/index.ts` for\nthe loops through a barrel.",
+          "default": []
+        },
+        "viaNot": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Only the loops with no file of these are reported: `src/generated`.",
+          "default": []
         }
       },
       "required": [

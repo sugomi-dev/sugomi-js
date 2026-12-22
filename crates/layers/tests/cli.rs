@@ -780,3 +780,30 @@ fn a_capture_of_from_says_which_folder_to_and_except_to_mean() {
          \nerrors: 5, warnings: 0\n"
     );
 }
+
+#[test]
+fn via_only_and_via_not_say_which_files_a_reported_loop_may_pass_through() {
+    let dir = project(
+        r#"{ "cycles": [
+            { "id": "through-the-barrel", "roots": "src", "viaOnly": ["src/index.js", "src/a.js", "src/b.js"] },
+            { "id": "not-through-generated", "roots": "src", "viaNot": ["src/gen"] }
+        ] }"#,
+        &[
+            ("src/index.js", "require('./a');"),
+            ("src/a.js", "require('./index');\nrequire('./gen/g');"),
+            ("src/b.js", "require('./c');"),
+            ("src/c.js", "require('./b');"),
+            ("src/gen/g.js", "require('../a');"),
+        ],
+    );
+    assert_eq!(
+        forbidden(dir.path()),
+        "src/a.js:1 sits on an import loop: src/a.js → src/index.js → src/a.js (not-through-generated)\n\
+         src/a.js:1 sits on an import loop: src/a.js → src/index.js → src/a.js (through-the-barrel)\n\
+         src/b.js:1 sits on an import loop: src/b.js → src/c.js → src/b.js (not-through-generated)\n\
+         src/c.js:1 sits on an import loop: src/c.js → src/b.js → src/c.js (not-through-generated)\n\
+         src/index.js:1 sits on an import loop: src/index.js → src/a.js → src/index.js (not-through-generated)\n\
+         src/index.js:1 sits on an import loop: src/index.js → src/a.js → src/index.js (through-the-barrel)\n\
+         \nerrors: 6, warnings: 0\n"
+    );
+}

@@ -168,6 +168,13 @@ rule! {
         pub roots: Paths,
         #[serde(default = "yes")]
         pub include_type_only: bool,
+        /// Only the loops whose every file is one of these are reported: `src/index.ts` for
+        /// the loops through a barrel.
+        #[serde(default)]
+        pub via_only: Vec<String>,
+        /// Only the loops with no file of these are reported: `src/generated`.
+        #[serde(default)]
+        pub via_not: Vec<String>,
     }
 }
 
@@ -399,6 +406,8 @@ pub struct CyclesRule {
     pub rule: Rule,
     pub roots: Vec<Pattern>,
     pub include_type_only: bool,
+    pub via_only: Vec<Pattern>,
+    pub via_not: Vec<Pattern>,
 }
 
 /// The `layers` section, compiled.
@@ -541,6 +550,8 @@ impl Layers {
                     rule: rule.rule("cycles", index),
                     roots: patterns(rule.roots.list())?,
                     include_type_only: rule.include_type_only,
+                    via_only: patterns(&rule.via_only)?,
+                    via_not: patterns(&rule.via_not)?,
                 })
             })
             .collect::<Result<_, String>>()?;
