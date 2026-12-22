@@ -202,3 +202,87 @@ fn help() {
     assert!(envdrift::cli::USAGE.starts_with("usage: sugomi env "));
     assert_eq!(code, 0);
 }
+
+/// A project in a temporary folder, of these files.
+fn project(files: &[(&str, &str)]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    for (path, text) in files {
+        let path = dir.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    dir
+}
+
+#[test]
+fn the_variables_of_the_operating_system_need_no_documenting() {
+    let dir = project(&[
+        (".env.example", "PORT=\n"),
+        (
+            "src/index.js",
+            "const { PATH, HOME, USERPROFILE, TMPDIR, CI } = process.env;\nconsole.log(process.env.PORT, PATH, HOME, USERPROFILE, TMPDIR, CI);\n",
+        ),
+    ]);
+    let (code, out, _) = run(dir.path(), &[]);
+    assert_eq!(
+        (code, out.as_str()),
+        (
+            0,
+            "No drift: the 1 variable of .env.example are the ones the code reads.\n"
+        )
+    );
+}
+
+#[test]
+fn the_variables_sugomi_json_ignores_are_neither_missing_nor_orphans() {
+    let dir = project(&[
+        (
+            "sugomi.json",
+            r#"{ "env": { "ignore": ["GITHUB_TOKEN", "LEGACY"] } }"#,
+        ),
+        (".env.example", "PORT=\nLEGACY=\n"),
+        (
+            "src/index.js",
+            "console.log(process.env.PORT, process.env.GITHUB_TOKEN, process.env.SECRET);\n",
+        ),
+    ]);
+    let (code, out, _) = run(dir.path(), &[]);
+    assert_eq!(code, 1);
+    assert_eq!(
+        out,
+        "\
+Missing from .env.example: read by the code, not documented
+  SECRET  src/index.js:1:57
+
+1 missing
+"
+    );
+}
+
+#[test]
+fn a_sugomi_json_without_an_env_section_ignores_nothing_and_a_broken_one_is_an_error() {
+    let dir = project(&[
+        ("sugomi.json", r#"{ "layers": {} }"#),
+        (".env.example", "PORT=\n"),
+        ("src/index.js", "console.log(process.env.PORT);\n"),
+    ]);
+    assert_eq!(run(dir.path(), &[]).0, 0);
+    std::fs::write(
+        dir.path().join("sugomi.json"),
+        r#"{ "env": { "ignored": [] } }"#,
+    )
+    .unwrap();
+    let (code, out, err) = run(dir.path(), &[]);
+    assert_eq!((code, out.as_str()), (2, ""));
+    assert!(
+        err.starts_with("sugomi env: invalid sugomi.json: env: unknown field `ignored`"),
+        "{err}"
+    );
+    std::fs::write(dir.path().join("sugomi.json"), "not json").unwrap();
+    let (code, _, err) = run(dir.path(), &["--json"]);
+    assert_eq!(code, 2);
+    assert!(
+        err.starts_with("sugomi env: invalid sugomi.json: "),
+        "{err}"
+    );
+}
