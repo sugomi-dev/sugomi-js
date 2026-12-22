@@ -273,7 +273,13 @@ a `::notice` in `--github`).
 
 `sugomi baseline` is the other kind of exception: *this repository has this debt today*. It
 writes `sugomi.baseline.json`, every finding of now by rule and file, which the checks and the
-hooks then leave out, saying how many they accepted and how many no longer occur.
+hooks then leave out, saying how many they accepted and how many no longer occur. Each entry
+carries what its `finding` said; its `note` is yours, for why it is accepted, and sugomi says
+how many entries still have none:
+
+```json
+{ "rule": "pure", "file": "domain/a.ts", "finding": "imports service/b.ts", "note": "until the rewrite" }
+```
 
 ## Coming from archwarden
 

@@ -50,7 +50,8 @@ fn a_baseline_accepts_what_breaks_now_and_the_checks_fail_only_on_what_is_new() 
         (code, out.as_str()),
         (
             0,
-            "sugomi.baseline.json accepts 2 findings, by rule and file.\n"
+            "sugomi.baseline.json accepts 2 findings, by rule and file; 2 have no note: \
+             write in each why it is accepted.\n"
         )
     );
     assert_eq!(
@@ -100,7 +101,8 @@ fn a_baseline_accepts_what_breaks_now_and_the_checks_fail_only_on_what_is_new() 
     let (_, out, _) = run(root, &["baseline"]);
     assert_eq!(
         out,
-        "sugomi.baseline.json accepts 2 findings, by rule and file (it had 2).\n"
+        "sugomi.baseline.json accepts 2 findings, by rule and file (it had 2); 1 has no \
+         note: write in each why it is accepted.\n"
     );
     let baseline: Value =
         serde_json::from_str(&std::fs::read_to_string(root.join("sugomi.baseline.json")).unwrap())
@@ -108,8 +110,9 @@ fn a_baseline_accepts_what_breaks_now_and_the_checks_fail_only_on_what_is_new() 
     assert_eq!(
         baseline,
         json!({"accepted": [
-            {"rule": "pure", "file": "domain/a.ts", "note": "the old way, until the rewrite"},
-            {"rule": "pure", "file": "domain/c.ts", "note": "imports service/b.ts"}
+            {"rule": "pure", "file": "domain/a.ts", "finding": "imports service/b.ts",
+             "note": "the old way, until the rewrite"},
+            {"rule": "pure", "file": "domain/c.ts", "finding": "imports service/b.ts"}
         ]})
     );
 }
@@ -246,5 +249,24 @@ fn a_dry_run_says_what_the_baseline_would_accept_and_drop_and_writes_nothing() {
     assert_eq!(
         std::fs::read_to_string(root.join("sugomi.baseline.json")).unwrap(),
         r#"{ "accepted": [{ "rule": "gone", "file": "x.ts" }] }"#
+    );
+}
+
+#[test]
+fn a_baseline_with_every_note_written_says_nothing_more() {
+    let dir = broken();
+    let root = dir.path();
+    let notes = json!({"accepted": [
+        {"rule": "pure", "file": "domain/a.ts", "note": "until the rewrite"},
+        {"rule": "readme", "file": "pkg/one", "note": "an internal package"}
+    ]});
+    std::fs::write(root.join("sugomi.baseline.json"), notes.to_string()).unwrap();
+    let (code, out, _) = run(root, &["baseline"]);
+    assert_eq!(
+        (code, out.as_str()),
+        (
+            0,
+            "sugomi.baseline.json accepts 2 findings, by rule and file (it had 2).\n"
+        )
     );
 }

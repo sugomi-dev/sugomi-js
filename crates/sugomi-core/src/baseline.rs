@@ -18,7 +18,10 @@ pub const FILE: &str = "sugomi.baseline.json";
 pub struct Entry {
     pub rule: String,
     pub file: String,
-    /// Why it is accepted, or what it was when it was.
+    /// What its first finding said when the baseline was last written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finding: Option<String>,
+    /// Why it is accepted: written by whoever accepts it, never by sugomi.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
 }
@@ -55,8 +58,8 @@ impl Baseline {
             .count()
     }
 
-    /// The baseline that accepts `findings`: an entry for each rule and file, with the note it
-    /// had in `previous`, or else the message of its first finding.
+    /// The baseline that accepts `findings`: an entry for each rule and file, with the message of
+    /// its first finding and the note it had in `previous`, if any.
     pub fn of(findings: &[Finding], previous: Option<&Baseline>) -> Self {
         let mut seen = BTreeSet::new();
         let mut accepted = Vec::new();
@@ -66,11 +69,11 @@ impl Baseline {
             }
             let kept = (previous.into_iter().flat_map(|b| &b.accepted))
                 .find(|e| e.rule == finding.rule && e.file == finding.file);
-            let note = kept.map_or_else(|| Some(finding.message.clone()), |e| e.note.clone());
             accepted.push(Entry {
                 rule: finding.rule.clone(),
                 file: finding.file.clone(),
-                note,
+                finding: Some(finding.message.clone()),
+                note: kept.and_then(|e| e.note.clone()),
             });
         }
         accepted.sort_by(|a, b| (&a.rule, &a.file).cmp(&(&b.rule, &b.file)));
@@ -112,6 +115,7 @@ mod tests {
             accepted: vec![Entry {
                 rule: "a".into(),
                 file: "y.ts".into(),
+                finding: None,
                 note: Some("decided".into()),
             }],
         };
@@ -122,12 +126,14 @@ mod tests {
                 Entry {
                     rule: "a".into(),
                     file: "y.ts".into(),
+                    finding: Some("two".into()),
                     note: Some("decided".into())
                 },
                 Entry {
                     rule: "b".into(),
                     file: "x.ts".into(),
-                    note: Some("one".into())
+                    finding: Some("one".into()),
+                    note: None
                 },
             ]
         );
