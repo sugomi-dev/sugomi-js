@@ -309,6 +309,13 @@
           },
           "description": "Folders where no file may sit on an import loop."
         },
+        "publicApi": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PublicApi"
+          },
+          "description": "Modules that files outside them may import only through their entry files."
+        },
         "ignore": {
           "type": "array",
           "items": {
@@ -659,6 +666,60 @@
         "roots"
       ],
       "description": "No file of `roots` sits on an import loop."
+    },
+    "PublicApi": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "How the report names it; `forbid[0]` and so on when it has none.",
+          "default": null
+        },
+        "level": {
+          "$ref": "#/$defs/Level",
+          "default": "error"
+        },
+        "why": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why the rule exists, as the report shows it.",
+          "default": null
+        },
+        "decision": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The decision of `decisions` the rule keeps.",
+          "default": null
+        },
+        "modules": {
+          "$ref": "#/$defs/Paths",
+          "description": "The modules: folders, as `src/billing`, or one folder each with a capture, as\n`src/features/<f>`."
+        },
+        "entry": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The entry files, as paths or globs inside the module: `index.ts`, `public/**`."
+        },
+        "includeTypeOnly": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "required": [
+        "modules",
+        "entry"
+      ],
+      "description": "From outside a module of `modules`, only its `entry` files may be imported; the files\nof a module import each other freely."
     },
     "Conventions": {
       "type": "object",

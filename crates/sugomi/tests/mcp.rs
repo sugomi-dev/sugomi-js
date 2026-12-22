@@ -529,6 +529,50 @@ fn layers_says_whether_a_file_may_import_another_and_why_not() {
 }
 
 #[test]
+fn layers_says_an_import_past_the_public_api_of_a_module_is_not_allowed() {
+    let dir = tempfile::tempdir().unwrap();
+    for (path, source) in [
+        (
+            "sugomi.json",
+            r#"{ "layers": { "publicApi": [
+                { "id": "api", "modules": "features/<f>", "entry": ["index.js"] },
+                { "id": "said", "modules": "lib", "entry": ["index.js"], "why": "lib is a package" }
+            ] } }"#,
+        ),
+        ("features/cart/index.js", ""),
+        ("features/cart/x.js", ""),
+        ("lib/y.js", ""),
+    ] {
+        let path = dir.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, source).unwrap();
+    }
+    let verdict = answer(
+        dir.path(),
+        json!({"from": "app.js", "to": "features/cart/x.js"}),
+    );
+    assert_eq!(verdict["rule"], "api");
+    assert_eq!(
+        verdict["why"],
+        "imports features/cart/x.js, past the public API of features/cart (index.js)"
+    );
+    let verdict = answer(dir.path(), json!({"from": "app.js", "to": "lib/y.js"}));
+    assert_eq!(verdict["why"], "lib is a package");
+    let verdict = answer(
+        dir.path(),
+        json!({"from": "features/cart/index.js", "to": "features/cart/x.js"}),
+    );
+    assert_eq!(verdict["allowed"], true);
+    assert_eq!(
+        answer(dir.path(), json!({"from": "app.js"}))["rules"],
+        json!([
+            {"id": "api", "kind": "publicApi", "paths": ["features/<f>"]},
+            {"id": "said", "kind": "publicApi", "paths": ["lib"], "why": "lib is a package"}
+        ])
+    );
+}
+
+#[test]
 fn layers_of_one_file_is_what_it_may_import() {
     let dir = layered();
     assert_eq!(

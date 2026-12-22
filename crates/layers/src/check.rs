@@ -46,6 +46,9 @@ pub fn check(graph: &Graph, layers: &Layers) -> Result<Vec<Finding>, String> {
             for rule in &broken {
                 findings.push(finding(rule, file, line, format!("imports {target}")));
             }
+            for (rule, message) in public_api(layers, file, target, type_only) {
+                findings.push(finding(rule, file, line, message));
+            }
             if broken.is_empty()
                 && let Some(message) = order(layers, file, target)
             {
@@ -101,6 +104,25 @@ fn finding(rule: &Rule, file: &str, line: u32, message: String) -> Finding {
 
 fn on(rule: &Rule) -> bool {
     rule.level != Level::Off
+}
+
+/// The rules of `publicApi` that refuse the import of `target` by `file`, each with what is
+/// wrong.
+fn public_api<'a>(
+    layers: &'a Layers,
+    file: &str,
+    target: &str,
+    type_only: bool,
+) -> Vec<(&'a Rule, String)> {
+    (layers.public_api.iter())
+        .filter(|r| on(&r.rule) && (r.include_type_only || !type_only))
+        .filter_map(|r| {
+            let module = r.passed(file, target)?;
+            let entry = r.entry.join(", ");
+            let message = format!("imports {target}, past the public API of {module} ({entry})");
+            Some((&r.rule, message))
+        })
+        .collect()
 }
 
 /// How a file imports another, or a package.
@@ -335,6 +357,9 @@ pub fn verdict(layers: &Layers, file: &str, target: &str) -> Option<(String, Str
             .unwrap_or_else(|| format!("imports {target}"));
         return Some((rule.id.clone(), why));
     }
+    if let Some((rule, message)) = public_api(layers, file, target, false).into_iter().next() {
+        return Some((rule.id.clone(), rule.why.clone().unwrap_or(message)));
+    }
     if let Some(rule) = layers.allow.iter().find(|r| {
         on(&r.rule)
             && any(&r.from, file)
@@ -352,7 +377,7 @@ pub fn verdict(layers: &Layers, file: &str, target: &str) -> Option<(String, Str
 #[derive(Debug, PartialEq, Eq)]
 pub struct Applying<'a> {
     pub rule: &'a Rule,
-    /// `forbid`, `allow`, `reaching` or `cycles`.
+    /// `forbid`, `allow`, `reaching`, `cycles` or `publicApi`.
     pub kind: &'static str,
     /// What it refuses, or for `allow` what alone it lets in; packages included.
     pub paths: Vec<&'a str>,
@@ -431,6 +456,15 @@ pub fn allowance<'a>(layers: &'a Layers, file: &str) -> Allowance<'a> {
                 when: None,
             });
         }
+    }
+    // A module's public API binds every file outside it.
+    for r in layers.public_api.iter().filter(|r| on(&r.rule)) {
+        rules.push(Applying {
+            rule: &r.rule,
+            kind: "publicApi",
+            paths: texts(&r.modules),
+            when: None,
+        });
     }
     Allowance {
         layer: layer.map(|(_, layer)| layer),
