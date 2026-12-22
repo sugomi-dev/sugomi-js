@@ -38,6 +38,7 @@ fn help_lists_the_commands() {
         "explain",
         "hook",
         "hooks",
+        "hotspots",
         "layers",
         "licenses",
         "map",

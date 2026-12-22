@@ -180,6 +180,18 @@ pub fn list() -> Value {
                 "sort": {"type": "string", "enum": ["ca", "ce", "i"], "description": "The column to sort by, largest first (default i, the instability)."},
             }}),
         ),
+        (
+            "hotspots",
+            "The source files that change most and are the most complex: the commits since a \
+             date that touch each (from git), its complexity (1 and a branch for each if, loop, \
+             case, catch, ternary and logical operator), and their product, the score. Use it \
+             before you change code you do not know, to see where a change is likely and risky.",
+            json!({"type": "object", "properties": {
+                "folder": {"type": "string", "description": "Only the files under this folder, from the root (default the whole project)."},
+                "since": {"type": "string", "description": "The commits since a date git reads (default 6 months ago)."},
+                "top": {"type": "integer", "minimum": 1, "description": "Only the first files (default 10)."},
+            }}),
+        ),
     ];
     tools
         .into_iter()
@@ -215,6 +227,7 @@ pub fn call(root: &Path, params: &Value) -> Result<Value, String> {
         "licenses" => licenses(root, arguments),
         "map" => map(root, arguments),
         "metrics" => metrics(root, arguments),
+        "hotspots" => hotspots(root, arguments),
         _ => return Err(format!("no tool {name}")),
     };
     let (text, error) = match answer {
@@ -471,6 +484,20 @@ fn metrics(root: &Path, arguments: &Value) -> Answer {
         args.extend(["--sort".to_string(), sort.to_string()]);
     }
     command(&mut |out, err| crate::metrics::run(&args, root, out, err))
+}
+
+fn hotspots(root: &Path, arguments: &Value) -> Answer {
+    let mut args = vec!["--json".to_string()];
+    if let Some(folder) = arguments["folder"].as_str() {
+        args.push(normalize(folder));
+    }
+    if let Some(since) = arguments["since"].as_str() {
+        args.extend(["--since".to_string(), since.to_string()]);
+    }
+    if let Some(top) = arguments["top"].as_u64() {
+        args.extend(["--top".to_string(), top.to_string()]);
+    }
+    command(&mut |out, err| crate::hotspots::run(&args, root, out, err))
 }
 
 /// What a command printed: its output, with JSON made compact to spare the agent's context, or

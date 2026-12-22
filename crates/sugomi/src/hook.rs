@@ -378,6 +378,21 @@ fn context(root: &Path) -> Option<String> {
             rule.scope.join(", ")
         ));
     }
+    // Where a change needs the most care, when git can tell.
+    let hotspots = crate::hotspots::hotspots(root, ".", crate::hotspots::SINCE).unwrap_or_default();
+    if !hotspots.is_empty() {
+        text.push(
+            "\nThe files that change most and are the most complex (`sugomi hotspots`), where a \
+             change needs the most care:"
+                .to_string(),
+        );
+        text.extend(hotspots.iter().take(5).map(|spot| {
+            format!(
+                "- {}: {} commits, complexity {}",
+                spot.file, spot.commits, spot.complexity
+            )
+        }));
+    }
     Some(text.join("\n"))
 }
 
