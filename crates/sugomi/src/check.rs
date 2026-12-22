@@ -88,12 +88,31 @@ pub fn relative(root: &Path, path: &str) -> Result<String, String> {
     let inside = match path.has_root() {
         false => Some(path.to_path_buf()),
         true => (path.strip_prefix(root).ok())
-            .or_else(|| path.strip_prefix(dunce::canonicalize(root).ok()?).ok())
-            .map(Path::to_path_buf),
+            .map(Path::to_path_buf)
+            .or_else(|| {
+                // Through a symbolic link (on macOS /var is /private/var), compared where the
+                // links lead.
+                let root = dunce::canonicalize(root).ok()?;
+                let path = canonical(path)?;
+                Some(path.strip_prefix(root).ok()?.to_path_buf())
+            }),
     };
     let inside = inside.ok_or_else(|| format!("{} is outside the project", path.display()))?;
     let text = inside.to_string_lossy().replace('\\', "/");
     Ok(text.strip_prefix("./").unwrap_or(&text).to_string())
+}
+
+/// `path` with its symbolic links resolved, as far as it exists: a file not written yet is
+/// resolved through its folders.
+fn canonical(path: &Path) -> Option<std::path::PathBuf> {
+    path.ancestors().find_map(|dir| {
+        let real = dunce::canonicalize(dir).ok()?;
+        let rest = path.strip_prefix(dir).ok()?;
+        Some(match rest.as_os_str().is_empty() {
+            true => real,
+            false => real.join(rest),
+        })
+    })
 }
 
 /// Runs `sugomi check <args>` in `root`, reading `--stdin` from `input`; its exit code.

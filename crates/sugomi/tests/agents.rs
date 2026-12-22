@@ -1104,3 +1104,25 @@ fn the_binary_runs_a_hook_from_a_folder_of_the_project() {
         "{answer}"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn a_hook_judges_a_path_through_a_symbolic_link_to_the_project() {
+    // On macOS the temporary folders are under /var, a link to /private/var: the harness sends
+    // the path through the link, and the root of the project is where it leads.
+    let dir = fixture();
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    let links = tempfile::tempdir().unwrap();
+    let link = links.path().join("repo");
+    std::os::unix::fs::symlink(&root, &link).unwrap();
+    for file in ["src/domain/model.ts", "src/domain/new.ts"] {
+        let event = json!({"hook_event_name": "PreToolUse", "tool_name": "Write",
+            "tool_input": {"file_path": link.join(file).to_str().unwrap(),
+                           "content": "import '../service/user.service';"}});
+        let answer = hook(&root, event).unwrap();
+        assert_eq!(
+            answer["hookSpecificOutput"]["permissionDecision"], "deny",
+            "{file}: {answer}"
+        );
+    }
+}
