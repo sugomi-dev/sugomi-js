@@ -368,6 +368,18 @@ fn a_config_error_says_what_is_wrong() {
             r#"{ "order": ["a"], "forbid": [{ "from": "a", "to": "b[" }] }"#,
             "invalid glob `b[`",
         ),
+        (
+            r#"{ "forbid": [{ "id": "x", "from": "a/<f>", "to": "b/<g>" }] }"#,
+            "x: `<g>` in `b/<g>` is captured by no path of from",
+        ),
+        (
+            r#"{ "forbid": [{ "id": "x", "from": "a/**/<f>", "to": "b" }] }"#,
+            "x: `<f>` in `a/**/<f>` comes after `**`, so it has no place to capture",
+        ),
+        (
+            r#"{ "forbid": [{ "id": "x", "from": "a/x<f>", "to": "b" }] }"#,
+            "x: `a/x<f>` captures part of a folder; a capture is a whole folder or file",
+        ),
     ] {
         let dir = project(layers, &[("a/b.js", "")]);
         let (code, _, err) = run(dir.path(), &[]);
@@ -717,5 +729,54 @@ fn a_rule_may_see_only_the_files_that_open_with_a_directive() {
          (client-never-reaches-db)\n\
          app/widget.tsx:2 imports lib/x.ts, which allow.only leaves out (client-only-ui)\n\
          \nerrors: 4, warnings: 0\n"
+    );
+}
+
+#[test]
+fn a_capture_of_from_says_which_folder_to_and_except_to_mean() {
+    let dir = project(
+        r#"{
+            "forbid": [
+                { "id": "features-are-islands", "from": "src/features/<f>", "to": "src/features",
+                  "exceptTo": ["src/features/<f>", "src/features/shared"] },
+                { "id": "own-tests", "from": "src/<area>/<f>/**", "to": "test/<area>/**",
+                  "exceptTo": ["test/<area>/<f>/**"] }
+            ],
+            "allow": [
+                { "id": "apps-are-islands", "from": "apps/<app>", "only": ["apps/<app>", "libs"] }
+            ],
+            "reaching": [
+                { "id": "no-reaching-another-app", "from": "apps/<app>", "to": "apps",
+                  "exceptTo": ["apps/<app>"] }
+            ]
+        }"#,
+        &[
+            (
+                "src/features/cart/a.ts",
+                "import './b';\nimport '../checkout/c';\nimport '../shared/s';\nimport '../../../test/features/cart/a.test';\nimport '../../../test/features/checkout/c.test';",
+            ),
+            ("src/features/cart/b.ts", ""),
+            ("src/features/checkout/c.ts", "import '../cart/b';"),
+            ("src/features/shared/s.ts", ""),
+            ("test/features/cart/a.test.ts", ""),
+            ("test/features/checkout/c.test.ts", ""),
+            (
+                "apps/web/main.ts",
+                "import './page';\nimport '../../libs/ui';\nimport '../../libs/bridge';",
+            ),
+            ("apps/web/page.ts", ""),
+            ("apps/api/main.ts", "import '../web/page';"),
+            ("libs/ui.ts", ""),
+            ("libs/bridge.ts", "import '../apps/api/main';"),
+        ],
+    );
+    assert_eq!(
+        forbidden(dir.path()),
+        "apps/api/main.ts:1 imports apps/web/page.ts, which allow.only leaves out (apps-are-islands)\n\
+         apps/web/main.ts:3 reaches apps/api/main.ts: apps/web/main.ts → libs/bridge.ts → apps/api/main.ts (no-reaching-another-app)\n\
+         src/features/cart/a.ts:2 imports src/features/checkout/c.ts (features-are-islands)\n\
+         src/features/cart/a.ts:5 imports test/features/checkout/c.test.ts (own-tests)\n\
+         src/features/checkout/c.ts:1 imports src/features/cart/b.ts (features-are-islands)\n\
+         \nerrors: 5, warnings: 0\n"
     );
 }

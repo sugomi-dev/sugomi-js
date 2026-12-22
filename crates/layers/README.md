@@ -69,6 +69,17 @@ Declare the layers in the `layers` section of `sugomi.json`:
     "to": "src/db", "whenDeclaring": ["use client"] }
   ```
 - **`ignore`** lists files that are neither checked nor counted as imported.
+- **Captures.** A folder of `from` written `<name>` matches any one folder and names it. In
+  `to`, `exceptTo` and `only`, the same `<name>` stands for the folder of the importing file. One
+  rule then keeps sibling folders apart, a new one included:
+
+  ```json
+  { "id": "features-are-islands", "from": "src/features/<f>", "to": "src/features",
+    "exceptTo": ["src/features/<f>", "src/features/shared"] }
+  ```
+
+  A capture is a whole folder or file, before any `**`. Every path of `from` captures the names
+  that `to`, `exceptTo` and `only` use.
 
 Every rule takes the same four fields:
 

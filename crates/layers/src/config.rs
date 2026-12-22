@@ -2,6 +2,7 @@
 //! rules on imports: what is forbidden, what alone is allowed, what may not be reached even
 //! through other files, and where import loops are forbidden.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use globset::{Glob, GlobMatcher};
@@ -38,7 +39,8 @@ pub struct Config {
     pub ignore: Vec<String>,
 }
 
-/// One folder, file or glob, or a list of them.
+/// One folder, file or glob, or a list of them. A folder written `<name>` in `from` captures
+/// any one folder, which the same `<name>` stands for in `to`, `exceptTo` and `only`.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum Paths {
@@ -174,13 +176,19 @@ fn yes() -> bool {
 }
 
 /// A glob, or else a name that holds itself and what is under it (`service` holds
-/// `service/user.js`, `axios` holds `axios/lib/x`).
+/// `service/user.js`, `axios` holds `axios/lib/x`). A folder or file written `<name>` is a
+/// capture: it matches any one, and names it for the other paths of the rule.
 #[derive(Clone, Debug)]
 pub struct Pattern {
     /// As written, without a leading `./` or a trailing `/`.
     pub text: String,
     glob: Option<GlobMatcher>,
+    /// The captures, by the place of their folder in the path.
+    captures: Vec<(usize, String)>,
 }
+
+/// The folders and files a capture of `from` names, by the name of the capture.
+pub type Captured = BTreeMap<String, String>;
 
 impl Pattern {
     fn new(text: &str) -> Result<Self, String> {
@@ -188,13 +196,72 @@ impl Pattern {
             .trim_start_matches("./")
             .trim_end_matches('/')
             .to_string();
-        let glob = if text.contains(['*', '?', '[', '{']) {
-            let glob = Glob::new(&text).map_err(|_| format!("invalid glob `{text}`"))?;
-            Some(glob.compile_matcher())
-        } else {
-            None
+        let mut captures = Vec::new();
+        let mut wild = text.clone();
+        for (place, part) in text.split('/').enumerate() {
+            let Some(start) = part.find('<') else {
+                continue;
+            };
+            let name = part
+                .strip_prefix('<')
+                .and_then(|rest| rest.strip_suffix('>'))
+                .filter(|name| !name.contains(['<', '>']) && start == 0)
+                .ok_or_else(|| {
+                    format!(
+                        "`{text}` captures part of a folder; a capture is a whole folder or file"
+                    )
+                })?;
+            if text.split('/').take(place).any(|part| part.contains("**")) {
+                return Err(format!(
+                    "`<{name}>` in `{text}` comes after `**`, so it has no place to capture"
+                ));
+            }
+            captures.push((place, name.to_string()));
+            wild = wild.replacen(part, "*", 1);
+        }
+        let glob = match (wild.contains(['*', '?', '[', '{']), captures.is_empty()) {
+            (false, _) => None,
+            // A capture stands for a folder, which holds what is under it as a name does.
+            (true, false) if !text.contains(['*', '?', '[', '{']) => {
+                Some(format!("{{{wild},{wild}/**}}"))
+            }
+            (true, _) => Some(wild),
         };
-        Ok(Self { text, glob })
+        let glob = glob
+            .map(|glob| Glob::new(&glob).map(|g| g.compile_matcher()))
+            .transpose()
+            .map_err(|_| format!("invalid glob `{text}`"))?;
+        Ok(Self {
+            text,
+            glob,
+            captures,
+        })
+    }
+
+    /// The names of the captures it uses.
+    pub fn captures(&self) -> impl Iterator<Item = &str> {
+        self.captures.iter().map(|(_, name)| name.as_str())
+    }
+
+    /// What its captures name in `file`, which it holds.
+    fn captured(&self, file: &str) -> Captured {
+        let parts: Vec<&str> = file.split('/').collect();
+        (self.captures.iter())
+            .map(|(place, name)| (name.clone(), parts[*place].to_string()))
+            .collect()
+    }
+
+    /// Whether it holds `file`, with its captures standing for what `captured` names; one it
+    /// does not name stands for any folder.
+    pub fn holds_as(&self, captured: &Captured, file: &str) -> bool {
+        let mut text = self.text.clone();
+        for (_, name) in &self.captures {
+            let Some(value) = captured.get(name) else {
+                return self.holds(file);
+            };
+            text = text.replacen(&format!("<{name}>"), value, 1);
+        }
+        Pattern::new(&text).is_ok_and(|pattern| pattern.holds(file))
     }
 
     pub fn holds(&self, file: &str) -> bool {
@@ -210,6 +277,38 @@ impl Pattern {
 /// Whether one of `patterns` holds `file`.
 pub fn any(patterns: &[Pattern], file: &str) -> bool {
     patterns.iter().any(|pattern| pattern.holds(file))
+}
+
+/// What the first of `from` that holds `file` captures in it.
+pub fn captured(from: &[Pattern], file: &str) -> Captured {
+    (from.iter())
+        .find(|pattern| pattern.holds(file))
+        .map_or_else(Captured::new, |pattern| pattern.captured(file))
+}
+
+/// Whether one of `patterns` holds `file`, with their captures standing for `captured`.
+pub fn any_as(patterns: &[Pattern], captured: &Captured, file: &str) -> bool {
+    patterns
+        .iter()
+        .any(|pattern| pattern.holds_as(captured, file))
+}
+
+/// That each capture of `targets` is one of `from`, which every path of `from` captures.
+fn captures_of(id: &str, from: &[Pattern], targets: &[&[Pattern]]) -> Result<(), String> {
+    for pattern in targets.iter().copied().flatten() {
+        for name in pattern.captures() {
+            if !from
+                .iter()
+                .all(|from| from.captures().any(|own| own == name))
+            {
+                return Err(format!(
+                    "{id}: `<{name}>` in `{}` is captured by no path of from",
+                    pattern.text
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn patterns(paths: &[String]) -> Result<Vec<Pattern>, String> {
@@ -381,25 +480,36 @@ impl Layers {
             .collect::<Result<_, _>>()?;
         let forbid = (config.forbid.iter().enumerate())
             .map(|(index, rule)| {
+                let rule_of = rule.rule("forbid", index);
+                let of = |e: String| format!("{}: {e}", rule_of.id);
+                let from = patterns(rule.from.list()).map_err(of)?;
+                let to = patterns(rule.to.list()).map_err(of)?;
+                let except_to = patterns(&rule.except_to).map_err(of)?;
+                captures_of(&rule_of.id, &from, &[&to, &except_to])?;
                 Ok(ForbidRule {
-                    rule: rule.rule("forbid", index),
+                    rule: rule_of,
                     when: When::new(&rule.when_declaring, &rule.when_not_declaring),
-                    from: patterns(rule.from.list())?,
-                    to: patterns(rule.to.list())?,
+                    from,
+                    to,
                     packages: packages(&rule.packages)?,
                     except_from: patterns(&rule.except_from)?,
-                    except_to: patterns(&rule.except_to)?,
+                    except_to,
                     include_type_only: rule.include_type_only,
                 })
             })
             .collect::<Result<_, String>>()?;
         let allow = (config.allow.iter().enumerate())
             .map(|(index, rule)| {
+                let rule_of = rule.rule("allow", index);
+                let of = |e: String| format!("{}: {e}", rule_of.id);
+                let from = patterns(rule.from.list()).map_err(of)?;
+                let only = patterns(rule.only.list()).map_err(of)?;
+                captures_of(&rule_of.id, &from, &[&only])?;
                 Ok(AllowRule {
-                    rule: rule.rule("allow", index),
+                    rule: rule_of,
                     when: When::new(&rule.when_declaring, &rule.when_not_declaring),
-                    from: patterns(rule.from.list())?,
-                    only: patterns(rule.only.list())?,
+                    from,
+                    only,
                     packages: rule.packages.as_deref().map(packages).transpose()?,
                     except_from: patterns(&rule.except_from)?,
                     include_type_only: rule.include_type_only,
@@ -408,13 +518,19 @@ impl Layers {
             .collect::<Result<_, String>>()?;
         let reaching = (config.reaching.iter().enumerate())
             .map(|(index, rule)| {
+                let rule_of = rule.rule("reaching", index);
+                let of = |e: String| format!("{}: {e}", rule_of.id);
+                let from = patterns(rule.from.list()).map_err(of)?;
+                let to = patterns(rule.to.list()).map_err(of)?;
+                let except_to = patterns(&rule.except_to).map_err(of)?;
+                captures_of(&rule_of.id, &from, &[&to, &except_to])?;
                 Ok(ReachingRule {
-                    rule: rule.rule("reaching", index),
+                    rule: rule_of,
                     when: When::new(&rule.when_declaring, &rule.when_not_declaring),
-                    from: patterns(rule.from.list())?,
-                    to: patterns(rule.to.list())?,
+                    from,
+                    to,
                     except_from: patterns(&rule.except_from)?,
-                    except_to: patterns(&rule.except_to)?,
+                    except_to,
                     include_type_only: rule.include_type_only,
                 })
             })

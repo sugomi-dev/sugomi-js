@@ -329,7 +329,7 @@
           }
         }
       ],
-      "description": "One folder, file or glob, or a list of them."
+      "description": "One folder, file or glob, or a list of them. A folder written `<name>` in `from` captures\nany one folder, which the same `<name>` stands for in `to`, `exceptTo` and `only`."
     },
     "Forbid": {
       "type": "object",

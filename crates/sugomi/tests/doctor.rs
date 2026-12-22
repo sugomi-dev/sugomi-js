@@ -450,3 +450,23 @@ fn verify_plants_a_violation_of_each_new_kind_of_conventions() {
     let (_, out, _) = run(dir.path(), &["doctor"]);
     assert!(!out.contains("frozen-with-nothing-accepted"), "{out}");
 }
+
+#[test]
+fn verify_plants_in_another_folder_than_the_one_a_capture_names() {
+    // `<f>` of exceptTo is the folder of the importing file: the planted import goes to another.
+    let dir = project(
+        r#"{ "layers": {
+            "forbid": [{ "id": "islands", "from": "features/<f>", "to": "features", "exceptTo": ["features/<f>"] }],
+            "reaching": [{ "id": "far", "from": "features/<f>", "to": "features", "exceptTo": ["features/<f>"] }]
+        } }"#,
+        &[("features/cart/a.ts", ""), ("features/checkout/c.ts", "")],
+    );
+    let (code, out, err) = run(dir.path(), &["doctor", "--verify"]);
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert_eq!(
+        out,
+        "✓ islands: fires on `features/cart/a.ts` importing `features/checkout/c.ts`\n\
+         ✓ far: fires on `features/cart/a.ts → sugomi-planted/middle.ts → features/checkout/c.ts`\n\
+         \n2 enforce something, 0 enforce nothing, 0 not verified\n"
+    );
+}
