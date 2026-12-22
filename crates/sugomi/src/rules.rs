@@ -136,7 +136,11 @@ impl Rules {
                     .map(|r| (&r.rule, "cycles", texts(&r.roots))),
             )
             .chain((layers.public_api.iter()).map(|r| (&r.rule, "publicApi", texts(&r.modules))))
-            .chain((layers.tag_rules.iter()).map(|r| (&r.rule, "tagRules", texts(&r.from))));
+            .chain((layers.tag_rules.iter()).map(|r| (&r.rule, "tagRules", texts(&r.from))))
+            .chain(
+                (layers.owners.iter())
+                    .map(|r| (&r.rule, "owners", vec![r.codeowners.path.as_str()])),
+            );
             for (rule, kind, scope) in kinds {
                 rules.push(About {
                     id: &rule.id,
@@ -187,6 +191,7 @@ impl Rules {
                 || layers.cycles.iter().any(|r| any(&r.roots))
                 || layers.public_api.iter().any(|r| any(&r.modules))
                 || layers.tags.iter().any(|(path, _)| path.holds(file))
+                || (layers.owners.iter()).any(|r| r.codeowners.owners(file).is_some())
         });
         let conventions = self.conventions.iter().any(|conventions| {
             conventions.ignore.holds(file)

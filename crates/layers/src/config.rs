@@ -44,6 +44,9 @@ pub struct Config {
     /// What the files of a tag may import, by the tags of the imported file.
     #[serde(default)]
     pub tag_rules: Vec<TagRules>,
+    /// The teams of CODEOWNERS: a file may not import one another team owns.
+    #[serde(default)]
+    pub owners: Option<Owners>,
     /// Files neither checked nor counted as imported: `**/__mocks__/**`.
     #[serde(default)]
     pub ignore: Vec<String>,
@@ -218,6 +221,18 @@ rule! {
         pub only_tags: Option<Vec<String>>,
         #[serde(default)]
         pub not_tags: Vec<String>,
+        #[serde(default = "yes")]
+        pub include_type_only: bool,
+    }
+}
+
+rule! {
+    /// A file may not import one that CODEOWNERS gives other owners, but the files of
+    /// `shared`; a file nobody owns is free.
+    Owners {
+        /// What every team may import: `src/shared`.
+        #[serde(default)]
+        pub shared: Vec<String>,
         #[serde(default = "yes")]
         pub include_type_only: bool,
     }
@@ -544,6 +559,29 @@ impl TagRule {
     }
 }
 
+/// The rule of `owners`, compiled.
+#[derive(Clone, Debug)]
+pub struct OwnersRule {
+    pub rule: Rule,
+    pub shared: Vec<Pattern>,
+    pub include_type_only: bool,
+    /// The project's CODEOWNERS, read by `Layers::load`.
+    pub codeowners: crate::owners::Codeowners,
+}
+
+impl OwnersRule {
+    /// What is wrong with the import of `target` by `file`, if this rule refuses it: both have
+    /// owners, not the same, and `target` is not shared.
+    pub fn refuses(&self, file: &str, target: &str) -> Option<String> {
+        let from = self.codeowners.owners(file)?;
+        let to = self.codeowners.owners(target)?;
+        (from != to && !any(&self.shared, target)).then(|| {
+            let (from, to) = (from.join(" "), to.join(" "));
+            format!("imports {target}, owned by {to}, from a file owned by {from}")
+        })
+    }
+}
+
 /// The `layers` section, compiled.
 #[derive(Clone, Debug)]
 pub struct Layers {
@@ -557,6 +595,7 @@ pub struct Layers {
     /// Each path of `tags`, with the tags it gives.
     pub tags: Vec<(Pattern, Vec<String>)>,
     pub tag_rules: Vec<TagRule>,
+    pub owners: Option<OwnersRule>,
     pub ignore: Vec<Pattern>,
 }
 
@@ -594,6 +633,7 @@ impl Layers {
                 .cloned()
                 .collect(),
             tags: self.tags.clone(),
+            owners: self.owners.clone().filter(|r| r.rule.id == id),
             tag_rules: (self.tag_rules.iter())
                 .filter(|r| r.rule.id == id)
                 .cloned()
@@ -610,7 +650,12 @@ impl Layers {
         let invalid = |reason: String| format!("invalid sugomi.json: layers: {reason}");
         let config: Config =
             serde_json::from_value(section).map_err(|error| invalid(error.to_string()))?;
-        let layers = Self::compile(&config).map_err(invalid)?;
+        let mut layers = Self::compile(&config).map_err(invalid)?;
+        if let Some(owners) = &mut layers.owners {
+            owners.codeowners = crate::owners::Codeowners::load(root).ok_or_else(|| {
+                invalid("owners: there is no CODEOWNERS in .github, the root or docs".into())
+            })?;
+        }
         let rules = layers.rules();
         let named = rules
             .iter()
@@ -635,9 +680,11 @@ impl Layers {
         let cycles = self.cycles.iter().map(|r| &r.rule);
         let public_api = self.public_api.iter().map(|r| &r.rule);
         let tag_rules = self.tag_rules.iter().map(|r| &r.rule);
+        let owners = self.owners.iter().map(|r| &r.rule);
         (forbid.chain(allow).chain(reaching).chain(cycles))
             .chain(public_api)
             .chain(tag_rules)
+            .chain(owners)
             .collect()
     }
 
@@ -774,6 +821,19 @@ impl Layers {
                 })
             })
             .collect::<Result<_, String>>()?;
+        let owners = (config.owners.as_ref())
+            .map(|rule| {
+                Ok::<_, String>(OwnersRule {
+                    rule: Rule {
+                        id: rule.id.clone().unwrap_or_else(|| "owners".into()),
+                        ..rule.rule("owners", 0)
+                    },
+                    shared: patterns(&rule.shared)?,
+                    include_type_only: rule.include_type_only,
+                    codeowners: Default::default(),
+                })
+            })
+            .transpose()?;
         let layers = Self {
             order,
             forbid,
@@ -783,6 +843,7 @@ impl Layers {
             public_api,
             tags,
             tag_rules,
+            owners,
             ignore: patterns(&config.ignore)?,
         };
         let mut ids = std::collections::BTreeSet::new();

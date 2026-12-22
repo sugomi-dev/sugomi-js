@@ -653,6 +653,43 @@ fn layers_says_an_import_a_tag_rule_refuses_is_not_allowed() {
 }
 
 #[test]
+fn layers_says_an_import_of_a_file_another_team_owns_is_not_allowed() {
+    let dir = tempfile::tempdir().unwrap();
+    for (path, source) in [
+        (
+            "sugomi.json",
+            r#"{ "layers": { "owners": { "shared": ["shared"] } } }"#,
+        ),
+        (
+            "docs/CODEOWNERS",
+            "a/ @org/a
+b/ @org/b
+",
+        ),
+        ("a/x.js", ""),
+        ("b/y.js", ""),
+    ] {
+        let path = dir.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, source).unwrap();
+    }
+    let verdict = answer(dir.path(), json!({"from": "a/x.js", "to": "b/y.js"}));
+    assert_eq!(verdict["rule"], "owners");
+    assert_eq!(
+        verdict["why"],
+        "imports b/y.js, owned by @org/b, from a file owned by @org/a"
+    );
+    assert_eq!(
+        answer(dir.path(), json!({"from": "a/new.js"}))["rules"],
+        json!([{"id": "owners", "kind": "owners", "paths": ["@org/a", "shared"]}])
+    );
+    assert_eq!(
+        answer(dir.path(), json!({"from": "c/new.js"}))["rules"],
+        json!([])
+    );
+}
+
+#[test]
 fn layers_of_one_file_is_what_it_may_import() {
     let dir = layered();
     assert_eq!(

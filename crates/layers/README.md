@@ -101,6 +101,19 @@ Declare the layers in the `layers` section of `sugomi.json`:
   - Files that one path of `tags` holds import each other freely, as the files of one Nx
     project do.
   - A tag that no path of `tags` gives is a config error, which catches a misspelling.
+- **`owners`** draws the boundaries between teams from CODEOWNERS (in `.github`, the root or
+  `docs`). A file may not import one that other owners own, but the files of `shared`:
+
+  ```json
+  "owners": { "level": "warn", "shared": ["src/shared"], "why": "a team asks before it depends on another" }
+  ```
+
+  - The owners of a file are those of the last line of CODEOWNERS that matches it, as GitHub
+    reads it. A file nobody owns is free, and so is an import of one.
+  - The finding names both teams:
+    `imports src/admin/b.ts, owned by @org/admin, from a file owned by @org/billing`.
+  - Its id is `owners` unless it names another, and without CODEOWNERS the config is an
+    error.
 - `forbid`, `allow` and `reaching` take `whenDeclaring` and `whenNotDeclaring`: the directives
   a file of `from` must open with (any of them) and may not. Two files of one folder can sit on
   opposite sides of a boundary that a directive draws, as React's `"use client"` does:

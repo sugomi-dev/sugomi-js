@@ -337,6 +337,17 @@
           },
           "description": "What the files of a tag may import, by the tags of the imported file."
         },
+        "owners": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Owners"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The teams of CODEOWNERS: a file may not import one another team owns."
+        },
         "ignore": {
           "type": "array",
           "items": {
@@ -803,6 +814,53 @@
         "tag"
       ],
       "description": "The files of `tag` may import only files with one of `onlyTags`, and none with one of\n`notTags`; a file with no tag has none of `onlyTags`. Files that one path of `tags`\nholds import each other freely."
+    },
+    "Owners": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "How the report names it; `forbid[0]` and so on when it has none.",
+          "default": null
+        },
+        "level": {
+          "$ref": "#/$defs/Level",
+          "default": "error"
+        },
+        "why": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why the rule exists, as the report shows it.",
+          "default": null
+        },
+        "decision": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The decision of `decisions` the rule keeps.",
+          "default": null
+        },
+        "shared": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "What every team may import: `src/shared`.",
+          "default": []
+        },
+        "includeTypeOnly": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "description": "A file may not import one that CODEOWNERS gives other owners, but the files of\n`shared`; a file nobody owns is free."
     },
     "Conventions": {
       "type": "object",

@@ -614,3 +614,35 @@ fn verify_plants_imports_that_push_a_module_over_its_budget() {
          \n3 enforce something, 0 enforce nothing, 4 not verified\n"
     );
 }
+
+#[test]
+fn verify_plants_an_import_between_files_of_different_owners() {
+    let dir = project(
+        r#"{ "layers": { "owners": { "id": "teams", "shared": ["gone"] }, "ignore": ["**/__mocks__/**"] } }"#,
+        &[
+            ("CODEOWNERS", "a/ @a\nb/ @b\n"),
+            ("a/__mocks__/m.ts", ""),
+            ("a/x.ts", ""),
+            ("b/y.ts", ""),
+        ],
+    );
+    let (code, out, err) = run(dir.path(), &["doctor", "--verify"]);
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert_eq!(
+        out,
+        "✓ teams: fires on `a/x.ts` importing `b/y.ts`\n\
+         \n1 enforce something, 0 enforce nothing, 0 not verified\n"
+    );
+    let (_, out, _) = run(dir.path(), &["doctor"]);
+    assert!(
+        out.contains("warning teams [except-matches-nothing] `gone` matches no source file"),
+        "{out}"
+    );
+    std::fs::write(dir.path().join("CODEOWNERS"), "* @a\n").unwrap();
+    let (_, out, _) = run(dir.path(), &["doctor", "--verify"]);
+    assert_eq!(
+        out,
+        "? teams: not verified: no two files of different owners to plant an import in\n\
+         \n0 enforce something, 0 enforce nothing, 1 not verified\n"
+    );
+}

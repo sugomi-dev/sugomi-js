@@ -153,3 +153,23 @@ fn the_files_of_a_tag_are_governed() {
     );
     assert!(!out.contains("ui/a.ts"), "{out}");
 }
+
+#[test]
+fn the_files_codeowners_gives_owners_are_governed_by_owners() {
+    let dir = project(&[
+        ("ui/a.ts", ""),
+        ("tools/g.ts", ""),
+        (".github/CODEOWNERS", "ui/ @ui\n"),
+        (
+            "sugomi.json",
+            r#"{ "governance": "closed", "layers": { "owners": {} } }"#,
+        ),
+    ]);
+    let (code, out, _) = run(dir.path(), &["check"]);
+    assert_eq!(code, 1);
+    assert!(
+        out.starts_with("tools/g.ts is governed by no rule"),
+        "{out}"
+    );
+    assert!(!out.contains("ui/a.ts"), "{out}");
+}

@@ -52,6 +52,9 @@ pub fn check(graph: &Graph, layers: &Layers) -> Result<Vec<Finding>, String> {
             for (rule, message) in tagged(layers, file, target, type_only) {
                 findings.push(finding(rule, file, line, message));
             }
+            if let Some((rule, message)) = owned(layers, file, target, type_only) {
+                findings.push(finding(rule, file, line, message));
+            }
             if broken.is_empty()
                 && let Some(message) = order(layers, file, target)
             {
@@ -140,6 +143,18 @@ fn tagged<'a>(
         .filter(|r| on(&r.rule) && (r.include_type_only || !type_only))
         .filter_map(|r| Some((&r.rule, r.refuses(layers, file, target)?)))
         .collect()
+}
+
+/// The rule of `owners`, if it refuses the import of `target` by `file`, with what is wrong.
+fn owned<'a>(
+    layers: &'a Layers,
+    file: &str,
+    target: &str,
+    type_only: bool,
+) -> Option<(&'a Rule, String)> {
+    let r = layers.owners.as_ref()?;
+    let counts = on(&r.rule) && (r.include_type_only || !type_only);
+    Some((&r.rule, r.refuses(file, target).filter(|_| counts)?))
 }
 
 /// How a file imports another, or a package.
@@ -375,7 +390,8 @@ pub fn verdict(layers: &Layers, file: &str, target: &str) -> Option<(String, Str
         return Some((rule.id.clone(), why));
     }
     let refusing = public_api(layers, file, target, false).into_iter();
-    if let Some((rule, message)) = refusing.chain(tagged(layers, file, target, false)).next() {
+    let refusing = refusing.chain(tagged(layers, file, target, false));
+    if let Some((rule, message)) = refusing.chain(owned(layers, file, target, false)).next() {
         return Some((rule.id.clone(), rule.why.clone().unwrap_or(message)));
     }
     if let Some(rule) = layers.allow.iter().find(|r| {
@@ -395,7 +411,7 @@ pub fn verdict(layers: &Layers, file: &str, target: &str) -> Option<(String, Str
 #[derive(Debug, PartialEq, Eq)]
 pub struct Applying<'a> {
     pub rule: &'a Rule,
-    /// `forbid`, `allow`, `reaching`, `cycles`, `publicApi` or `tagRules`.
+    /// `forbid`, `allow`, `reaching`, `cycles`, `publicApi`, `tagRules` or `owners`.
     pub kind: &'static str,
     /// What it refuses, or for `allow` what alone it lets in; packages included.
     pub paths: Vec<&'a str>,
@@ -491,6 +507,21 @@ pub fn allowance<'a>(layers: &'a Layers, file: &str) -> Allowance<'a> {
                 rule: &r.rule,
                 kind: "tagRules",
                 paths: only.chain(&r.not).map(String::as_str).collect(),
+                when: None,
+            });
+        }
+    }
+    // The owners of a file bind it to the files of its own owners and the shared ones.
+    for r in layers.owners.iter().filter(|r| on(&r.rule)) {
+        if let Some(owners) = r.codeowners.owners(file) {
+            rules.push(Applying {
+                rule: &r.rule,
+                kind: "owners",
+                paths: owners
+                    .iter()
+                    .map(String::as_str)
+                    .chain(texts(&r.shared))
+                    .collect(),
                 when: None,
             });
         }

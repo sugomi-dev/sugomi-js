@@ -377,6 +377,7 @@ fn a_config_error_says_what_is_wrong() {
             "x: no path of tags gives the tag `v`",
         ),
         (r#"{ "tags": { "a[": ["t"] } }"#, "invalid glob `a[`"),
+        (r#"{ "owners": { "shared": ["a["] } }"#, "invalid glob `a[`"),
         (
             r#"{ "publicApi": [{ "id": "x", "modules": "a/**", "entry": ["index.ts"] }] }"#,
             "x: `a/**` holds no one folder: a module is a folder, and `**` goes any depth",
@@ -945,5 +946,61 @@ fn a_tag_rule_says_what_the_files_of_a_tag_may_import_by_the_tags_of_the_importe
          src/ui/button.ts:3 imports src/legacy/y.ts, tagged nothing: type:ui may import only \
          type:ui, type:util (ui-is-low)\n\
          \nerrors: 3, warnings: 0\n"
+    );
+}
+
+#[test]
+fn a_file_importing_one_another_team_owns_in_codeowners_is_a_finding_unless_it_is_shared() {
+    let dir = project(
+        r#"{ "owners": { "id": "teams", "level": "warn", "shared": ["src/common"],
+                         "why": "a team asks before it depends on another" } }"#,
+        &[
+            (
+                ".github/CODEOWNERS",
+                "# owners\n*  @org/core\n/src/billing/ @org/billing\nsrc/admin/** @org/admin\n\
+                 shared/\ndocs/*.md @org/docs\n",
+            ),
+            (
+                "src/billing/a.ts",
+                "import '../admin/b';\nimport '../common/c';\nimport '../core/d';\n\
+                 import '../../shared/e';\nimport './f';",
+            ),
+            ("src/billing/f.ts", ""),
+            ("src/admin/b.ts", ""),
+            ("src/common/c.ts", ""),
+            ("src/core/d.ts", "import '../billing/f';"),
+            ("shared/e.ts", "import '../src/admin/b';"),
+        ],
+    );
+    let why = "  why: a team asks before it depends on another\n";
+    assert_eq!(
+        run(dir.path(), &[]),
+        (
+            0,
+            format!(
+                "warning: src/billing/a.ts:1 imports src/admin/b.ts, owned by @org/admin, from a \
+                 file owned by @org/billing (teams)\n{why}\
+                 warning: src/billing/a.ts:3 imports src/core/d.ts, owned by @org/core, from a \
+                 file owned by @org/billing (teams)\n\
+                 warning: src/core/d.ts:1 imports src/billing/f.ts, owned by @org/billing, from a \
+                 file owned by @org/core (teams)\n\
+                 \nerrors: 0, warnings: 3\n"
+            ),
+            String::new()
+        )
+    );
+}
+
+#[test]
+fn owners_without_a_codeowners_file_is_an_error() {
+    let dir = project(r#"{ "owners": {} }"#, &[("a/b.js", "")]);
+    let (code, _, err) = run(dir.path(), &[]);
+    assert_eq!(
+        (code, err.as_str()),
+        (
+            2,
+            "error: invalid sugomi.json: layers: owners: there is no CODEOWNERS in .github, \
+             the root or docs\n"
+        )
     );
 }

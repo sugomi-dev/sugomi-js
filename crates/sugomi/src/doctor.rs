@@ -148,7 +148,8 @@ fn diagnose(rules: &Rules, root: &Path) -> Vec<Problem> {
                     .reaching
                     .iter()
                     .flat_map(|r| [(&r.rule, &r.except_from), (&r.rule, &r.except_to)]),
-            );
+            )
+            .chain(layers.owners.iter().map(|r| (&r.rule, &r.shared)));
         for (rule, except) in excepts {
             for text in unheld(except, &files) {
                 warn(
@@ -496,6 +497,21 @@ fn plant_layers(layers: &Layers, id: &str, graph: &mut Graph) -> Verdict {
             return Verdict::Unverified("every file of the module is an entry".into());
         }
         edges.push((from, target));
+    } else if let Some(rule) = layers.owners.as_ref().filter(|r| r.rule.id == id) {
+        // Two sources of different owners, the second not shared.
+        let files: Vec<&String> = (graph.modules.keys())
+            .filter(|file| !layers.ignore.iter().any(|p| p.holds(file)))
+            .collect();
+        let pair = (files.iter()).find_map(|from| {
+            let to = files.iter().find(|to| rule.refuses(from, to).is_some())?;
+            Some(((*from).clone(), (*to).clone()))
+        });
+        let Some(pair) = pair else {
+            return Verdict::Unverified(
+                "no two files of different owners to plant an import in".into(),
+            );
+        };
+        edges.push(pair);
     } else if let Some(rule) = layers.tag_rules.iter().find(|r| r.rule.id == id) {
         // A file of the tag importing one the rule refuses: a source, or a file of no tag.
         let ignored = |file: &String| layers.ignore.iter().any(|p| p.holds(file));
