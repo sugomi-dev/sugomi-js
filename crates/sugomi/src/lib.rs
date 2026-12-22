@@ -21,3 +21,4 @@ pub mod orphans;
 pub mod patch;
 pub mod rules;
 pub mod schema;
+pub mod watch;

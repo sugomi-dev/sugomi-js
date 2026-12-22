@@ -5,7 +5,7 @@ use std::io::{Read, Write};
 use std::path::Path;
 
 use conventions::check::{Project, is_source, parent};
-use sugomi_core::findings::{FLAGS, Finding, Report};
+use sugomi_core::findings::{FLAGS, Finding, Format, Report};
 use sugomi_core::graph::Graph;
 
 use crate::rules::Rules;
@@ -13,7 +13,8 @@ use crate::rules::Rules;
 pub fn usage() -> String {
     format!(
         "usage: sugomi check [--file <path> [--stdin] | --html <file>] [--as-of <day>] {FLAGS} | \
-         sugomi check --help"
+         sugomi check --watch [--level error|warn] [--paths <glob>] [--since <ref>] | sugomi \
+         check --help"
     )
 }
 
@@ -25,7 +26,10 @@ agent's pre-write hook asks.
   --file <path>  check this file only, from the root of the project
   --stdin        read the text of the file from stdin instead of from disk
   --html <file>  also write the rules and their findings as a page for a human: no script, and
-                 no contract (--json is)";
+                 no contract (--json is)
+  --watch        check the project, then again each time one of its files changes, printing
+                 what the change finds anew (new:) and no longer finds (fixed:); it stops
+                 when sugomi.json is gone, or with Ctrl-C";
 
 /// What checking one file found: its findings, and the specifiers it imports that point to no
 /// file, which the layers rules could not see.
@@ -115,6 +119,9 @@ fn canonical(path: &Path) -> Option<std::path::PathBuf> {
     })
 }
 
+/// How often a watch looks for a change of the files.
+const WATCH_INTERVAL: std::time::Duration = std::time::Duration::from_millis(300);
+
 /// Runs `sugomi check <args>` in `root`, reading `--stdin` from `input`; its exit code.
 pub fn run(
     args: &[String],
@@ -128,12 +135,16 @@ pub fn run(
         return 0;
     }
     let (mut target, mut stdin, mut html, mut flags) = (None, false, None, Vec::new());
+    // How many changes a watch checks before it stops, for a test: a watch is endless.
+    let (mut watch, mut runs) = (false, Ok(None));
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--file" => target = args.next().cloned(),
             "--stdin" => stdin = true,
             "--html" => html = Some(args.next().cloned()),
+            "--watch" => watch = true,
+            "--watch-runs" => runs = args.next().map(|n| n.parse::<usize>()).transpose(),
             _ => flags.push(arg.clone()),
         }
     }
@@ -153,6 +164,15 @@ pub fn run(
         let _ = writeln!(err, "{}", usage());
         return 2;
     };
+    if watch || runs != Ok(None) {
+        let alone = target.is_none() && html.is_none() && day.is_none();
+        let (true, true, Ok(runs)) = (watch && alone, report.format == Format::Human, runs) else {
+            let _ = writeln!(err, "{}", usage());
+            return 2;
+        };
+        let mut changes = prunr::watch::Changes::new(root, WATCH_INTERVAL);
+        return crate::watch::watch(root, &report, &mut changes, runs, out);
+    }
     let rules = Rules::load(root).map(|mut rules| {
         if let (Some(conventions), Some(day)) = (&mut rules.conventions, day) {
             conventions.today = day;

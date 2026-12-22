@@ -16,7 +16,7 @@ and TypeScript do: `tsconfig` `paths`, `package.json` `imports` and `exports`, `
 | ---------- | -------------------------------------------------------------------------------- |
 | `dead`     | the files, exports, types and dependencies nothing uses ([prunr](../prunr/README.md)) |
 | `affected` | the files and tests a change reaches through the imports                         |
-| `check`    | every rule of `layers` and `conventions`, over the project or one file (`--file`, `--stdin`) |
+| `check`    | every rule of `layers` and `conventions`, over the project or one file (`--file`, `--stdin`), or again at each change (`--watch`) |
 | `describe` | the rules that apply to a path, which need not exist yet, and what each asks of it |
 | `scaffold` | the shape a new file at a path must have: its exports, its spec, its calls      |
 | `agent-guide` | every rule as a short Markdown digest for `AGENTS.md` or `CLAUDE.md` (`--json`) |
@@ -195,6 +195,30 @@ exactly what the CLI does. The functions are `check`, `impact`, `orphans`, `desc
 `run(args)` its exit code and output. Findings are no failure: a promise rejects only on a usage
 error or an invalid project, and the `Error` carries the exit code in `code`. Types ship with the
 package.
+
+## Checking as you write: `sugomi check --watch`
+
+```sh
+sugomi check --watch               # every finding once, then what each change finds or fixes
+sugomi check --watch --level error # only the errors
+```
+
+It prints the report once, then looks at the files of the project every 300 ms: those sugomi
+reads, without `node_modules` and what the ignore files leave out, `sugomi.json` included. After
+each change it checks again and prints only what changed:
+
+```text
+new: src/domain/order.ts:3 imports src/service/mail.ts (domain-is-pure)
+  why: the domain does no I/O
+fixed: warning: src/util/date.ts:1 imports moment (no-moment)
+errors: 1, warnings: 0
+```
+
+`no change` says that a check found the same. A finding that moves to another line is fixed at
+its old line and new at the next one. A `sugomi.json` that no longer parses is told, and the
+watch goes on; once `sugomi.json` is gone, it stops. `--level`, `--paths` and `--since` narrow what it shows, as in a report.
+`--watch` works for the whole project, not with `--file`, `--html`, `--as-of` or another
+format. Stop it with Ctrl-C.
 
 ## A page for a human: `sugomi check --html`
 
