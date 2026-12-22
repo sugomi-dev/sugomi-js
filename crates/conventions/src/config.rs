@@ -383,6 +383,9 @@ rule! {
         file_pattern: String,
         /// The companion, as a path from the file's folder: `notes.md`, `../index.md`.
         must_exist: String,
+        /// Files that need no companion: `**/draft/**`.
+        #[serde(default)]
+        ignore_files: Vec<String>,
     }
 }
 
@@ -395,6 +398,9 @@ rule! {
         /// group of filePattern, `{{raw(dirname)}}` for the name of the file's folder and
         /// `{{raw(subpath)}}` for the folders from the rule's root down to the file.
         must_exist: String,
+        /// Files that need no counterpart: `**/types.ts`.
+        #[serde(default)]
+        ignore_files: Vec<String>,
     }
 }
 
@@ -696,10 +702,12 @@ pub enum Check {
     Pair {
         file_pattern: Regex,
         must_exist: String,
+        ignore: Files,
     },
     Mirror {
         file_pattern: Regex,
         must_exist: String,
+        ignore: Files,
     },
     Frontmatter {
         file_pattern: Regex,
@@ -962,14 +970,17 @@ impl Conventions {
             RuleConfig::Pair(Pair {
                 file_pattern,
                 must_exist,
+                ignore_files,
                 ..
             }) => Check::Pair {
                 file_pattern: regex(&file_pattern)?,
                 must_exist,
+                ignore: Files::new(&ignore_files)?,
             },
             RuleConfig::Mirror(Mirror {
                 file_pattern,
                 must_exist,
+                ignore_files,
                 ..
             }) => {
                 let file_pattern = regex(&file_pattern)?;
@@ -983,6 +994,7 @@ impl Conventions {
                 Check::Mirror {
                     file_pattern,
                     must_exist,
+                    ignore: Files::new(&ignore_files)?,
                 }
             }
             RuleConfig::Frontmatter(Frontmatter {

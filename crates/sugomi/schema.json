@@ -1341,6 +1341,14 @@
             "mustExist": {
               "type": "string",
               "description": "The companion, as a path from the file's folder: `notes.md`, `../index.md`."
+            },
+            "ignoreFiles": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Files that need no companion: `**/draft/**`.",
+              "default": []
             }
           },
           "required": [
@@ -1410,6 +1418,14 @@
             "mustExist": {
               "type": "string",
               "description": "The counterpart, from the root of the project: `{{group}}` or `{{case(group)}}` for a\ngroup of filePattern, `{{raw(dirname)}}` for the name of the file's folder and\n`{{raw(subpath)}}` for the folders from the rule's root down to the file."
+            },
+            "ignoreFiles": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Files that need no counterpart: `**/types.ts`.",
+              "default": []
             }
           },
           "required": [

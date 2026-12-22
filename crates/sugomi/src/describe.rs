@@ -173,10 +173,12 @@ fn says(rule: &Rule, file: &str) -> String {
         Check::Pair {
             file_pattern,
             must_exist,
+            ..
         } => format!("a file matching /{file_pattern}/ has the companion {must_exist}"),
         Check::Mirror {
             file_pattern,
             must_exist,
+            ..
         } => format!("a file matching /{file_pattern}/ has a counterpart at {must_exist}"),
         Check::Frontmatter {
             file_pattern,

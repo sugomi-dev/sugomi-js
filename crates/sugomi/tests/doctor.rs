@@ -76,7 +76,8 @@ fn doctor_reports_what_the_config_does_not_mean() {
                 { "type": "presence", "id": "no-dir", "roots": "nowhere", "require": [] },
                 { "type": "call-obligation", "id": "calls", "roots": "pkg/*", "except": ["pkg/gone/**"], "mustCall": { "symbol": "f" } },
                 { "type": "no-passthrough", "id": "forward", "roots": "pkg/*", "except": ["pkg/one/index.ts"] },
-                { "type": "structure", "id": "shape", "roots": "pkg" }
+                { "type": "structure", "id": "shape", "roots": "pkg" },
+                { "type": "mirror", "id": "mirrors", "roots": "pkg/*", "filePattern": "^x$", "mustExist": "y", "ignoreFiles": ["pkg/gone.ts"] }
             ] }
         }"#,
         FILES,
@@ -93,8 +94,9 @@ fn doctor_reports_what_the_config_does_not_mean() {
          warning reach [except-matches-nothing] `z` matches no source file\n\
          warning no-dir [scope-matches-nothing] roots select no directory\n\
          warning calls [except-matches-nothing] `pkg/gone/**` matches no file\n\
-         warning rules [rules-without-a-reason] 8 rules have no why: fine, allow, reach, loops, \
-         no-dir, calls, forward, shape\n\
+         warning mirrors [except-matches-nothing] `pkg/gone.ts` matches no file\n\
+         warning rules [rules-without-a-reason] 9 rules have no why: fine, allow, reach, loops, \
+         no-dir, calls, forward, shape, mirrors\n\
          warning ADR-1 [decision-scope-matches-nothing] scope matches no file\n\
          warning ADR-2 [decision-kept-by-nothing] no rule keeps it, and whyNotEnforceable does \
          not say why\n\
@@ -104,7 +106,7 @@ fn doctor_reports_what_the_config_does_not_mean() {
          warning ADR-6 [decision-scope-matches-nothing] scope matches no file\n\
          error ADR-1 [unknown-refused-by] `x` is refused by `ghost`, which is no rule\n\
          error ADR-1 [unknown-supersedes] supersedes `ADR-0`, which decisions does not declare\n\
-         \n16 problems\n"
+         \n17 problems\n"
     );
 }
 

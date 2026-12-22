@@ -179,6 +179,7 @@ fn diagnose(rules: &Rules, root: &Path) -> Vec<Problem> {
                 Check::CallObligation { except, .. } | Check::NoPassthrough { except, .. } => {
                     except
                 }
+                Check::Pair { ignore, .. } | Check::Mirror { ignore, .. } => ignore,
                 _ => continue,
             };
             for text in except.unmatched(project.files().iter()) {
