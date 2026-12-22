@@ -387,8 +387,12 @@ fn context(root: &Path) -> Option<String> {
                 .to_string(),
         );
         text.extend(hotspots.iter().take(5).map(|spot| {
+            let commits = match spot.commits {
+                1 => "commit",
+                _ => "commits",
+            };
             format!(
-                "- {}: {} commits, complexity {}",
+                "- {}: {} {commits}, complexity {}",
                 spot.file, spot.commits, spot.complexity
             )
         }));

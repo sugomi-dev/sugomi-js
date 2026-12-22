@@ -1538,10 +1538,10 @@ fn session_start_names_the_hotspots_when_git_knows_them() {
             "\n\nThe files that change most and are the most complex (`sugomi hotspots`), \
              where a change needs the most care:\n\
              - src/domain/model.ts: 2 commits, complexity 2\n\
-             - src/config/env.ts: 1 commits, complexity 1\n\
-             - src/controller/a.ts: 1 commits, complexity 1\n\
-             - src/controller/log.ts: 1 commits, complexity 1\n\
-             - src/lib/other.ts: 1 commits, complexity 1"
+             - src/config/env.ts: 1 commit, complexity 1\n\
+             - src/controller/a.ts: 1 commit, complexity 1\n\
+             - src/controller/log.ts: 1 commit, complexity 1\n\
+             - src/lib/other.ts: 1 commit, complexity 1"
         ),
         "{context}"
     );
