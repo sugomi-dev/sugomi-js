@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.13.2](https://github.com/sugomi-dev/sugomi-js/compare/sugomi-v0.13.1...sugomi-v0.13.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* **baseline:** sugomi writes what each finding was apart from the note, which says why it is accepted ([#154](https://github.com/sugomi-dev/sugomi-js/issues/154)) ([05bcb0b](https://github.com/sugomi-dev/sugomi-js/commit/05bcb0bb91c9c895d8e5c9b52a4864e293d67c72))
+* **conventions:** pair and mirror rules take ignoreFiles, the files that need no companion ([#155](https://github.com/sugomi-dev/sugomi-js/issues/155)) ([c1c2932](https://github.com/sugomi-dev/sugomi-js/commit/c1c293267da7887edd6538cc3ae2eb0ea83c5ee3))
+* **env:** the variables of the operating system need no documenting, and sugomi.json can ignore others ([#153](https://github.com/sugomi-dev/sugomi-js/issues/153)) ([3746338](https://github.com/sugomi-dev/sugomi-js/commit/3746338585c096133de60fc96625ecde6b659418))
+* **hooks:** a hook run from a folder of the project finds its root and its binary ([#152](https://github.com/sugomi-dev/sugomi-js/issues/152)) ([9bcef7c](https://github.com/sugomi-dev/sugomi-js/commit/9bcef7ca5f61b270a97e89ff45db4909492826e5))
+* **hooks:** a path through a symbolic link to the project is inside it ([#157](https://github.com/sugomi-dev/sugomi-js/issues/157)) ([68b15d8](https://github.com/sugomi-dev/sugomi-js/commit/68b15d894464490b120cd10e02e182ce5b45c420))
+
 ## [0.13.1](https://github.com/sugomi-dev/sugomi-js/compare/sugomi-v0.13.0...sugomi-v0.13.1) (2026-12-21)
 
 
