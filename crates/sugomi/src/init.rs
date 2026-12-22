@@ -255,6 +255,7 @@ fn baseline(root: &Path) -> Result<Option<Baseline>, String> {
         .map(|entry| Entry {
             rule: entry["rule"].as_str().unwrap_or_default().to_string(),
             file: entry["path"].as_str().unwrap_or_default().to_string(),
+            finding: None,
             note: entry["note"].as_str().map(str::to_string),
         })
         .collect();
