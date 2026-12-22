@@ -130,6 +130,7 @@ fn check(
             .to_string_lossy()
             .replace('\\', "/")
     };
+    let config = crate::config::load(root)?;
     let walked = files(root);
     let examples = match options.example {
         Some(name) => vec![read_example(root, name)?],
@@ -203,7 +204,10 @@ fn check(
         .zip(&read)
         .map(|(example, read)| {
             let documented = example::parse(&example.text);
-            (example.path.clone(), drift(&documented, read, &mentioned))
+            (
+                example.path.clone(),
+                drift(&documented, read, &mentioned, &config.ignore),
+            )
         })
         .collect();
     let drifted = drifts

@@ -209,6 +209,7 @@ fn schema_prints_the_published_schema_of_sugomi_json() {
             "decisions",
             "governance",
             "dead",
+            "env",
             "layers"
         ]
     );

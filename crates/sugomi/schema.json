@@ -37,6 +37,9 @@
     "dead": {
       "$ref": "#/$defs/Config"
     },
+    "env": {
+      "$ref": "#/$defs/Env"
+    },
     "layers": {
       "$ref": "#/$defs/Layers"
     }
@@ -1933,6 +1936,21 @@
         }
       },
       "description": "Directories the structure rules leave out: those whose name starts with one of `prefixes`\n(`_helpers`), and those `globs` match. Their files are still checked by the other rules."
+    },
+    "Env": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ignore": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Variables neither missing from the example nor orphans in it: ones a tool or the\nplatform sets (`GITHUB_TOKEN`), which nobody configures. The variables of the operating\nsystem (`PATH`, `HOME`, `TMPDIR`...) and `NODE_ENV` need not be listed.",
+          "default": []
+        }
+      },
+      "description": "The configuration of `sugomi env`."
     },
     "Decision": {
       "type": "object",

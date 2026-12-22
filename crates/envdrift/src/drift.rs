@@ -34,8 +34,26 @@ pub struct Drift {
 /// The variables a runtime sets itself, which no example has to document.
 fn is_builtin(name: &str, origin: Origin) -> bool {
     match origin {
-        // Node.js tools (and every bundler) set it.
-        Origin::Process => name == "NODE_ENV",
+        // Node.js tools (and every bundler) set NODE_ENV; the operating system, a shell or a CI
+        // runner set the others.
+        Origin::Process => matches!(
+            name,
+            "NODE_ENV"
+                | "PATH"
+                | "HOME"
+                | "USER"
+                | "USERNAME"
+                | "USERPROFILE"
+                | "SHELL"
+                | "PWD"
+                | "TMPDIR"
+                | "TEMP"
+                | "TMP"
+                | "HOSTNAME"
+                | "LANG"
+                | "TERM"
+                | "CI"
+        ),
         // https://vite.dev/guide/env-and-mode#built-in-constants
         Origin::ImportMeta => matches!(name, "MODE" | "DEV" | "PROD" | "SSR" | "BASE_URL"),
     }
@@ -43,11 +61,13 @@ fn is_builtin(name: &str, origin: Origin) -> bool {
 
 /// The drift between the `documented` variables and the `uses` of each file, in the order of the
 /// files. A variable that only `mentioned` finds outside the code (a `docker-compose.yml`, a CI
-/// workflow) is used too: it is no orphan.
+/// workflow) is used too: it is no orphan. The variables of `ignore` are neither missing nor
+/// orphans.
 pub fn drift(
     documented: &[Documented],
     uses: &[(String, Vec<Use>)],
     mentioned: &dyn Fn(&str) -> bool,
+    ignore: &[String],
 ) -> Drift {
     let mut drift = Drift {
         documented: documented.len(),
@@ -65,7 +85,7 @@ pub fn drift(
                 Name::Static(name) => {
                     read.insert(name.as_str());
                     let undocumented = !documented.iter().any(|known| &known.name == name);
-                    if undocumented && !is_builtin(name, found.origin) {
+                    if undocumented && !is_builtin(name, found.origin) && !ignore.contains(name) {
                         drift
                             .missing
                             .entry(name.clone())
@@ -80,7 +100,11 @@ pub fn drift(
     drift.used = read.len();
     drift.orphans = documented
         .iter()
-        .filter(|known| !read.contains(known.name.as_str()) && !mentioned(&known.name))
+        .filter(|known| {
+            !read.contains(known.name.as_str())
+                && !mentioned(&known.name)
+                && !ignore.contains(&known.name)
+        })
         .cloned()
         .collect();
     drift
@@ -125,7 +149,7 @@ mod tests {
     #[test]
     fn variables_read_and_documented_are_no_drift() {
         let uses = vec![("a.js".to_string(), vec![read("A", Origin::Process, 1)])];
-        let found = drift(&documented(&["A"]), &uses, &nowhere);
+        let found = drift(&documented(&["A"]), &uses, &nowhere, &[]);
         assert_eq!(
             found,
             Drift {
@@ -145,7 +169,7 @@ mod tests {
             ),
             ("b.js".to_string(), vec![read("B", Origin::ImportMeta, 9)]),
         ];
-        let found = drift(&documented(&["A"]), &uses, &nowhere);
+        let found = drift(&documented(&["A"]), &uses, &nowhere, &[]);
         assert_eq!(
             found.missing,
             BTreeMap::from([("B".to_string(), vec![at("a.js", 3), at("b.js", 9)])])
@@ -156,12 +180,12 @@ mod tests {
     #[test]
     fn a_documented_variable_nothing_reads_is_an_orphan_unless_mentioned_outside_the_code() {
         assert_eq!(
-            drift(&documented(&["A", "B", "C"]), &[], &nowhere)
+            drift(&documented(&["A", "B", "C"]), &[], &nowhere, &[])
                 .orphans
                 .len(),
             3
         );
-        let found = drift(&documented(&["A", "B", "C"]), &[], &|name| name == "B");
+        let found = drift(&documented(&["A", "B", "C"]), &[], &|name| name == "B", &[]);
         assert_eq!(
             found.orphans,
             [
@@ -192,7 +216,7 @@ mod tests {
                 read("MODE", Origin::Process, 7),
             ],
         )];
-        let found = drift(&[], &uses, &nowhere);
+        let found = drift(&[], &uses, &nowhere, &[]);
         assert_eq!(
             found.missing,
             BTreeMap::from([("MODE".to_string(), vec![at("a.js", 7)])])
@@ -208,7 +232,7 @@ mod tests {
             column: 5,
         };
         let uses = vec![("a.js".to_string(), vec![dynamic])];
-        let found = drift(&[], &uses, &nowhere);
+        let found = drift(&[], &uses, &nowhere, &[]);
         let location = Location {
             file: "a.js".into(),
             line: 2,
