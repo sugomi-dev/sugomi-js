@@ -41,6 +41,7 @@ fn help_lists_the_commands() {
         "layers",
         "map",
         "mcp",
+        "metrics",
         "scaffold",
         "schema",
     ] {

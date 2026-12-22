@@ -27,6 +27,7 @@ Commands:
   layers    the imports that go against the layers the project declares
   map       the module graph, as a Mermaid diagram kept in the docs
   mcp       the tools above for an agent, as an MCP server on stdio
+  metrics   the coupling of each module: who imports it, what it imports, how unstable it is
   orphans   where the importers of each folder come from: its module, outside it, or nobody
   scaffold  the shape a new file at a path must have
   schema    the JSON Schema of sugomi.json, the config of the commands
@@ -85,6 +86,7 @@ pub fn run(
         [command, args @ ..] if command == "env" => envdrift::cli::run(args, root, color, out, err),
         [command, args @ ..] if command == "layers" => layers::cli::run(args, root, out, err),
         [command, args @ ..] if command == "map" => modmap::cli::run(args, root, out, err),
+        [command, args @ ..] if command == "metrics" => crate::metrics::run(args, root, out, err),
         [command, args @ ..] if command == "mcp" => crate::mcp::run(args, root, out, err),
         [command] if command == "schema" => {
             let _ = out.write_all(crate::schema::json_schema().as_bytes());

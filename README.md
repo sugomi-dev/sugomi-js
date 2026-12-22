@@ -86,6 +86,7 @@ Windows x64), with no install script. The binaries are also attached to every
 | [`sugomi orphans`](crates/sugomi/README.md#does-this-folder-have-a-reason-to-exist-sugomi-orphans) | Who imports each folder: only its own module, only others, both, or nobody. |
 | `sugomi describe`, `scaffold` | The rules of a path that need not exist yet, and the shape a new file there must have. |
 | [`sugomi map`](crates/modmap/README.md) | The module graph as a Mermaid diagram, kept up to date in your docs. |
+| [`sugomi metrics`](crates/sugomi/README.md#how-coupled-is-each-module-sugomi-metrics) | The coupling of each file or folder: who imports it, what it imports, and how unstable it is. |
 
 ### For AI agents
 

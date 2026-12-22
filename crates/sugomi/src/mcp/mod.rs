@@ -58,6 +58,8 @@ files. It needs a conventions section in sugomi.json.
 .env.example does not document, and the documented ones nothing reads.
 - For an overview of how a folder is organized: `map` draws its module graph as a Mermaid \
 flowchart.
+- Before a refactor across folders: `metrics` says how coupled each module is (who imports it, \
+what it imports, its instability), so you know which ones many files depend on.
 
 Paths are relative to the root of the project, with / separators, such as src/db.js. Every \
 answer is read from the files on disk when you call, so it includes your latest edits. No tool \

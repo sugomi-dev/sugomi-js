@@ -31,6 +31,7 @@ and TypeScript do: `tsconfig` `paths`, `package.json` `imports` and `exports`, `
 | `layers`   | the imports that go against the layers the project declares ([layers](../layers/README.md)) |
 | `map`      | the module graph as a Mermaid diagram, kept up to date in your docs ([modmap](../modmap/README.md)) |
 | `mcp`      | the commands above for an AI agent, as an MCP server                             |
+| `metrics`  | the coupling of each module: who imports it, what it imports, how unstable it is ([below](#how-coupled-is-each-module-sugomi-metrics)) |
 | `schema`   | the JSON Schema of `sugomi.json`, the config file with a section per command     |
 
 `sugomi dead` alone checks the project; `sugomi dead fix`, `why`, `init`, `baseline` and `lsp`
@@ -138,6 +139,7 @@ a wrong call says how to make the right one.
 | `decisions` | when a rule puzzles it: the decision behind it, and what was rejected            |
 | `env`       | when it reads a new environment variable: what `.env.example` is missing        |
 | `map`       | for an overview of a folder: its module graph in Mermaid                        |
+| `metrics`   | before a refactor across folders: which modules many files depend on            |
 
 The tools only read. Each call reads the files on disk, so the answers follow the agent's own
 edits; a project of 17,000 files takes about half a second a call.
@@ -221,6 +223,28 @@ A module is the deepest folder the `roots` of a conventions rule hold, else the 
 `layers.order` that holds the file. Specs never get a row. A file's own spec never counts as an
 importer. Another file's spec is counted apart (`specs-only`), and it withholds the "drawn
 elsewhere" verdict when it sits in the same module.
+
+## How coupled is each module? `sugomi metrics`
+
+```sh
+sugomi metrics                         # a row per file
+sugomi metrics src --depth 1           # a row per folder under src
+sugomi metrics --sort ca --json
+```
+
+It reports the same numbers as dependency-cruiser's `--metrics`, for each module:
+
+- **Ca**, afferent coupling: the files outside the module that import one of its files;
+- **Ce**, efferent coupling: the files outside the module that its files import;
+- **I**, instability: Ce / (Ca + Ce), and 0 when both are 0.
+
+A module with I near 0 is depended on and depends on little, so it is hard to change. A module
+with I near 1 is the opposite: it depends on others and nothing depends on it.
+
+A module is a file. With `--depth <n>`, it is a folder `<n>` levels below `<folder>`, as in
+`sugomi map --depth`. Every import between files of the project counts, type-only ones included;
+packages are not modules. Rows are sorted by I (or by `--sort ca|ce|i`), largest first, then by
+name. `--json` gives `{"modules": [{"module", "ca", "ce", "instability"}]}`.
 
 ## Governance: is every file some rule's responsibility?
 

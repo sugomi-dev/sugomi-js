@@ -86,6 +86,7 @@ sem script de instalação. Os binários também vão anexados a cada
 | [`sugomi orphans`](crates/sugomi/README.md#does-this-folder-have-a-reason-to-exist-sugomi-orphans) | Quem importa cada pasta: só o próprio módulo, só os outros, os dois, ou ninguém. |
 | `sugomi describe`, `scaffold` | As regras de um caminho que ainda não precisa existir, e a forma que um arquivo novo ali deve ter. |
 | [`sugomi map`](crates/modmap/README.md) | O grafo de módulos como diagrama Mermaid, mantido em dia na sua documentação. |
+| [`sugomi metrics`](crates/sugomi/README.md#how-coupled-is-each-module-sugomi-metrics) | O acoplamento de cada arquivo ou pasta: quem o importa, o que ele importa e quão instável ele é. |
 
 ### Para agentes de IA
 

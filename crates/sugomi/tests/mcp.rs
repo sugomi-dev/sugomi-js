@@ -108,6 +108,7 @@ fn initialize_agrees_on_a_version_and_teaches_the_agent_when_to_use_sugomi() {
         "conventions",
         "env",
         "map",
+        "metrics",
     ] {
         assert!(
             instructions.contains(&format!("`{tool}`")),
@@ -182,7 +183,8 @@ fn every_tool_says_when_to_use_it_takes_an_object_and_only_reads() {
             "impact",
             "decisions",
             "env",
-            "map"
+            "map",
+            "metrics"
         ]
     );
     for tool in tools {
@@ -274,7 +276,7 @@ fn affected_lists_what_a_change_reaches() {
 }
 
 #[test]
-fn why_dead_env_and_map_answer_as_their_commands() {
+fn why_dead_env_map_and_metrics_answer_as_their_commands() {
     let dir = project();
     let (text, error) = call(dir.path(), "why", json!({"target": "src/db.js"}));
     assert!(!error);
@@ -314,6 +316,23 @@ fn why_dead_env_and_map_answer_as_their_commands() {
     let (folder, _) = call(dir.path(), "map", json!({"folder": "src", "depth": 1}));
     assert!(folder.starts_with("flowchart"), "{folder}");
     assert_ne!(folder, text);
+
+    let (text, error) = call(dir.path(), "metrics", json!({}));
+    assert!(!error, "{text}");
+    let metrics = serde_json::from_str::<Value>(&text).unwrap();
+    assert!(
+        metrics["modules"].as_array().unwrap().len() > 1,
+        "{metrics}"
+    );
+    let (folder, _) = call(
+        dir.path(),
+        "metrics",
+        json!({"folder": "src", "depth": 1, "sort": "ca"}),
+    );
+    assert_ne!(folder, text);
+    let (text, error) = call(dir.path(), "metrics", json!({"sort": "x"}));
+    assert!(error);
+    assert_eq!(text, "error: --sort takes ca, ce or i: x");
 }
 
 #[test]
