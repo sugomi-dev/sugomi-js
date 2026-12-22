@@ -94,7 +94,7 @@ Windows x64), with no install script. The binaries are also attached to every
 | Command | What it does |
 |---|---|
 | [`sugomi mcp`](crates/sugomi/README.md#sugomi-mcp) | An MCP server with the commands above: the agent asks who imports a file instead of grepping for its name. |
-| [`sugomi hooks install --claude-code`](crates/sugomi/README.md#sugomi-hooks-install---claude-code) | Hooks that refuse a write breaking a rule, tell the agent the rules when a session starts, and report what a turn broke. |
+| [`sugomi hooks install --claude-code`](crates/sugomi/README.md#sugomi-hooks-install---claude-code) | Hooks that refuse a write breaking a rule, tell the agent the rules when a session starts, and report what a turn broke. `--gemini`, `--codex` and `--cursor` install them for Gemini CLI, Codex and Cursor. |
 | `sugomi agent-guide` | Every rule as a short Markdown digest for `AGENTS.md` or `CLAUDE.md`. |
 
 Run `sugomi --help`, or `sugomi <command> --help` for the options of a command. Every command is

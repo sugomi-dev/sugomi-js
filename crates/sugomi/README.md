@@ -22,7 +22,7 @@ and TypeScript do: `tsconfig` `paths`, `package.json` `imports` and `exports`, `
 | `agent-guide` | every rule as a short Markdown digest for `AGENTS.md` or `CLAUDE.md` (`--json`) |
 | `baseline` | accepts the findings of now in `sugomi.baseline.json`, so that the checks fail only on what is new |
 | `init`     | `--from archwarden`: `sugomi.json` (and the baseline) from an archwarden config   |
-| `hooks`    | `install --claude-code`: the hooks that keep the rules while an agent writes      |
+| `hooks`    | `install --claude-code` (or `--gemini`, `--codex`, `--cursor`): the hooks that keep the rules while an agent writes |
 | `doctor`   | whether `sugomi.json` means what you think (`--strict`), and whether each rule fires on a planted violation (`--verify`) |
 | `env`      | the environment variables the code reads and `.env.example` does not document ([envdrift](../envdrift/README.md)) |
 | `conventions` | the folders, files, specs, export names and calls the project's conventions ask for ([conventions](../conventions/README.md)) |
@@ -386,3 +386,21 @@ any folder of the project the session is in, and the hook finds the root of the 
 `CLAUDE_PROJECT_DIR`, else from the nearest `sugomi.json` above it. Installing again brings the
 hooks of an older install up to date. If the dependencies live only in a container, point them at
 a wrapper that runs sugomi there.
+
+### Gemini CLI, Codex and Cursor
+
+`sugomi hooks install --gemini`, `--codex` or `--cursor` writes the same hooks, as far as each
+harness's hooks go, and its MCP server. `sugomi hook <harness>` answers each in its own words.
+
+| Harness | Hooks | What they do | MCP server |
+| ------- | ----- | ------------ | ---------- |
+| `--gemini` | `.gemini/settings.json`: `BeforeTool` (`write_file\|replace`) and `SessionStart` | refuse a write or a replace that breaks a rule; tell the rules | `mcpServers` of the same file |
+| `--codex` | `.codex/hooks.json`: `PreToolUse` (`apply_patch`), `SessionStart` and `Stop` | judge each file of a patch as the patch would leave it; tell the rules; report what the turn broke | `[mcp_servers.sugomi]` in `.codex/config.toml`, the rest of the file kept as it is |
+| `--cursor` | `.cursor/hooks.json`: `sessionStart` | tell the rules | `.cursor/mcp.json` |
+
+- Codex runs the hooks of a project once you trust them: open `/hooks` in Codex.
+- Cursor documents its `preToolUse` hook, but not what its `Write` tool receives, so sugomi
+  judges no Cursor write before it happens. Run `sugomi check` (or the `check` MCP tool) after
+  it instead.
+- The hooks find the root of the project from `GEMINI_PROJECT_DIR` (Gemini CLI), from `git
+  rev-parse --show-toplevel` (Codex), or from the root Cursor runs them in.

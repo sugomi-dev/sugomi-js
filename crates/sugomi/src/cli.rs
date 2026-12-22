@@ -20,8 +20,8 @@ Commands:
   doctor    whether the config of sugomi.json means what you think, and whether its rules bite
   env       the environment variables the code reads and .env.example does not document
   explain   what a rule or a decision is for, what it governs and what it finds
-  hook      what an agent's hooks run (claude-code)
-  hooks     install the hooks of an agent that keep the rules (--claude-code)
+  hook      what an agent's hooks run (claude-code, gemini, codex, cursor)
+  hooks     install the hooks of an agent that keep the rules (--claude-code, --gemini, ...)
   impact    what moving a file or a folder would change, and the move itself (--apply)
   init      sugomi.json from the config of another tool (--from archwarden)
   layers    the imports that go against the layers the project declares
@@ -66,7 +66,11 @@ pub fn run(
             crate::check::run(args, root, &mut std::io::stdin(), out, err)
         }
         [command, args @ ..] if command == "hook" => {
-            let project_dir = std::env::var_os("CLAUDE_PROJECT_DIR");
+            let harness = args
+                .first()
+                .and_then(|name| crate::hook::Harness::named(name));
+            let project_dir =
+                (harness.and_then(crate::hook::Harness::project_dir)).and_then(std::env::var_os);
             let root = crate::hook::project_root(root, project_dir.as_deref());
             crate::hook::run(args, &root, &mut std::io::stdin(), out, err)
         }
