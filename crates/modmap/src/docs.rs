@@ -1,7 +1,7 @@
 //! The diagrams in a Markdown file: what is between `<!-- sugomi:map:start ... -->` and
 //! `<!-- sugomi:map:end -->`, outside code blocks.
 
-use crate::options::Options;
+use crate::options::{Format, Options};
 
 /// One diagram of a Markdown file.
 #[derive(Debug, PartialEq, Eq)]
@@ -38,6 +38,12 @@ pub fn redraw(
                 ));
             }
             let options = Options::from_args(words.split_whitespace())
+                .and_then(|options| match options.format {
+                    Format::Mermaid => Ok(options),
+                    Format::Dot => Err("a diagram in Markdown is Mermaid: --format dot only goes \
+                                        with --print"
+                        .to_string()),
+                })
                 .map_err(|error| format!("line {number}: {error}"))?;
             out += line;
             open = Some((number, options, String::new()));
@@ -149,6 +155,10 @@ mod tests {
         assert_eq!(
             wrong("<!-- sugomi:map:start --depth x -->\n<!-- sugomi:map:end -->\n"),
             "line 1: --depth must be a whole number from 1: x"
+        );
+        assert_eq!(
+            wrong("<!-- sugomi:map:start --format dot -->\n<!-- sugomi:map:end -->\n"),
+            "line 1: a diagram in Markdown is Mermaid: --format dot only goes with --print"
         );
         assert_eq!(
             wrong("\n<!-- sugomi:map:start broken -->\n<!-- sugomi:map:end -->\n"),

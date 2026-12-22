@@ -93,6 +93,12 @@ The options of a diagram go in its start marker, as flags:
 | `--exclude <glob>` | | Not the files that match (`**/*.stories.tsx`); repeat it for more |
 | `--packages` | | The npm packages each module imports, as nodes |
 | `--tests` | | The tests too: `test/`, `tests/`, `__tests__/`, `__mocks__/`, `*.test.*`, `*.spec.*` |
+| `--focus <path>` | | Only this file or folder, from the folder drawn, and the files it imports or is imported by |
+| `--reaches <path>` | | Only this file or folder, and the files that reach it through imports: what a change to it can break |
+| `--format <name>` | `mermaid` | `dot` prints a Graphviz digraph instead; only with `--print` |
+
+`--focus` and `--reaches` can be repeated and put together (a file is drawn when both keep it),
+and `--depth` groups what they keep into folders.
 
 So in a monorepo, `apps/web/README.md` with bare markers draws `apps/web`, and
 `docs/architecture.md` can draw the whole repository by folder with
@@ -122,6 +128,7 @@ npx sugomi map                       # draw every diagram of every Markdown file
 npx sugomi map README.md             # only the diagrams of README.md
 npx sugomi map --check               # write nothing; exit 1 when one is stale
 npx sugomi map --print src --depth 1 # print a diagram, with the options of a marker
+npx sugomi map --print --focus src/db --format dot | dot -Tsvg > db.svg # with Graphviz
 ```
 
 With no diagram in the Markdown files, `npx sugomi map` prints the one of the project and
