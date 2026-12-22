@@ -187,6 +187,7 @@ dependencies = [
  "oxc_semantic",
  "oxc_span",
  "rayon",
+ "schemars",
  "serde",
  "serde_json",
  "sugomi-core",

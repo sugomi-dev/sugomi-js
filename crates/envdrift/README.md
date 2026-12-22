@@ -64,7 +64,14 @@ What is not a read:
 
 - **Missing:** read by the code, not documented. Each read is listed.
   `NODE_ENV`, and Vite's `import.meta.env.MODE`, `DEV`, `PROD`, `SSR` and `BASE_URL`, are set by
-  the tools, so they need no documentation.
+  the tools, and `PATH`, `HOME`, `USER`, `USERNAME`, `USERPROFILE`, `SHELL`, `PWD`, `TMPDIR`,
+  `TEMP`, `TMP`, `HOSTNAME`, `LANG`, `TERM` and `CI` by the operating system, a shell or a CI
+  runner, so they need no documentation. Others that a tool or the platform sets list in the
+  `env` section of `sugomi.json`, and are then neither missing nor orphans:
+
+  ```json
+  { "env": { "ignore": ["GITHUB_TOKEN", "K_SERVICE"] } }
+  ```
 - **Orphans:** documented, read by nothing. A variable is in use, and no orphan, when:
   - the code names it as an object key or a string, as a schema that validates `process.env`
     as a whole does (`z.object({ PORT: z.coerce.number() }).parse(process.env)`, envalid,
