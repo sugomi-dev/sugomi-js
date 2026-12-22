@@ -6,7 +6,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::Path;
 
+use schemars::JsonSchema;
+use serde::Deserialize;
 use serde_json::json;
+use sugomi_core::findings::{Finding, Level};
 use sugomi_core::graph::Graph;
 
 pub const USAGE: &str = "usage: sugomi metrics [<folder>] [--depth <n>] [--sort ca|ce|i] [--json] \
@@ -18,7 +21,8 @@ that its files import; and I (instability), Ce / (Ca + Ce), 0 when both are 0. A
 near 0 is depended on and depends on little: it is hard to change. One near 1 depends on others \
 and nothing depends on it: it is easy to change. Every import between files of the project \
 counts, type-only ones included. Packages are not modules: an import of a package counts for \
-nothing.
+nothing. The budgets of the \"metrics\" section of sugomi.json make a module over them a finding \
+of sugomi check.
 
   <folder>       only the modules under it
   --depth <n>    a module per folder, <n> levels below <folder> (default: a module per file)
@@ -27,15 +31,152 @@ nothing.
 
 Exit code: 0, or 2 on an error.";
 
-struct Row {
-    module: String,
-    ca: usize,
-    ce: usize,
-    instability: f64,
+/// The `metrics` section of `sugomi.json`.
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+#[schemars(rename = "Metrics")]
+pub struct Config {
+    /// The most coupling each module may have: a module over its budget is a finding of
+    /// `sugomi check`.
+    #[serde(default)]
+    pub budgets: Vec<Budget>,
+}
+
+/// The most coupling the modules of a folder may have.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct Budget {
+    /// The rule's name in the report; `budgets[0]` and so on by default.
+    pub id: Option<String>,
+    /// The folder whose modules it bounds: `src/domain`.
+    pub modules: String,
+    /// Without it the folder is one module; with it, each folder this many levels below it is.
+    pub depth: Option<usize>,
+    /// The most files outside a module that may import one of its files.
+    pub max_ca: Option<usize>,
+    /// The most files outside a module that its files may import.
+    pub max_ce: Option<usize>,
+    /// The most instability, Ce / (Ca + Ce), from 0 to 1, a module may have.
+    pub max_instability: Option<f64>,
+    #[serde(default)]
+    pub level: Level,
+    /// The reason the report shows.
+    pub why: Option<String>,
+    /// The decision of `decisions` the budget keeps.
+    pub decision: Option<String>,
+}
+
+/// A budget, read.
+#[derive(Debug, Clone)]
+pub struct Rule {
+    pub id: String,
+    pub level: Level,
+    pub why: Option<String>,
+    pub decision: Option<String>,
+    /// As written, without a trailing `/`.
+    pub modules: String,
+    pub depth: usize,
+    pub max_ca: Option<usize>,
+    pub max_ce: Option<usize>,
+    pub max_instability: Option<f64>,
+}
+
+impl Rule {
+    /// The number of folders in the path of each of its modules.
+    pub(crate) fn level_of_modules(&self) -> usize {
+        self.modules.split('/').filter(|part| *part != ".").count() + self.depth
+    }
+}
+
+/// The budgets of the `metrics` section at `root`; none without the section.
+pub fn load(root: &Path) -> Result<Option<Vec<Rule>>, String> {
+    // A sugomi.json that cannot be read is the error of the decisions, read first.
+    let Ok(value) = sugomi_core::config::section(root, "metrics") else {
+        return Ok(None);
+    };
+    let config: Config =
+        serde_json::from_value(value).map_err(|e| format!("invalid sugomi.json: metrics: {e}"))?;
+    let mut rules: Vec<Rule> = Vec::new();
+    for (index, budget) in config.budgets.into_iter().enumerate() {
+        let id = budget.id.unwrap_or_else(|| format!("budgets[{index}]"));
+        let invalid = |e: String| format!("invalid sugomi.json: metrics: {id}: {e}");
+        if let Some(max) = budget
+            .max_instability
+            .filter(|max| !(0.0..=1.0).contains(max))
+        {
+            return Err(invalid(format!("maxInstability is from 0 to 1: {max}")));
+        }
+        if (budget.max_ca, budget.max_ce, budget.max_instability) == (None, None, None) {
+            return Err(invalid(
+                "it sets no maximum: give maxCa, maxCe or maxInstability".into(),
+            ));
+        }
+        if rules.iter().any(|rule| rule.id == id) {
+            return Err(format!(
+                "invalid sugomi.json: metrics: the id `{id}` names two budgets"
+            ));
+        }
+        rules.push(Rule {
+            id,
+            level: budget.level,
+            why: budget.why,
+            decision: budget.decision,
+            modules: budget.modules.trim_end_matches('/').to_string(),
+            depth: budget.depth.unwrap_or(0),
+            max_ca: budget.max_ca,
+            max_ce: budget.max_ce,
+            max_instability: budget.max_instability,
+        });
+    }
+    Ok(Some(rules))
+}
+
+/// The findings of the modules over their budgets, a finding for each maximum a module passes.
+pub fn check(graph: &Graph, budgets: &[Rule]) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for rule in budgets.iter().filter(|rule| rule.level != Level::Off) {
+        for row in rows(graph, &rule.modules, Some(rule.level_of_modules())) {
+            let over = [(rule.max_ca, row.ca, "Ca"), (rule.max_ce, row.ce, "Ce")]
+                .into_iter()
+                .filter_map(|(max, value, name)| {
+                    let max = max.filter(|max| value > *max)?;
+                    Some(format!("has {name} {value}, over its budget of {max}"))
+                })
+                .chain(
+                    (rule.max_instability)
+                        .filter(|max| row.instability > *max)
+                        .map(|max| {
+                            format!(
+                                "has instability {:.2}, over its budget of {max}",
+                                row.instability
+                            )
+                        }),
+                );
+            for message in over.collect::<Vec<_>>() {
+                findings.push(Finding {
+                    rule: rule.id.clone(),
+                    level: rule.level,
+                    file: row.module.clone(),
+                    line: None,
+                    message,
+                    why: rule.why.clone(),
+                    decision: rule.decision.clone(),
+                });
+            }
+        }
+    }
+    findings
+}
+
+pub(crate) struct Row {
+    pub(crate) module: String,
+    pub(crate) ca: usize,
+    pub(crate) ce: usize,
+    pub(crate) instability: f64,
 }
 
 /// The module of `file`: itself, or with a depth its folder `base + depth` levels down at most.
-fn module(file: &str, level: Option<usize>) -> String {
+pub(crate) fn module(file: &str, level: Option<usize>) -> String {
     let Some(level) = level else {
         return file.to_string();
     };
@@ -47,7 +188,7 @@ fn module(file: &str, level: Option<usize>) -> String {
     }
 }
 
-fn rows(graph: &Graph, folder: &str, level: Option<usize>) -> Vec<Row> {
+pub(crate) fn rows(graph: &Graph, folder: &str, level: Option<usize>) -> Vec<Row> {
     let inside = |file: &str| folder == "." || file.starts_with(&format!("{folder}/"));
     let modules: BTreeSet<String> = (graph.modules.keys())
         .filter(|file| inside(file))

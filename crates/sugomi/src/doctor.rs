@@ -288,6 +288,16 @@ enum Verdict {
     Unverified(String),
 }
 
+impl Verdict {
+    /// What planting `how` found, as the check `fired` or not.
+    fn of(fired: bool, how: String) -> Self {
+        match fired {
+            true => Verdict::Fires(how),
+            false => Verdict::Silent(how),
+        }
+    }
+}
+
 fn verified(rules: &Rules, root: &Path, out: &mut dyn Write) -> u8 {
     let mut verdicts: Vec<(String, Verdict)> = Vec::new();
     if let Some(layers) = &rules.layers {
@@ -305,6 +315,12 @@ fn verified(rules: &Rules, root: &Path, out: &mut dyn Write) -> u8 {
                 rule.id.clone(),
                 plant_conventions(conventions, index, &project),
             ));
+        }
+    }
+    if let Some(budgets) = &rules.metrics {
+        let mut graph = Graph::load(root);
+        for rule in budgets {
+            verdicts.push((rule.id.clone(), plant_budget(rule, &mut graph)));
         }
     }
     let (mut fires, mut silent, mut unverified) = (0, 0, 0);
@@ -333,6 +349,70 @@ fn verified(rules: &Rules, root: &Path, out: &mut dyn Write) -> u8 {
 }
 
 const PLANTED: &str = "sugomi-planted";
+
+/// Plants imports of files outside the first module of `rule`, or by them, until it passes
+/// the first maximum of the budget: Ce, Ca, then instability.
+fn plant_budget(rule: &crate::metrics::Rule, graph: &mut Graph) -> Verdict {
+    use crate::metrics::{module, rows};
+    if rule.level == Level::Off {
+        return Verdict::Unverified("it is off".into());
+    }
+    if rule.modules == "." && rule.depth == 0 {
+        return Verdict::Unverified("the project is one module, with nothing outside it".into());
+    }
+    let level = Some(rule.level_of_modules());
+    let all = rows(graph, &rule.modules, level);
+    let Some(row) = all.iter().min_by(|a, b| a.module.cmp(&b.module)) else {
+        return Verdict::Unverified("modules holds no source".into());
+    };
+    let over = |max: usize, value: usize| (max + 1).saturating_sub(value).max(1);
+    let (outward, count) = match (rule.max_ce, rule.max_ca, rule.max_instability) {
+        (Some(max), ..) => (true, over(max, row.ce)),
+        (None, Some(max), _) => (false, over(max, row.ca)),
+        (None, None, max) => {
+            let max = max.expect("a budget sets a maximum");
+            if max >= 1.0 {
+                return Verdict::Unverified(format!(
+                    "no module can pass a maxInstability of {max}"
+                ));
+            }
+            let unstable = |k: usize| (row.ce + k) as f64 > max * (row.ca + row.ce + k) as f64;
+            (
+                true,
+                (1..).find(|&k| unstable(k)).expect("instability nears 1"),
+            )
+        }
+    };
+    let file = (graph.modules.keys())
+        .find(|file| module(file, level) == row.module)
+        .expect("a module holds a file")
+        .clone();
+    let planted: Vec<String> = (0..count).map(|i| format!("{PLANTED}/{i}.ts")).collect();
+    for other in &planted {
+        match outward {
+            true => {
+                let module = graph.modules.get_mut(&file).expect("a file of the graph");
+                module.imports.insert(other.clone(), false);
+            }
+            false => {
+                let mut module = Module::default();
+                module.imports.insert(file.clone(), false);
+                graph.modules.insert(other.clone(), module);
+            }
+        }
+    }
+    let fired = (crate::metrics::check(graph, std::slice::from_ref(rule)).iter())
+        .any(|finding| finding.file == row.module);
+    graph.modules.retain(|file, _| !planted.contains(file));
+    let module = graph.modules.get_mut(&file).expect("a file of the graph");
+    module.imports.retain(|target, _| !planted.contains(target));
+    let files = if count == 1 { "file" } else { "files" };
+    let how = match outward {
+        true => format!("`{}` importing {count} {files} outside it", row.module),
+        false => format!("`{}` imported by {count} {files} outside it", row.module),
+    };
+    Verdict::of(fired, how)
+}
 
 /// A path that `patterns` hold, made from the first of them: the folder or file itself, or a
 /// glob with its wildcards filled in.
@@ -549,11 +629,7 @@ fn plant_layers(layers: &Layers, id: &str, graph: &mut Graph) -> Verdict {
             graph.modules.insert(file, module);
         }
     }
-    if fired {
-        Verdict::Fires(description)
-    } else {
-        Verdict::Silent(description)
-    }
+    Verdict::of(fired, description)
 }
 
 fn exporting(name: &str, forward: Option<&'static str>) -> Facts {
@@ -831,8 +907,5 @@ fn plant_conventions(conventions: &Conventions, index: usize, base: &Project) ->
             format!("`{file}` using it")
         }
     };
-    match new(&project) {
-        true => Verdict::Fires(description),
-        false => Verdict::Silent(description),
-    }
+    Verdict::of(new(&project), description)
 }

@@ -250,6 +250,29 @@ A module is a file. With `--depth <n>`, it is a folder `<n>` levels below `<fold
 packages are not modules. Rows are sorted by I (or by `--sort ca|ce|i`), largest first, then by
 name. `--json` gives `{"modules": [{"module", "ca", "ce", "instability"}]}`.
 
+### Budgets: coupling that may not grow
+
+The `metrics` section sets the most coupling a module may have. A module over its budget is a
+finding of `sugomi check`, so the CI stops it, the baseline can accept it, and
+`sugomi doctor --verify` plants imports that push a module over it:
+
+```json
+"metrics": {
+  "budgets": [
+    { "id": "the-domain-is-stable", "modules": "src/domain", "maxInstability": 0.3,
+      "why": "everything depends on the domain" },
+    { "id": "features-stay-small", "modules": "src/features", "depth": 1, "maxCe": 8, "level": "warn" }
+  ]
+}
+```
+
+- `modules` is a folder. Without `depth`, the whole folder is one module. With `depth`, each
+  folder that many levels below it is a module.
+- `maxCa`, `maxCe` and `maxInstability` are the maximums. A budget gives at least one of them,
+  and each one a module passes is a finding: `src/domain has instability 0.42, over its budget of
+  0.3`.
+- `id`, `level`, `why` and `decision` work as in the rules of `layers`.
+
 ## Where is a change risky? `sugomi hotspots`
 
 ```sh

@@ -39,6 +39,8 @@ pub struct Rules {
     pub governance: Option<Level>,
     pub layers: Option<Layers>,
     pub conventions: Option<Conventions>,
+    /// The budgets of `metrics`.
+    pub metrics: Option<Vec<crate::metrics::Rule>>,
     pub decisions: Vec<Decision>,
 }
 
@@ -46,7 +48,7 @@ pub struct Rules {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct About<'a> {
     pub id: &'a str,
-    /// `layers` or `conventions`.
+    /// `layers`, `conventions` or `metrics`.
     pub command: &'static str,
     /// `forbid`, `spec-pair`...
     pub kind: &'static str,
@@ -75,6 +77,10 @@ impl Rules {
         let conventions = (has(root, "conventions"))
             .then(|| Conventions::load(root))
             .transpose()?;
+        let metrics = crate::metrics::load(root)?;
+        let named = (metrics.iter().flatten())
+            .filter_map(|rule| Some((rule.id.as_str(), rule.decision.as_deref()?)));
+        sugomi_core::decisions::check(&decisions, named)?;
         let governance = match sugomi_core::config::section(root, GOVERNANCE) {
             Ok(section) => match serde_json::from_value(section) {
                 Ok(Governance::Mode(Mode::Closed)) => Some(Level::Error),
@@ -91,6 +97,7 @@ impl Rules {
             governance: governance.filter(|level| *level != Level::Off),
             layers,
             conventions,
+            metrics,
             decisions,
         };
         if rules.about().iter().any(|rule| rule.id == GOVERNANCE) {
@@ -102,7 +109,7 @@ impl Rules {
         Ok(rules)
     }
 
-    /// Every rule, layers first.
+    /// Every rule: layers, conventions, then metrics.
     pub fn about(&self) -> Vec<About<'_>> {
         let mut rules = Vec::new();
         if let Some(layers) = &self.layers {
@@ -153,6 +160,17 @@ impl Rules {
                 scope: rule.roots.text.iter().map(String::as_str).collect(),
             });
         }
+        for rule in self.metrics.iter().flatten() {
+            rules.push(About {
+                id: &rule.id,
+                command: "metrics",
+                kind: "budget",
+                level: rule.level,
+                why: rule.why.as_deref(),
+                decision: rule.decision.as_deref(),
+                scope: vec![rule.modules.as_str()],
+            });
+        }
         rules
     }
 
@@ -175,13 +193,15 @@ impl Rules {
                 || (conventions.rules.iter())
                     .any(|rule| dirs.iter().any(|dir| rule.roots.holds(dir)))
         });
-        layers || conventions
+        let metrics = (self.metrics.iter().flatten())
+            .any(|rule| rule.modules == "." || crate::check::concerns(&rule.modules, file));
+        layers || conventions || metrics
     }
 
     /// The findings of every rule in `root`.
     pub fn findings(&self, root: &Path) -> Result<Vec<Finding>, String> {
         let mut findings = Vec::new();
-        let graph = (self.layers.is_some() || self.governance.is_some())
+        let graph = (self.layers.is_some() || self.governance.is_some() || self.metrics.is_some())
             .then(|| sugomi_core::graph::Graph::load(root));
         if let (Some(layers), Some(graph)) = (&self.layers, &graph) {
             findings.extend(layers::check::check(graph, layers)?);
@@ -202,6 +222,9 @@ impl Rules {
                     decision: None,
                 });
             }
+        }
+        if let (Some(budgets), Some(graph)) = (&self.metrics, &graph) {
+            findings.extend(crate::metrics::check(graph, budgets));
         }
         if let Some(conventions) = &self.conventions {
             let project = conventions::check::Project::load(root, &conventions.ignore);

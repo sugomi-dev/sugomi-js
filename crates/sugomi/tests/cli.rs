@@ -214,7 +214,8 @@ fn schema_prints_the_published_schema_of_sugomi_json() {
             "dead",
             "env",
             "layers",
-            "licenses"
+            "licenses",
+            "metrics"
         ]
     );
     assert_eq!(schema["additionalProperties"], false);

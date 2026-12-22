@@ -581,3 +581,36 @@ fn verify_plants_an_import_a_tag_rule_refuses() {
         "{out}"
     );
 }
+
+#[test]
+fn verify_plants_imports_that_push_a_module_over_its_budget() {
+    let dir = project(
+        r#"{ "metrics": { "budgets": [
+            { "id": "ce", "modules": "src/core", "maxCe": 1 },
+            { "id": "ca", "modules": "src", "depth": 1, "maxCa": 2 },
+            { "id": "unstable", "modules": "src/core", "maxInstability": 0.5 },
+            { "id": "anything", "modules": "src/core", "maxInstability": 1 },
+            { "id": "nowhere", "modules": "lib", "maxCa": 1 },
+            { "id": "off", "modules": "src", "maxCa": 0, "level": "off" },
+            { "id": "whole", "modules": ".", "maxCa": 0 }
+        ] } }"#,
+        &[
+            ("src/app/main.ts", "import '../core/a';"),
+            ("src/core/a.ts", "import './b';"),
+            ("src/core/b.ts", ""),
+        ],
+    );
+    let (code, out, err) = run(dir.path(), &["doctor", "--verify"]);
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert_eq!(
+        out,
+        "✓ ce: fires on `src/core` importing 2 files outside it\n\
+         ✓ ca: fires on `src/app` imported by 3 files outside it\n\
+         ✓ unstable: fires on `src/core` importing 2 files outside it\n\
+         ? anything: not verified: no module can pass a maxInstability of 1\n\
+         ? nowhere: not verified: modules holds no source\n\
+         ? off: not verified: it is off\n\
+         ? whole: not verified: the project is one module, with nothing outside it\n\
+         \n3 enforce something, 0 enforce nothing, 4 not verified\n"
+    );
+}
