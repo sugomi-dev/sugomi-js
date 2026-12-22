@@ -107,6 +107,7 @@ fn initialize_agrees_on_a_version_and_teaches_the_agent_when_to_use_sugomi() {
         "layers",
         "conventions",
         "env",
+        "licenses",
         "map",
         "metrics",
     ] {
@@ -183,6 +184,7 @@ fn every_tool_says_when_to_use_it_takes_an_object_and_only_reads() {
             "impact",
             "decisions",
             "env",
+            "licenses",
             "map",
             "metrics"
         ]
@@ -309,6 +311,13 @@ fn why_dead_env_map_and_metrics_answer_as_their_commands() {
     let (text, error) = call(dir.path(), "env", json!({"example": "nope.env"}));
     assert!(error);
     assert!(text.starts_with("sugomi env: "), "{text}");
+
+    let (text, error) = call(dir.path(), "licenses", json!({}));
+    assert!(!error, "{text}");
+    assert!(text.starts_with(r#"{"findings":"#), "{text}");
+    let (text, error) = call(dir.path(), "licenses", json!({"list": true}));
+    assert!(!error, "{text}");
+    assert!(text.starts_with(r#"{"dependencies":"#), "{text}");
 
     let (text, error) = call(dir.path(), "map", json!({}));
     assert!(!error, "{text}");

@@ -42,6 +42,9 @@
     },
     "layers": {
       "$ref": "#/$defs/Layers"
+    },
+    "licenses": {
+      "$ref": "#/$defs/Licenses"
     }
   },
   "additionalProperties": false,
@@ -1980,6 +1983,45 @@
         }
       },
       "description": "The configuration of `sugomi env`."
+    },
+    "Licenses": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "forbid": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Licenses no dependency may have, as SPDX ids or globs of them: `GPL-*`. Case is ignored.",
+          "default": []
+        },
+        "allow": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "When given, the only licenses a dependency may have; a dependency that declares none\nbreaks it too.",
+          "default": null
+        },
+        "ignore": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Dependencies left out, by name or glob of names: `@acme/*`.",
+          "default": []
+        },
+        "includeDev": {
+          "type": "boolean",
+          "description": "Whether the devDependencies are checked too, and not only the dependencies.",
+          "default": false
+        }
+      },
+      "description": "The configuration of `sugomi licenses`."
     },
     "Decision": {
       "type": "object",

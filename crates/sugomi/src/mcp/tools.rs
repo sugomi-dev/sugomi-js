@@ -146,6 +146,15 @@ pub fn list() -> Value {
             }}),
         ),
         (
+            "licenses",
+            "The dependencies whose license the licenses section of sugomi.json forbids or does \
+             not allow, and the ones not installed; with list, every dependency and its \
+             license. Use it before you add a dependency, to see what the project accepts.",
+            json!({"type": "object", "properties": {
+                "list": {"type": "boolean", "description": "List every dependency with its license instead of checking them."},
+            }}),
+        ),
+        (
             "map",
             "The module graph of the project or of a folder, as a Mermaid flowchart: its \
              folders, and the imports between them. Use it for an overview of how code is \
@@ -199,6 +208,7 @@ pub fn call(root: &Path, params: &Value) -> Result<Value, String> {
         "impact" => impact(root, arguments),
         "decisions" => decisions(root, arguments),
         "env" => env(root, arguments),
+        "licenses" => licenses(root, arguments),
         "map" => map(root, arguments),
         "metrics" => metrics(root, arguments),
         _ => return Err(format!("no tool {name}")),
@@ -415,6 +425,14 @@ fn env(root: &Path, arguments: &Value) -> Answer {
         args.extend(["--example".to_string(), normalize(example)]);
     }
     command(&mut |out, err| envdrift::cli::run(&args, root, false, out, err))
+}
+
+fn licenses(root: &Path, arguments: &Value) -> Answer {
+    let mut args = vec!["--json".to_string()];
+    if arguments["list"].as_bool() == Some(true) {
+        args.insert(0, "--list".to_string());
+    }
+    command(&mut |out, err| crate::licenses::run(&args, root, out, err))
 }
 
 fn map(root: &Path, arguments: &Value) -> Answer {

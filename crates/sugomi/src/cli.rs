@@ -25,6 +25,7 @@ Commands:
   impact    what moving a file or a folder would change, and the move itself (--apply)
   init      sugomi.json from the config of another tool (--from archwarden)
   layers    the imports that go against the layers the project declares
+  licenses  the licenses of the dependencies that the project forbids, or does not allow
   map       the module graph, as a Mermaid diagram kept in the docs
   mcp       the tools above for an agent, as an MCP server on stdio
   metrics   the coupling of each module: who imports it, what it imports, how unstable it is
@@ -85,6 +86,7 @@ pub fn run(
         [command, args @ ..] if command == "init" => crate::init::run(args, root, out, err),
         [command, args @ ..] if command == "env" => envdrift::cli::run(args, root, color, out, err),
         [command, args @ ..] if command == "layers" => layers::cli::run(args, root, out, err),
+        [command, args @ ..] if command == "licenses" => crate::licenses::run(args, root, out, err),
         [command, args @ ..] if command == "map" => modmap::cli::run(args, root, out, err),
         [command, args @ ..] if command == "metrics" => crate::metrics::run(args, root, out, err),
         [command, args @ ..] if command == "mcp" => crate::mcp::run(args, root, out, err),

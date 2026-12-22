@@ -1218,6 +1218,7 @@ dependencies = [
  "conventions",
  "dunce",
  "envdrift",
+ "globset",
  "layers",
  "modmap",
  "prunr",

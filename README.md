@@ -64,6 +64,7 @@ Windows x64), with no install script. The binaries are also attached to every
 |---|---|
 | [`sugomi dead`](crates/prunr/README.md) | Unused files, exports, types, enum and class members, imports and dependencies; undeclared and misplaced dependencies; circular imports. `fix` deletes what is dead, `why` explains why something is alive. |
 | [`sugomi env`](crates/envdrift/README.md) | The environment variables the code reads and `.env.example` does not document, and the ones it documents that nothing reads. |
+| [`sugomi licenses`](crates/sugomi/README.md#licenses-of-the-dependencies-sugomi-licenses) | The dependencies whose license the project forbids or does not allow, read from `node_modules`; `--list` for every dependency's license. |
 
 ### Keep the architecture
 

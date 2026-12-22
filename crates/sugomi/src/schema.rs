@@ -10,6 +10,7 @@ pub fn json_schema() -> String {
     let layers = generator.subschema_for::<layers::config::Config>();
     let conventions = generator.subschema_for::<conventions::config::Config>();
     let env = generator.subschema_for::<envdrift::config::Config>();
+    let licenses = generator.subschema_for::<crate::licenses::Config>();
     let decisions = generator.subschema_for::<Vec<sugomi_core::decisions::Decision>>();
     let governance = generator.subschema_for::<crate::rules::Governance>();
     let schema = serde_json::json!({
@@ -34,7 +35,8 @@ pub fn json_schema() -> String {
             "governance": governance,
             "dead": dead,
             "env": env,
-            "layers": layers
+            "layers": layers,
+            "licenses": licenses
         },
         "additionalProperties": false,
         "$defs": generator.take_definitions(true)

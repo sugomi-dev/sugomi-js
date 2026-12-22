@@ -64,6 +64,7 @@ sem script de instalação. Os binários também vão anexados a cada
 |---|---|
 | [`sugomi dead`](crates/prunr/README.pt-BR.md) | Arquivos, exports, tipos, membros de enum e de classe, imports e dependências sem uso; dependências não declaradas ou no lugar errado; imports circulares. O `fix` apaga o que está morto, e o `why` explica por que algo está vivo. |
 | [`sugomi env`](crates/envdrift/README.md) | As variáveis de ambiente que o código lê e o `.env.example` não documenta, e as que ele documenta e nada lê. |
+| [`sugomi licenses`](crates/sugomi/README.md#licenses-of-the-dependencies-sugomi-licenses) | As dependências cuja licença o projeto proíbe ou não permite, lidas do `node_modules`; `--list` para a licença de cada dependência. |
 
 ### Manter a arquitetura
 
