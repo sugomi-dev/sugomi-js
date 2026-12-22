@@ -72,6 +72,8 @@ the license it qualifies. A dependency that is not installed is a warning.
 /// A dependency, as installed: its version and license, `None` when it is not installed.
 struct Dependency {
     name: String,
+    /// The folder, from the root, of the package that declares it: empty for the root.
+    dir: String,
     installed: Option<(String, Option<String>)>,
 }
 
@@ -123,29 +125,44 @@ pub fn load(root: &Path) -> Result<Config, String> {
     }
 }
 
-/// The dependencies of the package.json at `root`, by name, and where each is installed.
+/// The dependencies of the package.json at `root` and of its workspaces, by name, and where
+/// Node finds each from the package that declares it. A package two of them find alike is one.
 fn dependencies(root: &Path, include_dev: bool) -> Result<Vec<Dependency>, String> {
-    let path = root.join("package.json");
-    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let json: serde_json::Value =
-        serde_json::from_str(&text).map_err(|e| format!("invalid package.json: {e}"))?;
-    let mut sections = vec!["dependencies"];
-    if include_dev {
-        sections.push("devDependencies");
+    let walked = sugomi_core::walk::files(root);
+    let dirs =
+        std::iter::once(String::new()).chain(sugomi_core::workspaces::discover(root, &walked));
+    let mut found: Vec<Dependency> = Vec::new();
+    for dir in dirs {
+        let path = root.join(&dir).join("package.json");
+        let text =
+            std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let json: serde_json::Value = serde_json::from_str(&text).map_err(|e| {
+            let name = format!("{dir}/package.json");
+            format!("invalid {}: {e}", name.trim_start_matches('/'))
+        })?;
+        let mut sections = vec!["dependencies"];
+        if include_dev {
+            sections.push("devDependencies");
+        }
+        let names = (sections.iter())
+            .filter_map(|section| json[section].as_object())
+            .flat_map(|deps| deps.keys().cloned());
+        for name in names {
+            let installed = installed(&root.join(&dir), &name);
+            if !found
+                .iter()
+                .any(|d| d.name == name && d.installed == installed)
+            {
+                found.push(Dependency {
+                    name,
+                    dir: dir.clone(),
+                    installed,
+                });
+            }
+        }
     }
-    let mut names: Vec<String> = (sections.iter())
-        .filter_map(|section| json[section].as_object())
-        .flat_map(|deps| deps.keys().cloned())
-        .collect();
-    names.sort();
-    names.dedup();
-    Ok(names
-        .into_iter()
-        .map(|name| Dependency {
-            installed: installed(root, &name),
-            name,
-        })
-        .collect())
+    found.sort_by(|a, b| (&a.name, &a.installed).cmp(&(&b.name, &b.installed)));
+    Ok(found)
 }
 
 /// The version and license of the package `name` that Node would load from `root`: in the
@@ -231,7 +248,10 @@ fn check(config: &Config, dependencies: &[Dependency]) -> Result<Vec<Finding>, S
         let finding = |rule: &str, level: Level, message: String| Finding {
             rule: rule.into(),
             level,
-            file: format!("node_modules/{name}"),
+            file: match dependency.dir.as_str() {
+                "" => format!("node_modules/{name}"),
+                dir => format!("{dir}/node_modules/{name}"),
+            },
             line: None,
             message,
             why: None,
