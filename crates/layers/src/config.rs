@@ -37,6 +37,13 @@ pub struct Config {
     /// Modules that files outside them may import only through their entry files.
     #[serde(default)]
     pub public_api: Vec<PublicApi>,
+    /// The tags of the files each path holds: `{ "src/billing": ["scope:billing"] }`. A file
+    /// has the tags of every path that holds it.
+    #[serde(default)]
+    pub tags: BTreeMap<String, Vec<String>>,
+    /// What the files of a tag may import, by the tags of the imported file.
+    #[serde(default)]
+    pub tag_rules: Vec<TagRules>,
     /// Files neither checked nor counted as imported: `**/__mocks__/**`.
     #[serde(default)]
     pub ignore: Vec<String>,
@@ -196,6 +203,21 @@ rule! {
         pub modules: Paths,
         /// The entry files, as paths or globs inside the module: `index.ts`, `public/**`.
         pub entry: Vec<String>,
+        #[serde(default = "yes")]
+        pub include_type_only: bool,
+    }
+}
+
+rule! {
+    /// The files of `tag` may import only files with one of `onlyTags`, and none with one of
+    /// `notTags`; a file with no tag has none of `onlyTags`. Files that one path of `tags`
+    /// holds import each other freely.
+    TagRules {
+        pub tag: String,
+        #[serde(default)]
+        pub only_tags: Option<Vec<String>>,
+        #[serde(default)]
+        pub not_tags: Vec<String>,
         #[serde(default = "yes")]
         pub include_type_only: bool,
     }
@@ -473,6 +495,55 @@ impl PublicApiRule {
     }
 }
 
+/// A rule of `tagRules`, compiled.
+#[derive(Clone, Debug)]
+pub struct TagRule {
+    pub rule: Rule,
+    pub tag: String,
+    /// The paths of `tags` that give `tag`: the files the rule binds.
+    pub from: Vec<Pattern>,
+    pub only: Option<Vec<String>>,
+    pub not: Vec<String>,
+    pub include_type_only: bool,
+}
+
+impl TagRule {
+    /// What is wrong with the import of `target` by `file`, if this rule refuses it: `file`
+    /// has its tag, no one path of `tags` holds both, and `target` has none of `only` or one
+    /// of `not`.
+    pub fn refuses(&self, layers: &Layers, file: &str, target: &str) -> Option<String> {
+        let together = layers
+            .tags
+            .iter()
+            .any(|(p, _)| p.holds(file) && p.holds(target));
+        if together || !any(&self.from, file) {
+            return None;
+        }
+        let tags = layers.tags_of(target);
+        let tagged = match tags.is_empty() {
+            true => "nothing".to_string(),
+            false => tags.iter().copied().collect::<Vec<_>>().join(", "),
+        };
+        let tag = &self.tag;
+        if let Some(only) = &self.only
+            && !only.iter().any(|t| tags.contains(t.as_str()))
+        {
+            let only = only.join(", ");
+            return Some(format!(
+                "imports {target}, tagged {tagged}: {tag} may import only {only}"
+            ));
+        }
+        let not: Vec<&str> = (self.not.iter())
+            .filter(|t| tags.contains(t.as_str()))
+            .map(String::as_str)
+            .collect();
+        (!not.is_empty()).then(|| {
+            let not = not.join(", ");
+            format!("imports {target}, tagged {tagged}: {tag} may not import {not}")
+        })
+    }
+}
+
 /// The `layers` section, compiled.
 #[derive(Clone, Debug)]
 pub struct Layers {
@@ -483,6 +554,9 @@ pub struct Layers {
     pub reaching: Vec<ReachingRule>,
     pub cycles: Vec<CyclesRule>,
     pub public_api: Vec<PublicApiRule>,
+    /// Each path of `tags`, with the tags it gives.
+    pub tags: Vec<(Pattern, Vec<String>)>,
+    pub tag_rules: Vec<TagRule>,
     pub ignore: Vec<Pattern>,
 }
 
@@ -519,6 +593,11 @@ impl Layers {
                 .filter(|r| r.rule.id == id)
                 .cloned()
                 .collect(),
+            tags: self.tags.clone(),
+            tag_rules: (self.tag_rules.iter())
+                .filter(|r| r.rule.id == id)
+                .cloned()
+                .collect(),
             ignore: self.ignore.clone(),
         }
     }
@@ -540,6 +619,14 @@ impl Layers {
         Ok(layers)
     }
 
+    /// The tags of `file`: those of every path of `tags` that holds it.
+    pub fn tags_of(&self, file: &str) -> std::collections::BTreeSet<&str> {
+        (self.tags.iter())
+            .filter(|(path, _)| path.holds(file))
+            .flat_map(|(_, tags)| tags.iter().map(String::as_str))
+            .collect()
+    }
+
     /// Every rule, with what it says about itself.
     pub fn rules(&self) -> Vec<&Rule> {
         let forbid = self.forbid.iter().map(|r| &r.rule);
@@ -547,8 +634,10 @@ impl Layers {
         let reaching = self.reaching.iter().map(|r| &r.rule);
         let cycles = self.cycles.iter().map(|r| &r.rule);
         let public_api = self.public_api.iter().map(|r| &r.rule);
+        let tag_rules = self.tag_rules.iter().map(|r| &r.rule);
         (forbid.chain(allow).chain(reaching).chain(cycles))
             .chain(public_api)
+            .chain(tag_rules)
             .collect()
     }
 
@@ -656,6 +745,35 @@ impl Layers {
                 })
             })
             .collect::<Result<_, String>>()?;
+        let tags: Vec<(Pattern, Vec<String>)> = (config.tags.iter())
+            .map(|(path, tags)| Ok((Pattern::new(path)?, tags.clone())))
+            .collect::<Result<_, String>>()?;
+        let tag_rules = (config.tag_rules.iter().enumerate())
+            .map(|(index, rule)| {
+                let rule_of = rule.rule("tagRules", index);
+                let named = std::iter::once(&rule.tag)
+                    .chain(rule.only_tags.iter().flatten())
+                    .chain(&rule.not_tags);
+                for tag in named {
+                    if !tags.iter().any(|(_, given)| given.contains(tag)) {
+                        let id = &rule_of.id;
+                        return Err(format!("{id}: no path of tags gives the tag `{tag}`"));
+                    }
+                }
+                let from = (tags.iter())
+                    .filter(|(_, given)| given.contains(&rule.tag))
+                    .map(|(path, _)| path.clone())
+                    .collect();
+                Ok(TagRule {
+                    rule: rule_of,
+                    tag: rule.tag.clone(),
+                    from,
+                    only: rule.only_tags.clone(),
+                    not: rule.not_tags.clone(),
+                    include_type_only: rule.include_type_only,
+                })
+            })
+            .collect::<Result<_, String>>()?;
         let layers = Self {
             order,
             forbid,
@@ -663,6 +781,8 @@ impl Layers {
             reaching,
             cycles,
             public_api,
+            tags,
+            tag_rules,
             ignore: patterns(&config.ignore)?,
         };
         let mut ids = std::collections::BTreeSet::new();

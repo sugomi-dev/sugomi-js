@@ -369,6 +369,15 @@ fn a_config_error_says_what_is_wrong() {
             "invalid glob `b[`",
         ),
         (
+            r#"{ "tags": { "a": ["t"] }, "tagRules": [{ "id": "x", "tag": "u", "onlyTags": ["t"] }] }"#,
+            "x: no path of tags gives the tag `u`",
+        ),
+        (
+            r#"{ "tags": { "a": ["t"] }, "tagRules": [{ "id": "x", "tag": "t", "notTags": ["v"] }] }"#,
+            "x: no path of tags gives the tag `v`",
+        ),
+        (r#"{ "tags": { "a[": ["t"] } }"#, "invalid glob `a[`"),
+        (
             r#"{ "publicApi": [{ "id": "x", "modules": "a/**", "entry": ["index.ts"] }] }"#,
             "x: `a/**` holds no one folder: a module is a folder, and `**` goes any depth",
         ),
@@ -891,6 +900,50 @@ fn from_outside_a_module_only_its_entry_files_may_be_imported() {
          (lib-api)\n\
          src/features/cart/index.ts:2 imports src/features/checkout/x.ts, past the public API of \
          src/features/checkout (index.ts) (features-have-a-public-api)\n\
+         \nerrors: 3, warnings: 0\n"
+    );
+}
+
+#[test]
+fn a_tag_rule_says_what_the_files_of_a_tag_may_import_by_the_tags_of_the_imported_file() {
+    let dir = project(
+        r#"{
+            "tags": {
+                "src/shop": ["scope:shop"],
+                "src/admin": ["scope:admin"],
+                "src/ui": ["type:ui"],
+                "src/shop/ui": ["type:ui"],
+                "src/util": ["type:util"]
+            },
+            "tagRules": [
+                { "id": "ui-is-low", "tag": "type:ui", "onlyTags": ["type:ui", "type:util"] },
+                { "id": "shop-not-admin", "tag": "scope:shop", "notTags": ["scope:admin"] }
+            ]
+        }"#,
+        &[
+            (
+                "src/ui/button.ts",
+                "import '../util/x';\nimport '../shop/cart';\nimport '../legacy/y';",
+            ),
+            ("src/ui/icon.ts", "import './button';"),
+            ("src/util/x.ts", ""),
+            (
+                "src/shop/cart.ts",
+                "import '../admin/panel';\nimport '../ui/button';",
+            ),
+            ("src/shop/ui/list.ts", "import '../cart';"),
+            ("src/admin/panel.ts", ""),
+            ("src/legacy/y.ts", ""),
+        ],
+    );
+    assert_eq!(
+        forbidden(dir.path()),
+        "src/shop/cart.ts:1 imports src/admin/panel.ts, tagged scope:admin: scope:shop may not \
+         import scope:admin (shop-not-admin)\n\
+         src/ui/button.ts:2 imports src/shop/cart.ts, tagged scope:shop: type:ui may import only \
+         type:ui, type:util (ui-is-low)\n\
+         src/ui/button.ts:3 imports src/legacy/y.ts, tagged nothing: type:ui may import only \
+         type:ui, type:util (ui-is-low)\n\
          \nerrors: 3, warnings: 0\n"
     );
 }

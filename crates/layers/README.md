@@ -82,6 +82,25 @@ Declare the layers in the `layers` section of `sugomi.json`:
   - `entry` lists paths or globs inside the module: `index.ts`, `public/**`.
   - The finding names the module and its entry files:
     `imports src/features/cart/x.ts, past the public API of src/features/cart (index.ts)`.
+- **`tags`** and **`tagRules`** draw boundaries by tag, as Nx's `depConstraints` do. `tags`
+  gives tags to the files of each path, and a file has the tags of every path that holds it. A
+  rule of `tagRules` says what the files of one tag may import, by the tags of the imported
+  file:
+
+  ```json
+  "tags": { "src/billing": ["scope:billing"], "src/ui": ["type:ui"], "src/util": ["type:util"] },
+  "tagRules": [
+    { "id": "ui-is-low", "tag": "type:ui", "onlyTags": ["type:ui", "type:util"] },
+    { "id": "billing-not-admin", "tag": "scope:billing", "notTags": ["scope:admin"] }
+  ]
+  ```
+
+  - With `onlyTags`, the imported file needs one of those tags. A file with no tag has none,
+    as in Nx.
+  - With `notTags`, the imported file may have none of those tags.
+  - Files that one path of `tags` holds import each other freely, as the files of one Nx
+    project do.
+  - A tag that no path of `tags` gives is a config error, which catches a misspelling.
 - `forbid`, `allow` and `reaching` take `whenDeclaring` and `whenNotDeclaring`: the directives
   a file of `from` must open with (any of them) and may not. Two files of one folder can sit on
   opposite sides of a boundary that a directive draws, as React's `"use client"` does:

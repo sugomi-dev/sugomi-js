@@ -132,7 +132,8 @@ fn diagnose(rules: &Rules, root: &Path) -> Vec<Problem> {
                     .public_api
                     .iter()
                     .map(|r| (&r.rule, &r.modules, "modules")),
-            );
+            )
+            .chain(layers.tag_rules.iter().map(|r| (&r.rule, &r.from, "tag")));
         for (rule, scope, field) in scopes {
             if unheld(scope, &files).len() == scope.len() {
                 let message = format!("{field} matches no source file");
@@ -415,6 +416,25 @@ fn plant_layers(layers: &Layers, id: &str, graph: &mut Graph) -> Verdict {
             return Verdict::Unverified("every file of the module is an entry".into());
         }
         edges.push((from, target));
+    } else if let Some(rule) = layers.tag_rules.iter().find(|r| r.rule.id == id) {
+        // A file of the tag importing one the rule refuses: a source, or a file of no tag.
+        let ignored = |file: &String| layers.ignore.iter().any(|p| p.holds(file));
+        let files: Vec<String> = (graph.modules.keys().cloned())
+            .chain([format!("{PLANTED}/outside.ts")])
+            .filter(|file| !ignored(file))
+            .collect();
+        let pair = (files.iter()).find_map(|from| {
+            let to = files
+                .iter()
+                .find(|to| rule.refuses(layers, from, to).is_some())?;
+            Some((from.clone(), to.clone()))
+        });
+        let Some(pair) = pair else {
+            return Verdict::Unverified(
+                "no file of the tag may import one the rule refuses".into(),
+            );
+        };
+        edges.push(pair);
     } else if let Some(rule) = layers.reaching.iter().find(|r| r.rule.id == id) {
         let from = importer(layers, graph, (&rule.from, &rule.except_from), &none, "");
         // A file reaching itself is no chain: the end is another file.
