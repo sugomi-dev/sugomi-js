@@ -69,6 +69,19 @@ Declare the layers in the `layers` section of `sugomi.json`:
   reported with its shortest loop. `viaOnly` reports only the loops whose every file is one of
   its paths (the loops through a barrel: `["src/index.ts", "src/features"]`), and `viaNot` only
   the loops with no file of its paths (`["src/generated"]`).
+- **`publicApi`** lists modules that files outside them may import only through their entry
+  files, as Sheriff and eslint-plugin-boundaries do. The files of a module import each other
+  freely.
+
+  ```json
+  { "id": "features-have-a-public-api", "modules": "src/features/<f>", "entry": ["index.ts"] }
+  ```
+
+  - `modules` are folders: `src/billing`, or one folder each with a capture
+    (`src/features/<f>`) or a `*`. A `**` is an error, since it names no one folder.
+  - `entry` lists paths or globs inside the module: `index.ts`, `public/**`.
+  - The finding names the module and its entry files:
+    `imports src/features/cart/x.ts, past the public API of src/features/cart (index.ts)`.
 - `forbid`, `allow` and `reaching` take `whenDeclaring` and `whenNotDeclaring`: the directives
   a file of `from` must open with (any of them) and may not. Two files of one folder can sit on
   opposite sides of a boundary that a directive draws, as React's `"use client"` does:

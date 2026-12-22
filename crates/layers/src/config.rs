@@ -34,6 +34,9 @@ pub struct Config {
     /// Folders where no file may sit on an import loop.
     #[serde(default)]
     pub cycles: Vec<Cycles>,
+    /// Modules that files outside them may import only through their entry files.
+    #[serde(default)]
+    pub public_api: Vec<PublicApi>,
     /// Files neither checked nor counted as imported: `**/__mocks__/**`.
     #[serde(default)]
     pub ignore: Vec<String>,
@@ -181,6 +184,20 @@ rule! {
         /// Only the loops with no file of these are reported: `src/generated`.
         #[serde(default)]
         pub via_not: Vec<String>,
+    }
+}
+
+rule! {
+    /// From outside a module of `modules`, only its `entry` files may be imported; the files
+    /// of a module import each other freely.
+    PublicApi {
+        /// The modules: folders, as `src/billing`, or one folder each with a capture, as
+        /// `src/features/<f>`.
+        pub modules: Paths,
+        /// The entry files, as paths or globs inside the module: `index.ts`, `public/**`.
+        pub entry: Vec<String>,
+        #[serde(default = "yes")]
+        pub include_type_only: bool,
     }
 }
 
@@ -420,6 +437,42 @@ pub struct CyclesRule {
     pub via_not: Vec<Pattern>,
 }
 
+/// A rule of `publicApi`, compiled.
+#[derive(Clone, Debug)]
+pub struct PublicApiRule {
+    pub rule: Rule,
+    pub modules: Vec<Pattern>,
+    /// The entry files as written, and matched against the path inside the module.
+    pub entry: Vec<String>,
+    entry_globs: Vec<GlobMatcher>,
+    pub include_type_only: bool,
+}
+
+impl PublicApiRule {
+    /// The folder of the module that holds `file`, if one does: as deep as the path of the
+    /// module, and a file under it rather than the folder itself.
+    pub fn module_of(&self, file: &str) -> Option<String> {
+        let parts: Vec<&str> = file.split('/').collect();
+        self.modules.iter().find_map(|module| {
+            let depth = module.text.split('/').count();
+            let folder = parts
+                .get(..depth)
+                .filter(|_| parts.len() > depth)?
+                .join("/");
+            module.holds(&folder).then_some(folder)
+        })
+    }
+
+    /// The folder of the module whose public API the import of `target` by `file` goes past:
+    /// `target` is in a module, `file` is outside it, and `target` is no entry file.
+    pub fn passed(&self, file: &str, target: &str) -> Option<String> {
+        let module = self.module_of(target)?;
+        let inside = &target[module.len() + 1..];
+        let outside = !file.starts_with(&format!("{module}/"));
+        (outside && !self.entry_globs.iter().any(|entry| entry.is_match(inside))).then_some(module)
+    }
+}
+
 /// The `layers` section, compiled.
 #[derive(Clone, Debug)]
 pub struct Layers {
@@ -429,6 +482,7 @@ pub struct Layers {
     pub allow: Vec<AllowRule>,
     pub reaching: Vec<ReachingRule>,
     pub cycles: Vec<CyclesRule>,
+    pub public_api: Vec<PublicApiRule>,
     pub ignore: Vec<Pattern>,
 }
 
@@ -461,6 +515,10 @@ impl Layers {
                 .filter(|r| r.rule.id == id)
                 .cloned()
                 .collect(),
+            public_api: (self.public_api.iter())
+                .filter(|r| r.rule.id == id)
+                .cloned()
+                .collect(),
             ignore: self.ignore.clone(),
         }
     }
@@ -488,7 +546,10 @@ impl Layers {
         let allow = self.allow.iter().map(|r| &r.rule);
         let reaching = self.reaching.iter().map(|r| &r.rule);
         let cycles = self.cycles.iter().map(|r| &r.rule);
-        forbid.chain(allow).chain(reaching).chain(cycles).collect()
+        let public_api = self.public_api.iter().map(|r| &r.rule);
+        (forbid.chain(allow).chain(reaching).chain(cycles))
+            .chain(public_api)
+            .collect()
     }
 
     fn compile(config: &Config) -> Result<Self, String> {
@@ -567,12 +628,41 @@ impl Layers {
                 })
             })
             .collect::<Result<_, String>>()?;
+        let public_api = (config.public_api.iter().enumerate())
+            .map(|(index, rule)| {
+                let rule_of = rule.rule("publicApi", index);
+                let modules = patterns(rule.modules.list())?;
+                if let Some(deep) = modules.iter().find(|m| m.text.contains("**")) {
+                    return Err(format!(
+                        "{}: `{}` holds no one folder: a module is a folder, and `**` goes any depth",
+                        rule_of.id, deep.text
+                    ));
+                }
+                let entry_globs = (rule.entry.iter())
+                    .map(|entry| {
+                        globset::GlobBuilder::new(entry)
+                            .literal_separator(true)
+                            .build()
+                            .map(|glob| glob.compile_matcher())
+                            .map_err(|_| format!("invalid glob `{entry}`"))
+                    })
+                    .collect::<Result<_, _>>()?;
+                Ok(PublicApiRule {
+                    rule: rule_of,
+                    modules,
+                    entry: rule.entry.clone(),
+                    entry_globs,
+                    include_type_only: rule.include_type_only,
+                })
+            })
+            .collect::<Result<_, String>>()?;
         let layers = Self {
             order,
             forbid,
             allow,
             reaching,
             cycles,
+            public_api,
             ignore: patterns(&config.ignore)?,
         };
         let mut ids = std::collections::BTreeSet::new();

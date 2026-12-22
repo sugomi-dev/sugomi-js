@@ -514,3 +514,29 @@ fn verify_plants_a_dynamic_import_or_one_that_resolves_to_nothing_when_a_rule_co
          \n4 enforce something, 0 enforce nothing, 0 not verified\n"
     );
 }
+
+#[test]
+fn verify_plants_an_import_past_the_public_api_of_a_module() {
+    let dir = project(
+        r#"{ "layers": { "publicApi": [
+            { "id": "api", "modules": "features/<f>", "entry": ["index.ts"] },
+            { "id": "all-entries", "modules": "features/<f>", "entry": ["**"] },
+            { "id": "nothing", "modules": "lib", "entry": ["index.ts"] }
+        ] } }"#,
+        &[("features/cart/index.ts", "")],
+    );
+    let (code, out, err) = run(dir.path(), &["doctor", "--verify"]);
+    assert_eq!((code, err.as_str()), (0, ""));
+    assert_eq!(
+        out,
+        "✓ api: fires on `sugomi-planted/outside.ts` importing `features/cart/sugomi-planted.ts`\n\
+         ? all-entries: not verified: every file of the module is an entry\n\
+         ? nothing: not verified: modules hold no file to plant an import of\n\
+         \n1 enforce something, 0 enforce nothing, 2 not verified\n"
+    );
+    let (_, out, _) = run(dir.path(), &["doctor"]);
+    assert!(
+        out.contains("warning nothing [scope-matches-nothing] modules matches no source file"),
+        "{out}"
+    );
+}
