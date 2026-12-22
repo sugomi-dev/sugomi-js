@@ -34,12 +34,22 @@ pub struct Baseline {
 
 /// The baseline of the project at `root`, or `None` when it has none.
 pub fn load(root: &Path) -> Result<Option<Baseline>, String> {
-    match std::fs::read_to_string(root.join(FILE)) {
-        Err(_) => Ok(None),
-        Ok(text) => serde_json::from_str(&text)
-            .map(Some)
-            .map_err(|error| format!("{FILE}: {error}")),
-    }
+    parse(std::fs::read_to_string(root.join(FILE)).ok())
+}
+
+/// The baseline of the project at `root` as it was at the git `reference`, or `None` when it
+/// had none.
+pub fn at(root: &Path, reference: &str) -> Result<Option<Baseline>, String> {
+    parse(crate::changes::show(root, reference, FILE)?)
+}
+
+fn parse(text: Option<String>) -> Result<Option<Baseline>, String> {
+    let Some(text) = text else {
+        return Ok(None);
+    };
+    serde_json::from_str(&text)
+        .map(Some)
+        .map_err(|error| format!("{FILE}: {error}"))
 }
 
 impl Baseline {

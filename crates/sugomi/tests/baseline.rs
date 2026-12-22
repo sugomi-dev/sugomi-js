@@ -270,3 +270,92 @@ fn a_baseline_with_every_note_written_says_nothing_more() {
         )
     );
 }
+
+fn git(root: &Path, args: &[&str]) {
+    let status = std::process::Command::new("git")
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .current_dir(root)
+        .status()
+        .unwrap();
+    assert!(status.success(), "git {args:?}");
+}
+
+#[test]
+fn a_ratchet_fails_when_the_baseline_grew_since_a_ref_and_counts_what_was_paid_off() {
+    let dir = broken();
+    let root = dir.path();
+    let ratchet = |reference: &str| run(root, &["baseline", "--ratchet", reference]);
+    git(root, &["init", "-q"]);
+    git(root, &["add", "."]);
+    git(root, &["commit", "-qm", "before the baseline"]);
+    git(root, &["branch", "base"]);
+    run(root, &["baseline"]);
+    assert_eq!(
+        ratchet("base"),
+        (
+            0,
+            "sugomi.baseline.json is new since base: nothing to compare.\n".into(),
+            String::new()
+        )
+    );
+    git(root, &["add", "."]);
+    git(root, &["commit", "-qm", "the baseline"]);
+    git(root, &["branch", "-f", "base"]);
+    assert_eq!(
+        ratchet("base").1,
+        "sugomi.baseline.json did not grow since base: 0 paid off, 2 left.\n"
+    );
+
+    std::fs::create_dir_all(root.join("pkg/two")).unwrap();
+    std::fs::write(root.join("pkg/two/index.ts"), "").unwrap();
+    run(root, &["baseline"]);
+    assert_eq!(
+        ratchet("base"),
+        (
+            1,
+            "sugomi.baseline.json grew since base: 1 entry was added. Fix a new finding rather \
+             than accept it.\n  + readme pkg/two\n"
+                .into(),
+            String::new()
+        )
+    );
+
+    std::fs::create_dir_all(root.join("pkg/three")).unwrap();
+    std::fs::write(root.join("pkg/three/index.ts"), "").unwrap();
+    run(root, &["baseline"]);
+    assert_eq!(
+        ratchet("base").1,
+        "sugomi.baseline.json grew since base: 2 entries were added. Fix a new finding rather \
+         than accept it.\n  + readme pkg/three\n  + readme pkg/two\n"
+    );
+
+    std::fs::write(root.join("domain/a.ts"), "").unwrap();
+    std::fs::remove_dir_all(root.join("pkg/two")).unwrap();
+    std::fs::remove_dir_all(root.join("pkg/three")).unwrap();
+    run(root, &["baseline"]);
+    assert_eq!(
+        ratchet("base").1,
+        "sugomi.baseline.json did not grow since base: 1 paid off, 1 left.\n"
+    );
+    std::fs::remove_file(root.join("sugomi.baseline.json")).unwrap();
+    assert_eq!(
+        ratchet("base").1,
+        "sugomi.baseline.json did not grow since base: 2 paid off, 0 left.\n"
+    );
+
+    let (code, out, err) = ratchet("nope");
+    assert_eq!((code, out.as_str()), (2, ""));
+    assert!(err.starts_with("error: "), "{err}");
+    assert_eq!(
+        run(root, &["baseline", "--ratchet"]),
+        (2, String::new(), format!("{}\n", sugomi::baseline::USAGE))
+    );
+}

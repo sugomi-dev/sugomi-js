@@ -35,26 +35,20 @@ pub fn churn(root: &Path, since: &str) -> Result<BTreeMap<String, usize>, String
 
 fn churn_with(program: &str, root: &Path, since: &str) -> Result<BTreeMap<String, usize>, String> {
     let since = format!("--since={since}");
-    let output = std::process::Command::new(program)
-        .args([
-            "log",
-            "--format=",
-            "--name-only",
-            "--relative",
-            "-z",
-            &since,
-            "--",
-            ".",
-        ])
-        .current_dir(root)
-        .output()
-        .map_err(|error| format!("cannot run {program}: {error}"))?;
-    if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
-    }
+    let args = [
+        "log",
+        "--format=",
+        "--name-only",
+        "--relative",
+        "-z",
+        &since,
+        "--",
+        ".",
+    ];
+    let printed = output(program, root, &args)?;
     let mut churn = BTreeMap::new();
     // Each commit names its files once; a blank line parts the commits.
-    for name in String::from_utf8_lossy(&output.stdout).split(['\0', '\n']) {
+    for name in printed.split(['\0', '\n']) {
         if !name.is_empty() {
             *churn.entry(name.to_string()).or_insert(0) += 1;
         }
@@ -62,8 +56,20 @@ fn churn_with(program: &str, root: &Path, since: &str) -> Result<BTreeMap<String
     Ok(churn)
 }
 
-/// The names `program` (git) prints, each ended by a NUL, or its message when it fails.
-fn run(program: &str, root: &Path, args: &[&str]) -> Result<BTreeSet<String>, String> {
+/// The text of `path`, relative to `root`, as it is at `reference`; `None` when it did not
+/// exist there. Git's message when `reference` is no commit.
+pub fn show(root: &Path, reference: &str, path: &str) -> Result<Option<String>, String> {
+    let commit = format!("{reference}^{{commit}}");
+    output(
+        "git",
+        root,
+        &["rev-parse", "--verify", "--end-of-options", &commit],
+    )?;
+    Ok(output("git", root, &["show", &format!("{reference}:./{path}")]).ok())
+}
+
+/// What `program` (git) prints, or its message when it fails.
+fn output(program: &str, root: &Path, args: &[&str]) -> Result<String, String> {
     let output = std::process::Command::new(program)
         .args(args)
         .current_dir(root)
@@ -72,7 +78,12 @@ fn run(program: &str, root: &Path, args: &[&str]) -> Result<BTreeSet<String>, St
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
     }
-    Ok(String::from_utf8_lossy(&output.stdout)
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// The names `program` (git) prints, each ended by a NUL, or its message when it fails.
+fn run(program: &str, root: &Path, args: &[&str]) -> Result<BTreeSet<String>, String> {
+    Ok(output(program, root, args)?
         .split('\0')
         .filter(|name| !name.is_empty())
         .map(str::to_string)

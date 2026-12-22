@@ -391,6 +391,19 @@ how many entries still have none:
 { "rule": "pure", "file": "domain/a.ts", "finding": "imports service/b.ts", "note": "until the rewrite" }
 ```
 
+A baseline is debt, and debt should only shrink. `sugomi baseline --ratchet <ref>` compares
+`sugomi.baseline.json` with its version at a git ref. It fails (exit 1) when the baseline
+accepts a rule and file that it did not accept there, and lists them. Otherwise it says how
+many entries were paid off and how many are left. A baseline that the ref did not have yet
+passes. In a pull request, run it against the branch the PR merges into:
+
+```yaml
+- uses: actions/checkout@v4
+  with:
+    fetch-depth: 0
+- run: npx sugomi baseline --ratchet origin/${{ github.base_ref }}
+```
+
 ## Coming from archwarden
 
 `sugomi init --from archwarden` translates `arch.config.json` into the `decisions`, `layers` and
