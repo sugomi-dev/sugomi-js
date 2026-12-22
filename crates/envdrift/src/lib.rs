@@ -2,6 +2,7 @@
 //! `.env.example` documents.
 
 pub mod cli;
+pub mod config;
 pub mod detect;
 pub mod drift;
 pub mod example;
