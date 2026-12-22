@@ -31,7 +31,7 @@ and TypeScript do: `tsconfig` `paths`, `package.json` `imports` and `exports`, `
 | `layers`   | the imports that go against the layers the project declares ([layers](../layers/README.md)) |
 | `licenses` | the licenses of the dependencies that the `licenses` section forbids or does not allow (`--list` for all of them) |
 | `map`      | the module graph as a Mermaid diagram, kept up to date in your docs ([modmap](../modmap/README.md)) |
-| `mcp`      | the commands above for an AI agent, as an MCP server                             |
+| `mcp`      | these commands as tools for an AI agent, an MCP server                           |
 | `metrics`  | the coupling of each module: who imports it, what it imports, how unstable it is ([below](#how-coupled-is-each-module-sugomi-metrics)) |
 | `hotspots` | the files that change most and are the most complex, from git ([below](#where-is-a-change-risky-sugomi-hotspots)) |
 | `schema`   | the JSON Schema of `sugomi.json`, the config file with a section per command     |
@@ -274,9 +274,10 @@ not parse or are no sources are left out. `--json` gives
 
 ## Licenses of the dependencies: `sugomi licenses`
 
-`sugomi licenses` reads the license of each dependency of `package.json` from its own
-`package.json` in `node_modules`, in the project or in a folder above it, as Node finds it. It
-reports the licenses the `licenses` section forbids or does not allow:
+`sugomi licenses` reads the license of each dependency of `package.json`, and of the
+`package.json` of each workspace, from its own `package.json` in `node_modules`, in the package
+or in a folder above it, as Node finds it. A dependency that several packages find alike is
+checked once. It reports the licenses the `licenses` section forbids or does not allow:
 
 ```json
 "licenses": {
@@ -299,9 +300,14 @@ reports the licenses the `licenses` section forbids or does not allow:
 - A dependency that is not installed is a warning.
 
 The findings are of `licenses-forbid`, `licenses-allow` and `licenses-not-installed`, on the
-package's folder (`node_modules/<name>`). They take the flags of every report (`--json`,
+package's folder (`node_modules/<name>`, or `packages/a/node_modules/<name>` for a workspace's
+own). They take the flags of every report (`--json`,
 `--github`, `--summary`, `--level`) and the baseline. `sugomi licenses --list [--json]` prints
 every dependency with its license and checks nothing.
+
+Like `sugomi env`, it is a command of its own and not part of `sugomi check`: `check` judges
+source files, one at a time when an agent writes one, and a license belongs to the dependencies
+of the project. Run both in CI.
 
 ## Governance: is every file some rule's responsibility?
 

@@ -327,6 +327,15 @@ fn why_dead_env_map_and_metrics_answer_as_their_commands() {
     let (folder, _) = call(dir.path(), "map", json!({"folder": "src", "depth": 1}));
     assert!(folder.starts_with("flowchart"), "{folder}");
     assert_ne!(folder, text);
+    let (dot, error) = call(
+        dir.path(),
+        "map",
+        json!({"focus": ["src/db.js"], "reaches": ["src/db.js"], "format": "dot"}),
+    );
+    assert!(!error, "{dot}");
+    assert!(dot.starts_with("digraph"), "{dot}");
+    let (wrong, error) = call(dir.path(), "map", json!({"format": "svg"}));
+    assert!(error, "{wrong}");
 
     let (text, error) = call(dir.path(), "metrics", json!({}));
     assert!(!error, "{text}");
