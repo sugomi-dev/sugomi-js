@@ -22,6 +22,7 @@ Commands:
   explain   what a rule or a decision is for, what it governs and what it finds
   hook      what an agent's hooks run (claude-code, gemini, codex, cursor)
   hooks     install the hooks of an agent that keep the rules (--claude-code, --gemini, ...)
+  hotspots  the files that change most and are the most complex, from git
   impact    what moving a file or a folder would change, and the move itself (--apply)
   init      sugomi.json from the config of another tool (--from archwarden)
   layers    the imports that go against the layers the project declares
@@ -93,6 +94,7 @@ pub fn run(
         [command, args @ ..] if command == "licenses" => crate::licenses::run(args, root, out, err),
         [command, args @ ..] if command == "map" => modmap::cli::run(args, root, out, err),
         [command, args @ ..] if command == "metrics" => crate::metrics::run(args, root, out, err),
+        [command, args @ ..] if command == "hotspots" => crate::hotspots::run(args, root, out, err),
         [command, args @ ..] if command == "mcp" => crate::mcp::run(args, root, out, err),
         [command] if command == "schema" => {
             let _ = out.write_all(crate::schema::json_schema().as_bytes());

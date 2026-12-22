@@ -4,6 +4,7 @@
 pub mod allow;
 pub mod baseline;
 pub mod changes;
+pub mod complexity;
 pub mod config;
 pub mod cycles;
 pub mod decisions;

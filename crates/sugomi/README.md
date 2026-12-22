@@ -33,6 +33,7 @@ and TypeScript do: `tsconfig` `paths`, `package.json` `imports` and `exports`, `
 | `map`      | the module graph as a Mermaid diagram, kept up to date in your docs ([modmap](../modmap/README.md)) |
 | `mcp`      | these commands as tools for an AI agent, an MCP server                           |
 | `metrics`  | the coupling of each module: who imports it, what it imports, how unstable it is ([below](#how-coupled-is-each-module-sugomi-metrics)) |
+| `hotspots` | the files that change most and are the most complex, from git ([below](#where-is-a-change-risky-sugomi-hotspots)) |
 | `schema`   | the JSON Schema of `sugomi.json`, the config file with a section per command     |
 
 `sugomi dead` alone checks the project; `sugomi dead fix`, `why`, `init`, `baseline` and `lsp`
@@ -142,6 +143,7 @@ a wrong call says how to make the right one.
 | `licenses`  | before it adds a dependency: the licenses the project forbids or does not allow, or with `list` every dependency's |
 | `map`       | for an overview of a folder: its module graph in Mermaid                        |
 | `metrics`   | before a refactor across folders: which modules many files depend on            |
+| `hotspots`  | before it changes code it does not know: where a change needs the most care     |
 
 The tools only read. Each call reads the files on disk, so the answers follow the agent's own
 edits; a project of 17,000 files takes about half a second a call.
@@ -247,6 +249,28 @@ A module is a file. With `--depth <n>`, it is a folder `<n>` levels below `<fold
 `sugomi map --depth`. Every import between files of the project counts, type-only ones included;
 packages are not modules. Rows are sorted by I (or by `--sort ca|ce|i`), largest first, then by
 name. `--json` gives `{"modules": [{"module", "ca", "ce", "instability"}]}`.
+
+## Where is a change risky? `sugomi hotspots`
+
+```sh
+sugomi hotspots                        # the ten files of the last six months
+sugomi hotspots src --since 2026-01-01 --top 20
+sugomi hotspots --json
+```
+
+It ranks the source files the way CodeScene does:
+
+- **commits**: the commits since `--since` (a date git reads, `6 months ago` by default) that
+  touch the file;
+- **complexity**: 1 and a branch for each `if`, loop, `case`, `catch`, ternary and `&&`, `||`
+  or `??`;
+- **score**: their product.
+
+A file that changes often is where the next change will be, and a complex one is where it is hard
+to make: read the first ones with care, and split them before they grow. Files that are gone, do
+not parse or are no sources are left out. `--json` gives
+`{"hotspots": [{"file", "commits", "complexity", "score"}]}`. It needs git, and the hooks'
+`SessionStart` tells the agent the top five when git can tell.
 
 ## Licenses of the dependencies: `sugomi licenses`
 
