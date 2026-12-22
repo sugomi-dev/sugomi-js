@@ -94,7 +94,7 @@ sem script de instalação. Os binários também vão anexados a cada
 | Comando | O que faz |
 |---|---|
 | [`sugomi mcp`](crates/sugomi/README.md#sugomi-mcp) | Um servidor MCP com os comandos acima: o agente pergunta quem importa um arquivo em vez de procurar o nome dele com grep. |
-| [`sugomi hooks install --claude-code`](crates/sugomi/README.md#sugomi-hooks-install---claude-code) | Hooks que recusam uma escrita que quebra uma regra, contam as regras ao agente quando a sessão começa, e relatam o que um turno quebrou. |
+| [`sugomi hooks install --claude-code`](crates/sugomi/README.md#sugomi-hooks-install---claude-code) | Hooks que recusam uma escrita que quebra uma regra, contam as regras ao agente quando a sessão começa, e relatam o que um turno quebrou. `--gemini`, `--codex` e `--cursor` os instalam no Gemini CLI, no Codex e no Cursor. |
 | `sugomi agent-guide` | Todas as regras num resumo curto em Markdown para o `AGENTS.md` ou o `CLAUDE.md`. |
 
 Rode `sugomi --help`, ou `sugomi <comando> --help` para as opções de um comando. Cada comando

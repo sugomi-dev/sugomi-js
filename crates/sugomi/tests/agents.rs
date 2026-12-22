@@ -479,7 +479,7 @@ fn sugomi_hook_answers_on_stdout() {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = sugomi::hook::run(&args, dir.path(), &mut "{}".as_bytes(), &mut out, &mut err);
     assert_eq!((code, out.len()), (0, 0));
-    let (code, _, err) = run(dir.path(), &["hook", "cursor"]);
+    let (code, _, err) = run(dir.path(), &["hook", "vim"]);
     assert_eq!((code, err), (2, format!("{}\n", sugomi::hook::USAGE)));
 }
 
@@ -1125,4 +1125,388 @@ fn a_hook_judges_a_path_through_a_symbolic_link_to_the_project() {
             "{file}: {answer}"
         );
     }
+}
+
+/// What `sugomi hook <harness>` answers to `event`, parsed; `None` when it says nothing.
+fn harness(root: &Path, name: &str, event: Value) -> Option<Value> {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let args = [name.to_string()];
+    let input = event.to_string();
+    let code = sugomi::hook::run(&args, root, &mut input.as_bytes(), &mut out, &mut err);
+    assert_eq!((code, err.as_slice()), (0, &b""[..]));
+    let out = String::from_utf8(out).unwrap();
+    (!out.is_empty()).then(|| serde_json::from_str(&out).unwrap())
+}
+
+#[test]
+fn the_gemini_hook_refuses_a_write_or_a_replace_that_breaks_a_rule() {
+    let dir = fixture();
+    let root = dir.path();
+    let path = root.join("src/domain/model.ts");
+    let path = path.to_str().unwrap();
+    let before_tool = |tool: &str, input: Value| json!({"hook_event_name": "BeforeTool", "tool_name": tool, "tool_input": input});
+    let answer = harness(
+        root,
+        "gemini",
+        before_tool(
+            "write_file",
+            json!({"file_path": path, "content": "import '../service/user.service';"}),
+        ),
+    )
+    .unwrap();
+    assert_eq!(answer["decision"], "deny");
+    let reason = answer["reason"].as_str().unwrap();
+    assert!(
+        reason.starts_with("sugomi: this write breaks the rules of src/domain/model.ts:"),
+        "{reason}"
+    );
+    assert!(reason.contains("[pure] (why: no I/O)"), "{reason}");
+    let replace = |old: &str, new: &str, all: bool| {
+        before_tool(
+            "replace",
+            json!({"file_path": path, "instruction": "x", "old_string": old, "new_string": new, "allow_multiple": all}),
+        )
+    };
+    let answer = harness(
+        root,
+        "gemini",
+        replace("export const model = 1;", "import 'axios';", false),
+    )
+    .unwrap();
+    assert_eq!(
+        answer["systemMessage"],
+        "sugomi: this write is allowed, with these findings:\n  src/domain/model.ts:1 imports \
+         axios [no-axios]"
+    );
+    let answer = harness(
+        root,
+        "gemini",
+        replace(
+            "export const model = 1;",
+            "import '../service/user.service';",
+            true,
+        ),
+    );
+    assert_eq!(answer.unwrap()["decision"], "deny");
+    assert_eq!(harness(root, "gemini", replace("= 1", "= 2", false)), None);
+    let read = before_tool("read_file", json!({"file_path": path}));
+    assert_eq!(harness(root, "gemini", read), None);
+    let start = harness(
+        root,
+        "gemini",
+        json!({"hook_event_name": "SessionStart", "source": "startup"}),
+    )
+    .unwrap();
+    let context = start["hookSpecificOutput"]["additionalContext"]
+        .as_str()
+        .unwrap();
+    assert!(context.starts_with("This repository keeps"), "{context}");
+    assert_eq!(start["hookSpecificOutput"].as_object().unwrap().len(), 1);
+}
+
+/// An `apply_patch` of Codex, as its `PreToolUse` hook receives it.
+fn patch(cwd: &Path, patch: &str) -> Value {
+    json!({"hook_event_name": "PreToolUse", "tool_name": "apply_patch", "cwd": cwd.to_str().unwrap(),
+           "tool_input": {"command": format!("*** Begin Patch\n{patch}*** End Patch\n")}})
+}
+
+#[test]
+fn the_codex_hook_judges_each_file_of_a_patch_as_the_patch_would_leave_it() {
+    let dir = fixture();
+    let root = dir.path();
+    let denied = |answer: Option<Value>| {
+        let output = answer.unwrap()["hookSpecificOutput"].clone();
+        assert_eq!(output["permissionDecision"], "deny");
+        output["permissionDecisionReason"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let reason = denied(harness(
+        root,
+        "codex",
+        patch(
+            root,
+            "*** Update File: src/domain/model.ts\n@@\n-export const model = 1;\n+import '../service/user.service';\n",
+        ),
+    ));
+    assert!(
+        reason.starts_with("sugomi: this write breaks the rules of src/domain/model.ts:"),
+        "{reason}"
+    );
+    // A new file, a file moved, and a path from the folder the session is in.
+    let reason = denied(harness(
+        root,
+        "codex",
+        patch(
+            root,
+            "*** Add File: src/domain/new.ts\n+import '../service/user.service';\n+export const n = 1;\n\
+             *** Update File: src/lib/other.ts\n*** Move to: src/domain/moved.ts\n@@ export const other = 1;\n+import '../service/user.service';\n*** End of File\n",
+        ),
+    ));
+    assert!(reason.contains("src/domain/new.ts:1 imports"), "{reason}");
+    assert!(reason.contains("src/domain/moved.ts:2 imports"), "{reason}");
+    denied(harness(
+        root,
+        "codex",
+        patch(
+            &root.join("src"),
+            "*** Add File: domain/other.ts\n+import '../service/user.service';\n",
+        ),
+    ));
+    // A clean patch, a deletion, and a hunk that does not apply (Codex refuses it) say nothing.
+    let quiet = "*** Update File: src/domain/model.ts\n@@\n-export const model = 1;\n+export const model = 2;\n\
+                 *** Delete File: src/lib/other.ts\n\
+                 *** Update File: src/controller/log.ts\n@@\n-not there\n+import '../domain/model';\n";
+    assert_eq!(harness(root, "codex", patch(root, quiet)), None);
+    let answer = harness(
+        root,
+        "codex",
+        patch(root, "*** Add File: src/domain/m.ts\n+import 'axios';\n"),
+    );
+    assert_eq!(
+        answer.unwrap()["systemMessage"],
+        "sugomi: this write is allowed, with these findings:\n  src/domain/m.ts:1 imports axios [no-axios]"
+    );
+    let shell = json!({"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "ls"}});
+    assert_eq!(harness(root, "codex", shell), None);
+    let start = harness(
+        root,
+        "codex",
+        json!({"hook_event_name": "SessionStart", "source": "startup"}),
+    )
+    .unwrap();
+    assert_eq!(start["hookSpecificOutput"]["hookEventName"], "SessionStart");
+    assert!(start["hookSpecificOutput"]["additionalContext"].is_string());
+}
+
+#[test]
+fn the_cursor_hook_tells_the_rules_when_a_session_starts() {
+    let dir = fixture();
+    let root = dir.path();
+    let start = harness(
+        root,
+        "cursor",
+        json!({"hook_event_name": "sessionStart", "session_id": "s"}),
+    )
+    .unwrap();
+    let context = start["additional_context"].as_str().unwrap();
+    assert!(context.starts_with("This repository keeps"), "{context}");
+    let other = json!({"hook_event_name": "preToolUse", "tool_name": "Write", "tool_input": {}});
+    assert_eq!(harness(root, "cursor", other), None);
+    let empty = project("{}", &[]);
+    let start = json!({"hook_event_name": "sessionStart"});
+    assert_eq!(harness(empty.path(), "cursor", start), None);
+}
+
+#[test]
+fn hooks_install_writes_the_hooks_and_mcp_server_of_gemini_cursor_and_codex() {
+    let dir = project(
+        "{}",
+        &[
+            ("node_modules/.bin/sugomi", ""),
+            (
+                ".gemini/settings.json",
+                r#"{"theme": "dark", "mcpServers": {"other": {"command": "x"}}}"#,
+            ),
+            (
+                ".cursor/mcp.json",
+                r#"{"mcpServers": {"other": {"command": "x"}}}"#,
+            ),
+            (
+                ".codex/config.toml",
+                "# my settings\nmodel = \"o3\"\n\n[mcp_servers.other]\ncommand = \"x\"\n",
+            ),
+        ],
+    );
+    let root = dir.path();
+    let read = |file: &str| {
+        serde_json::from_str::<Value>(&std::fs::read_to_string(root.join(file)).unwrap()).unwrap()
+    };
+    let server = json!({"command": "./node_modules/.bin/sugomi", "args": ["mcp"]});
+
+    let (code, out, _) = run(root, &["hooks", "install", "--gemini"]);
+    assert_eq!(code, 0);
+    assert!(
+        out.starts_with("Wrote the hooks of sugomi in .gemini/settings.json"),
+        "{out}"
+    );
+    assert!(out.contains("Gemini CLI"), "{out}");
+    let hook = json!([{"type": "command", "command": "\"$GEMINI_PROJECT_DIR\"/node_modules/.bin/sugomi hook gemini"}]);
+    assert_eq!(
+        read(".gemini/settings.json"),
+        json!({"theme": "dark",
+               "mcpServers": {"other": {"command": "x"}, "sugomi": server},
+               "hooks": {"BeforeTool": [{"hooks": hook, "matcher": "write_file|replace"}],
+                         "SessionStart": [{"hooks": hook}]}})
+    );
+    let (code, out, _) = run(root, &["hooks", "install", "--gemini"]);
+    assert_eq!(
+        (code, out.as_str()),
+        (
+            0,
+            "The hooks of sugomi are already in .gemini/settings.json.\n"
+        )
+    );
+
+    let (code, out, _) = run(root, &["hooks", "install", "--cursor"]);
+    assert_eq!(code, 0);
+    assert!(
+        out.starts_with("Wrote the hooks of sugomi in .cursor/hooks.json"),
+        "{out}"
+    );
+    assert_eq!(
+        read(".cursor/hooks.json"),
+        json!({"version": 1, "hooks": {"sessionStart": [{"command": "./node_modules/.bin/sugomi hook cursor"}]}})
+    );
+    assert_eq!(
+        read(".cursor/mcp.json"),
+        json!({"mcpServers": {"other": {"command": "x"}, "sugomi": server}})
+    );
+    let (_, out, _) = run(root, &["hooks", "install", "--cursor"]);
+    assert_eq!(
+        out,
+        "The hooks of sugomi are already in .cursor/hooks.json.\n"
+    );
+
+    let (code, out, _) = run(root, &["hooks", "install", "--codex"]);
+    assert_eq!(code, 0);
+    assert!(
+        out.starts_with("Wrote the hooks of sugomi in .codex/hooks.json"),
+        "{out}"
+    );
+    assert!(
+        out.contains("/hooks"),
+        "Codex runs a hook once it is trusted: {out}"
+    );
+    let hook = json!([{"type": "command", "command": "\"$(git rev-parse --show-toplevel)\"/node_modules/.bin/sugomi hook codex"}]);
+    assert_eq!(
+        read(".codex/hooks.json"),
+        json!({"hooks": {"PreToolUse": [{"hooks": hook, "matcher": "apply_patch"}],
+                         "SessionStart": [{"hooks": hook}], "Stop": [{"hooks": hook}]}})
+    );
+    let toml = std::fs::read_to_string(root.join(".codex/config.toml")).unwrap();
+    assert_eq!(
+        toml,
+        "# my settings\nmodel = \"o3\"\n\n[mcp_servers.other]\ncommand = \"x\"\n\n\
+         [mcp_servers.sugomi]\ncommand = \"./node_modules/.bin/sugomi\"\nargs = [\"mcp\"]\n"
+    );
+    let (_, out, _) = run(root, &["hooks", "install", "--codex"]);
+    assert_eq!(
+        out,
+        "The hooks of sugomi are already in .codex/hooks.json.\n"
+    );
+
+    // Removing them leaves each file as it was.
+    for harness in ["--gemini", "--cursor", "--codex"] {
+        let (code, out, _) = run(root, &["hooks", "remove", harness]);
+        assert_eq!(code, 0);
+        assert!(out.starts_with("Removed the hooks of sugomi"), "{out}");
+    }
+    assert_eq!(
+        read(".gemini/settings.json"),
+        json!({"theme": "dark", "mcpServers": {"other": {"command": "x"}}})
+    );
+    assert_eq!(read(".cursor/hooks.json"), json!({"version": 1}));
+    assert_eq!(
+        std::fs::read_to_string(root.join(".codex/config.toml")).unwrap(),
+        "# my settings\nmodel = \"o3\"\n\n[mcp_servers.other]\ncommand = \"x\"\n"
+    );
+    let (_, out, _) = run(root, &["hooks", "remove", "--codex"]);
+    assert_eq!(out, "The hooks of sugomi are not in .codex/hooks.json.\n");
+}
+
+#[test]
+fn hooks_of_codex_report_a_config_toml_they_cannot_read_and_add_a_server_to_none() {
+    let bare = project("{}", &[]);
+    let (code, _, _) = run(bare.path(), &["hooks", "install", "--codex"]);
+    assert_eq!(code, 0);
+    assert_eq!(
+        std::fs::read_to_string(bare.path().join(".codex/config.toml")).unwrap(),
+        "[mcp_servers.sugomi]\ncommand = \"sugomi\"\nargs = [\"mcp\"]\n"
+    );
+    let hooks = std::fs::read_to_string(bare.path().join(".codex/hooks.json")).unwrap();
+    assert!(
+        hooks.contains(r#""command": "sugomi hook codex""#),
+        "{hooks}"
+    );
+    // A server between other tables is taken out alone.
+    std::fs::write(
+        bare.path().join(".codex/config.toml"),
+        "[mcp_servers.sugomi]\ncommand = \"sugomi\"\nargs = [\"mcp\"]\n\n[profiles.x]\nmodel = \"y\"\n",
+    )
+    .unwrap();
+    let (code, _, _) = run(bare.path(), &["hooks", "remove", "--codex"]);
+    assert_eq!(code, 0);
+    assert_eq!(
+        std::fs::read_to_string(bare.path().join(".codex/config.toml")).unwrap(),
+        "[profiles.x]\nmodel = \"y\"\n"
+    );
+    let broken = project("{}", &[(".codex/config.toml", "not = = toml")]);
+    let (code, _, err) = run(broken.path(), &["hooks", "install", "--codex"]);
+    assert_eq!(code, 2);
+    assert!(
+        err.starts_with("error: .codex/config.toml is not TOML"),
+        "{err}"
+    );
+    let dir_toml = project("{}", &[(".codex/config.toml/x", "")]);
+    assert_eq!(run(dir_toml.path(), &["hooks", "install", "--codex"]).0, 2);
+    let codex_file = project("{}", &[(".codex", "a file")]);
+    assert_eq!(
+        run(codex_file.path(), &["hooks", "install", "--codex"]).0,
+        2
+    );
+}
+
+#[test]
+fn each_harness_says_where_it_gives_the_root_and_wrong_arguments_say_how_to_call() {
+    use sugomi::hook::Harness;
+    let dir = |name: &str| Harness::named(name).and_then(Harness::project_dir);
+    assert_eq!(dir("claude-code"), Some("CLAUDE_PROJECT_DIR"));
+    assert_eq!(dir("gemini"), Some("GEMINI_PROJECT_DIR"));
+    assert_eq!(
+        (dir("codex"), dir("cursor"), dir("vim")),
+        (None, None, None)
+    );
+    let root = project("{}", &[]);
+    let (code, _, err) = run(root.path(), &["hook", "codex", "extra"]);
+    assert_eq!((code, err), (2, format!("{}\n", sugomi::hook::USAGE)));
+    let (code, _, err) = run(root.path(), &["hooks", "install", "--vim"]);
+    assert_eq!((code, err), (2, format!("{}\n", sugomi::hook::HOOKS_USAGE)));
+}
+
+#[test]
+fn the_codex_hook_reads_an_absolute_path_of_a_patch_as_it_is() {
+    let dir = fixture();
+    let root = dir.path();
+    let file = root.join("src/domain/abs.ts");
+    let body = format!(
+        "*** Add File: {}\n+import '../service/user.service';\n",
+        file.display()
+    );
+    let answer = harness(root, "codex", patch(&root.join("src"), &body)).unwrap();
+    assert_eq!(answer["hookSpecificOutput"]["permissionDecision"], "deny");
+}
+
+#[test]
+fn hooks_of_cursor_mend_keys_of_the_wrong_type_and_codex_leaves_an_empty_config_empty() {
+    for hooks in [r#"{"hooks": 1}"#, r#"{"hooks": {"sessionStart": "x"}}"#] {
+        let dir = project("{}", &[(".cursor/hooks.json", hooks)]);
+        let (code, _, _) = run(dir.path(), &["hooks", "install", "--cursor"]);
+        assert_eq!(code, 0);
+        let written = std::fs::read_to_string(dir.path().join(".cursor/hooks.json")).unwrap();
+        let written: Value = serde_json::from_str(&written).unwrap();
+        assert_eq!(
+            written["hooks"],
+            json!({"sessionStart": [{"command": "sugomi hook cursor"}]})
+        );
+    }
+    let bare = project("{}", &[]);
+    run(bare.path(), &["hooks", "install", "--codex"]);
+    let (code, _, _) = run(bare.path(), &["hooks", "remove", "--codex"]);
+    assert_eq!(code, 0);
+    assert_eq!(
+        std::fs::read_to_string(bare.path().join(".codex/config.toml")).unwrap(),
+        ""
+    );
 }
