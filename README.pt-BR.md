@@ -88,6 +88,7 @@ sem script de instalação. Os binários também vão anexados a cada
 | `sugomi describe`, `scaffold` | As regras de um caminho que ainda não precisa existir, e a forma que um arquivo novo ali deve ter. |
 | [`sugomi map`](crates/modmap/README.md) | O grafo de módulos como diagrama Mermaid, mantido em dia na sua documentação. |
 | [`sugomi metrics`](crates/sugomi/README.md#how-coupled-is-each-module-sugomi-metrics) | O acoplamento de cada arquivo ou pasta: quem o importa, o que ele importa e quão instável ele é. |
+| [`sugomi hotspots`](crates/sugomi/README.md#where-is-a-change-risky-sugomi-hotspots) | Os arquivos que mais mudam e são os mais complexos, pelo git: onde uma mudança pede mais cuidado. |
 
 ### Para agentes de IA
 

@@ -62,6 +62,8 @@ forbids or does not allow; with list, every dependency and its license.
 flowchart.
 - Before a refactor across folders: `metrics` says how coupled each module is (who imports it, \
 what it imports, its instability), so you know which ones many files depend on.
+- Before you change code you do not know: `hotspots` lists the files that change most and are \
+the most complex, where a change needs the most care.
 
 Paths are relative to the root of the project, with / separators, such as src/db.js. Every \
 answer is read from the files on disk when you call, so it includes your latest edits. No tool \

@@ -1,6 +1,6 @@
 //! The files a branch changes, as git knows them.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 /// The files changed since the branch left `reference` (from their merge base): committed,
@@ -25,6 +25,41 @@ pub fn since(root: &Path, reference: &str) -> Result<BTreeSet<String>, String> {
         &["ls-files", "--others", "--exclude-standard", "-z"],
     )?);
     Ok(files)
+}
+
+/// How many commits since `since` (a date git reads: `6 months ago`, `2026-01-01`) touch each
+/// file, relative to `root`; git's message when it cannot tell.
+pub fn churn(root: &Path, since: &str) -> Result<BTreeMap<String, usize>, String> {
+    churn_with("git", root, since)
+}
+
+fn churn_with(program: &str, root: &Path, since: &str) -> Result<BTreeMap<String, usize>, String> {
+    let since = format!("--since={since}");
+    let output = std::process::Command::new(program)
+        .args([
+            "log",
+            "--format=",
+            "--name-only",
+            "--relative",
+            "-z",
+            &since,
+            "--",
+            ".",
+        ])
+        .current_dir(root)
+        .output()
+        .map_err(|error| format!("cannot run {program}: {error}"))?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+    }
+    let mut churn = BTreeMap::new();
+    // Each commit names its files once; a blank line parts the commits.
+    for name in String::from_utf8_lossy(&output.stdout).split(['\0', '\n']) {
+        if !name.is_empty() {
+            *churn.entry(name.to_string()).or_insert(0) += 1;
+        }
+    }
+    Ok(churn)
 }
 
 /// The names `program` (git) prints, each ended by a NUL, or its message when it fails.
@@ -164,5 +199,37 @@ pub(crate) mod tests {
     fn outside_a_repository_it_is_an_error() {
         let dir = tempfile::tempdir().unwrap();
         assert!(since(dir.path(), "main").is_err());
+    }
+
+    #[test]
+    fn churn_counts_the_commits_that_touch_each_file_since_a_date() {
+        let dir = repository(&[
+            ("apps/api/a.js", "1"),
+            ("apps/api/b.js", "1"),
+            ("c.js", "1"),
+        ]);
+        let root = dir.path();
+        for text in ["2", "3"] {
+            write(root, &[("apps/api/a.js", text)]);
+            git(root, &["commit", "-q", "-am", text]);
+        }
+        let all = churn(root, "1 year ago").unwrap();
+        let counts: Vec<(&str, usize)> = all.iter().map(|(f, n)| (f.as_str(), *n)).collect();
+        assert_eq!(
+            counts,
+            [("apps/api/a.js", 3), ("apps/api/b.js", 1), ("c.js", 1)]
+        );
+        // From a folder of the repository, its own files, relative to it.
+        let api = churn(&root.join("apps/api"), "1 year ago").unwrap();
+        let counts: Vec<(&str, usize)> = api.iter().map(|(f, n)| (f.as_str(), *n)).collect();
+        assert_eq!(counts, [("a.js", 3), ("b.js", 1)]);
+        assert!(churn(root, "2099-01-01").unwrap().is_empty());
+        let outside = tempfile::tempdir().unwrap();
+        assert!(churn(outside.path(), "1 year ago").is_err());
+        let error = churn_with("git-that-is-not-installed", root, "1 year ago").unwrap_err();
+        assert!(
+            error.starts_with("cannot run git-that-is-not-installed"),
+            "{error}"
+        );
     }
 }

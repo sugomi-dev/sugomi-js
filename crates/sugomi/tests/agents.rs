@@ -1510,3 +1510,39 @@ fn hooks_of_cursor_mend_keys_of_the_wrong_type_and_codex_leaves_an_empty_config_
         ""
     );
 }
+
+#[test]
+fn session_start_names_the_hotspots_when_git_knows_them() {
+    let dir = fixture();
+    let root = dir.path();
+    let context = || {
+        let answer = hook(root, json!({"hook_event_name": "SessionStart"})).unwrap();
+        answer["hookSpecificOutput"]["additionalContext"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    assert!(!context().contains("hotspots"), "not a repository");
+    git(root, &["init", "-q"]);
+    git(root, &["add", "."]);
+    git(root, &["commit", "-qm", "init"]);
+    std::fs::write(
+        root.join("src/domain/model.ts"),
+        "export const model = a ? 1 : 2;",
+    )
+    .unwrap();
+    git(root, &["commit", "-qam", "two"]);
+    let context = context();
+    assert!(
+        context.ends_with(
+            "\n\nThe files that change most and are the most complex (`sugomi hotspots`), \
+             where a change needs the most care:\n\
+             - src/domain/model.ts: 2 commits, complexity 2\n\
+             - src/config/env.ts: 1 commits, complexity 1\n\
+             - src/controller/a.ts: 1 commits, complexity 1\n\
+             - src/controller/log.ts: 1 commits, complexity 1\n\
+             - src/lib/other.ts: 1 commits, complexity 1"
+        ),
+        "{context}"
+    );
+}
