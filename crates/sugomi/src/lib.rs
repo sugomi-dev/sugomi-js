@@ -13,6 +13,7 @@ pub mod hook;
 pub mod html;
 pub mod impact;
 pub mod init;
+pub mod licenses;
 pub mod mcp;
 pub mod metrics;
 pub mod orphans;

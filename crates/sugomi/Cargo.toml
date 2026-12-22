@@ -11,6 +11,7 @@ publish = false
 conventions = { path = "../conventions" }
 dunce.workspace = true
 envdrift = { path = "../envdrift" }
+globset.workspace = true
 layers = { path = "../layers" }
 modmap = { path = "../modmap" }
 prunr = { path = "../prunr" }

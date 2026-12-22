@@ -29,6 +29,7 @@ and TypeScript do: `tsconfig` `paths`, `package.json` `imports` and `exports`, `
 | `decisions`| the architecture decisions of `sugomi.json`, and the rules that keep them        |
 | `explain`  | what a rule or a decision is for, what it governs and what it finds now |
 | `layers`   | the imports that go against the layers the project declares ([layers](../layers/README.md)) |
+| `licenses` | the licenses of the dependencies that the `licenses` section forbids or does not allow (`--list` for all of them) |
 | `map`      | the module graph as a Mermaid diagram, kept up to date in your docs ([modmap](../modmap/README.md)) |
 | `mcp`      | the commands above for an AI agent, as an MCP server                             |
 | `metrics`  | the coupling of each module: who imports it, what it imports, how unstable it is ([below](#how-coupled-is-each-module-sugomi-metrics)) |
@@ -138,6 +139,7 @@ a wrong call says how to make the right one.
 | `check`     | before or after a write: what it breaks, with the new text of the file          |
 | `decisions` | when a rule puzzles it: the decision behind it, and what was rejected            |
 | `env`       | when it reads a new environment variable: what `.env.example` is missing        |
+| `licenses`  | before it adds a dependency: the licenses the project forbids or does not allow, or with `list` every dependency's |
 | `map`       | for an overview of a folder: its module graph in Mermaid                        |
 | `metrics`   | before a refactor across folders: which modules many files depend on            |
 
@@ -245,6 +247,37 @@ A module is a file. With `--depth <n>`, it is a folder `<n>` levels below `<fold
 `sugomi map --depth`. Every import between files of the project counts, type-only ones included;
 packages are not modules. Rows are sorted by I (or by `--sort ca|ce|i`), largest first, then by
 name. `--json` gives `{"modules": [{"module", "ca", "ce", "instability"}]}`.
+
+## Licenses of the dependencies: `sugomi licenses`
+
+`sugomi licenses` reads the license of each dependency of `package.json` from its own
+`package.json` in `node_modules`, in the project or in a folder above it, as Node finds it. It
+reports the licenses the `licenses` section forbids or does not allow:
+
+```json
+"licenses": {
+  "forbid": ["GPL-*", "AGPL-*"],
+  "allow": ["MIT", "ISC", "Apache-2.0", "BSD-*"],
+  "ignore": ["@acme/*"],
+  "includeDev": false
+}
+```
+
+- `forbid` and `allow` take SPDX ids or globs of them, and case is ignored.
+- When `allow` is given, a dependency that declares no license breaks it.
+- `ignore` leaves dependencies out, by name or glob, and `includeDev` checks the
+  `devDependencies` too.
+- A license is an SPDX expression:
+  - `MIT OR GPL-3.0-only` passes when one of the two does;
+  - `MIT AND GPL-3.0-only` passes only when both do;
+  - `GPL-2.0 WITH Classpath-exception-2.0` is judged as `GPL-2.0`.
+- An expression that does not parse is taken as one license, as written.
+- A dependency that is not installed is a warning.
+
+The findings are of `licenses-forbid`, `licenses-allow` and `licenses-not-installed`, on the
+package's folder (`node_modules/<name>`). They take the flags of every report (`--json`,
+`--github`, `--summary`, `--level`) and the baseline. `sugomi licenses --list [--json]` prints
+every dependency with its license and checks nothing.
 
 ## Governance: is every file some rule's responsibility?
 

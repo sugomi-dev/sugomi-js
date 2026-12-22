@@ -56,6 +56,8 @@ files. It needs a conventions section in sugomi.json.
 - When a rule or a choice of the codebase puzzles you: `decisions` lists the architecture decisions, what each chose and rejected, and the rules that keep them.
 - When the code reads a new environment variable: `env` lists the variables the code reads that \
 .env.example does not document, and the documented ones nothing reads.
+- Before you add a dependency: `licenses` lists the dependencies whose license the project \
+forbids or does not allow; with list, every dependency and its license.
 - For an overview of how a folder is organized: `map` draws its module graph as a Mermaid \
 flowchart.
 - Before a refactor across folders: `metrics` says how coupled each module is (who imports it, \
