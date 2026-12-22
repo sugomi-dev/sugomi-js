@@ -126,7 +126,13 @@ fn diagnose(rules: &Rules, root: &Path) -> Vec<Problem> {
         let scopes = (layers.forbid.iter().map(|r| (&r.rule, &r.from, "from")))
             .chain(layers.allow.iter().map(|r| (&r.rule, &r.from, "from")))
             .chain(layers.reaching.iter().map(|r| (&r.rule, &r.from, "from")))
-            .chain(layers.cycles.iter().map(|r| (&r.rule, &r.roots, "roots")));
+            .chain(layers.cycles.iter().map(|r| (&r.rule, &r.roots, "roots")))
+            .chain(
+                layers
+                    .public_api
+                    .iter()
+                    .map(|r| (&r.rule, &r.modules, "modules")),
+            );
         for (rule, scope, field) in scopes {
             if unheld(scope, &files).len() == scope.len() {
                 let message = format!("{field} matches no source file");
@@ -397,6 +403,18 @@ fn plant_layers(layers: &Layers, id: &str, graph: &mut Graph) -> Verdict {
             return Verdict::Unverified("from holds no file to plant an import in".into());
         };
         edges.push((from, format!("{PLANTED}/outside.ts")));
+    } else if let Some(rule) = layers.public_api.iter().find(|r| r.rule.id == id) {
+        // A file planted inside a module that is no entry, imported from outside every module.
+        let module = (graph.modules.keys()).find_map(|file| rule.module_of(file));
+        let Some(module) = module else {
+            return Verdict::Unverified("modules hold no file to plant an import of".into());
+        };
+        let target = format!("{module}/{PLANTED}.ts");
+        let from = format!("{PLANTED}/outside.ts");
+        if rule.passed(&from, &target).is_none() {
+            return Verdict::Unverified("every file of the module is an entry".into());
+        }
+        edges.push((from, target));
     } else if let Some(rule) = layers.reaching.iter().find(|r| r.rule.id == id) {
         let from = importer(layers, graph, (&rule.from, &rule.except_from), &none, "");
         // A file reaching itself is no chain: the end is another file.

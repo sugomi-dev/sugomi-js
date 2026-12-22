@@ -114,3 +114,23 @@ fn governance_is_this_tree_s_alone_and_its_id_no_rule_s() {
         "{err}"
     );
 }
+
+#[test]
+fn the_modules_of_a_public_api_are_governed() {
+    let dir = project(&[
+        ("scripts/f.ts", ""),
+        ("tools/g.ts", ""),
+        (
+            "sugomi.json",
+            r#"{ "governance": "closed",
+                 "layers": { "publicApi": [{ "modules": "scripts", "entry": ["index.ts"] }] } }"#,
+        ),
+    ]);
+    let (code, out, _) = run(dir.path(), &["check"]);
+    assert_eq!(code, 1);
+    assert!(
+        out.starts_with("tools/g.ts is governed by no rule"),
+        "{out}"
+    );
+    assert!(!out.contains("scripts/f.ts"), "{out}");
+}

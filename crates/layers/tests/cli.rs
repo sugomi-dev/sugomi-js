@@ -369,6 +369,14 @@ fn a_config_error_says_what_is_wrong() {
             "invalid glob `b[`",
         ),
         (
+            r#"{ "publicApi": [{ "id": "x", "modules": "a/**", "entry": ["index.ts"] }] }"#,
+            "x: `a/**` holds no one folder: a module is a folder, and `**` goes any depth",
+        ),
+        (
+            r#"{ "publicApi": [{ "modules": "a", "entry": ["b["] }] }"#,
+            "invalid glob `b[`",
+        ),
+        (
             r#"{ "forbid": [{ "id": "x", "from": "a/<f>", "to": "b/<g>" }] }"#,
             "x: `<g>` in `b/<g>` is captured by no path of from",
         ),
@@ -845,5 +853,44 @@ fn a_forbid_rule_may_count_only_dynamic_or_only_static_imports_or_those_that_res
          src/ui/button.ts:1 imports node:fs (no-builtins-in-ui)\n\
          src/ui/button.ts:2 imports node:path (no-builtins-in-ui)\n\
          \nerrors: 6, warnings: 0\n"
+    );
+}
+
+#[test]
+fn from_outside_a_module_only_its_entry_files_may_be_imported() {
+    let dir = project(
+        r#"{ "publicApi": [
+            { "id": "features-have-a-public-api", "modules": "src/features/<f>", "entry": ["index.ts"] },
+            { "id": "lib-api", "modules": "lib", "entry": ["index.ts", "public/**"], "includeTypeOnly": false }
+        ] }"#,
+        &[
+            (
+                "src/app.ts",
+                "import './features/cart';\nimport './features/cart/internal';\n\
+                 import '../lib/index';\nimport '../lib/public/a';\nimport '../lib/private';\n\
+                 import type { T } from '../lib/types';",
+            ),
+            (
+                "src/features/cart/index.ts",
+                "import './internal';\nimport '../checkout/x';",
+            ),
+            ("src/features/cart/internal.ts", ""),
+            ("src/features/checkout/index.ts", ""),
+            ("src/features/checkout/x.ts", ""),
+            ("lib/index.ts", ""),
+            ("lib/public/a.ts", ""),
+            ("lib/private.ts", ""),
+            ("lib/types.ts", "export type T = 1;"),
+        ],
+    );
+    assert_eq!(
+        forbidden(dir.path()),
+        "src/app.ts:2 imports src/features/cart/internal.ts, past the public API of \
+         src/features/cart (index.ts) (features-have-a-public-api)\n\
+         src/app.ts:5 imports lib/private.ts, past the public API of lib (index.ts, public/**) \
+         (lib-api)\n\
+         src/features/cart/index.ts:2 imports src/features/checkout/x.ts, past the public API of \
+         src/features/checkout (index.ts) (features-have-a-public-api)\n\
+         \nerrors: 3, warnings: 0\n"
     );
 }
