@@ -19,12 +19,30 @@ pub struct Options {
     pub packages: bool,
     /// The tests too, left out by default: they import everything and hide the design.
     pub tests: bool,
+    /// Only these files or folders, relative to `path`, and the files they import or are
+    /// imported by.
+    pub focus: Vec<String>,
+    /// Only the files from which these files or folders are reached through imports, and them.
+    pub reaches: Vec<String>,
+    /// The language the diagram is written in.
+    pub format: Format,
+}
+
+/// The language a diagram is written in.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    /// A Mermaid flowchart, which GitHub renders in Markdown.
+    #[default]
+    Mermaid,
+    /// A Graphviz digraph, for `dot -Tsvg`.
+    Dot,
 }
 
 impl Options {
     /// The options written as flags, in a marker or on the command line: a folder, `--depth
-    /// <n>`, `--include <glob>`, `--exclude <glob>`, `--files`, `--packages` and `--tests`.
-    /// Fails with what is wrong.
+    /// <n>`, `--include <glob>`, `--exclude <glob>`, `--files`, `--packages`, `--tests`,
+    /// `--focus <path>`, `--reaches <path>` and `--format <mermaid|dot>`. Fails with what is
+    /// wrong.
     pub fn from_args<'a>(args: impl IntoIterator<Item = &'a str>) -> Result<Self, String> {
         let mut options = Self::default();
         let mut args = args.into_iter();
@@ -47,13 +65,29 @@ impl Options {
                         _ => options.exclude.push(glob.to_string()),
                     }
                 }
+                "--focus" | "--reaches" => {
+                    let path = value()?;
+                    let path = path.strip_prefix("./").unwrap_or(path);
+                    let path = path.strip_suffix('/').unwrap_or(path).to_string();
+                    match arg {
+                        "--focus" => options.focus.push(path),
+                        _ => options.reaches.push(path),
+                    }
+                }
+                "--format" => {
+                    options.format = match value()? {
+                        "mermaid" => Format::Mermaid,
+                        "dot" => Format::Dot,
+                        other => return Err(format!("--format must be mermaid or dot: {other}")),
+                    }
+                }
                 "--files" => options.files = true,
                 "--packages" => options.packages = true,
                 "--tests" => options.tests = true,
                 flag if flag.starts_with("--") => {
                     return Err(format!(
                         "unknown option {flag}: sugomi map knows --depth, --include, --exclude, \
-                         --files, --packages and --tests"
+                         --files, --packages, --tests, --focus, --reaches and --format"
                     ));
                 }
                 folder if options.path.is_empty() => options.path = folder.to_string(),
@@ -87,7 +121,7 @@ mod tests {
         assert_eq!(
             args(
                 "src/api --depth 2 --include **/*.ts --include *.js --exclude gen/** --files \
-                 --packages --tests"
+                 --packages --tests --focus lib/ --focus ./a.js --reaches db --format dot"
             ),
             Ok(Options {
                 path: "src/api".into(),
@@ -97,8 +131,17 @@ mod tests {
                 exclude: vec!["gen/**".into()],
                 packages: true,
                 tests: true,
+                focus: vec!["lib".into(), "a.js".into()],
+                reaches: vec!["db".into()],
+                format: Format::Dot,
             })
         );
+    }
+
+    #[test]
+    fn mermaid_is_the_format_by_default() {
+        assert_eq!(args("--format mermaid").unwrap().format, Format::Mermaid);
+        assert_eq!(args("").unwrap().format, Format::Mermaid);
     }
 
     #[test]
@@ -122,10 +165,15 @@ mod tests {
             args("--colors"),
             Err(
                 "unknown option --colors: sugomi map knows --depth, --include, --exclude, \
-                 --files, --packages and --tests"
+                 --files, --packages, --tests, --focus, --reaches and --format"
                     .into()
             )
         );
+        assert_eq!(
+            args("--format svg"),
+            Err("--format must be mermaid or dot: svg".into())
+        );
+        assert_eq!(args("--focus"), Err("--focus needs a value".into()));
         assert_eq!(
             args("src lib"),
             Err("two folders to draw: src and lib".into())
