@@ -13,8 +13,8 @@ pub const USAGE: &str = "usage: sugomi baseline [--dry-run] | sugomi baseline --
 const HELP: &str = "sugomi baseline writes sugomi.baseline.json: the findings of every rule of \
 layers and conventions as they are now, by rule and file, which the checks then leave out. Adopt \
 a rule on a project that breaks it, and fail only on what is new. Run it again to drop the \
-entries that no longer occur; the note of an entry that stays is kept, so write there why it is \
-accepted.
+entries that no longer occur. Each entry says what its finding was; write in its note why it is \
+accepted, which sugomi never writes and keeps while the entry stays.
 
   --dry-run  say what it would accept and drop, and write nothing";
 
@@ -66,9 +66,18 @@ pub fn run(args: &[String], root: &Path, out: &mut dyn Write, err: &mut dyn Writ
             return Ok(Err(changes(&baseline, &previous.unwrap_or_default())));
         }
         baseline.write(root)?;
+        let unnoted = (baseline.accepted.iter())
+            .filter(|entry| {
+                entry
+                    .note
+                    .as_deref()
+                    .is_none_or(|note| note.trim().is_empty())
+            })
+            .count();
         Ok(Ok((
             baseline.accepted.len(),
             previous.map(|p| p.accepted.len()),
+            unnoted,
         )))
     });
     match written {
@@ -76,11 +85,16 @@ pub fn run(args: &[String], root: &Path, out: &mut dyn Write, err: &mut dyn Writ
             let _ = write!(out, "{changes}");
             0
         }
-        Ok(Ok((now, before))) => {
+        Ok(Ok((now, before, unnoted))) => {
             let before = before.map_or(String::new(), |before| format!(" (it had {before})"));
+            let unnoted = match unnoted {
+                0 => String::new(),
+                1 => "; 1 has no note: write in each why it is accepted".into(),
+                n => format!("; {n} have no note: write in each why it is accepted"),
+            };
             let _ = writeln!(
                 out,
-                "{FILE} accepts {now} findings, by rule and file{before}."
+                "{FILE} accepts {now} findings, by rule and file{before}{unnoted}."
             );
             0
         }
