@@ -156,12 +156,16 @@ pub fn list() -> Value {
         ),
         (
             "map",
-            "The module graph of the project or of a folder, as a Mermaid flowchart: its \
-             folders, and the imports between them. Use it for an overview of how code is \
-             organized before a change that crosses folders.",
+            "The module graph of the project or of a folder, as a Mermaid flowchart (or a \
+             Graphviz digraph): its folders, and the imports between them. Use it for an \
+             overview of how code is organized before a change that crosses folders, and with \
+             focus or reaches for the neighbors of a file or what depends on it.",
             json!({"type": "object", "properties": {
                 "folder": {"type": "string", "description": "The folder to draw, from the root (default the whole project)."},
                 "depth": {"type": "integer", "minimum": 1, "description": "How many levels of folders to draw."},
+                "focus": {"type": "array", "items": {"type": "string"}, "description": "Only these files or folders and the files they import or are imported by."},
+                "reaches": {"type": "array", "items": {"type": "string"}, "description": "Only the files from which these files or folders are reached through imports, and them."},
+                "format": {"type": "string", "enum": ["mermaid", "dot"], "description": "mermaid (default) or dot, a Graphviz digraph."},
             }}),
         ),
         (
@@ -442,6 +446,15 @@ fn map(root: &Path, arguments: &Value) -> Answer {
     }
     if let Some(depth) = arguments["depth"].as_u64() {
         args.extend(["--depth".to_string(), depth.to_string()]);
+    }
+    for flag in ["focus", "reaches"] {
+        for path in arguments[flag].as_array().into_iter().flatten() {
+            let path = path.as_str().map(normalize).unwrap_or_default();
+            args.extend([format!("--{flag}"), path]);
+        }
+    }
+    if let Some(format) = arguments["format"].as_str() {
+        args.extend(["--format".to_string(), format.to_string()]);
     }
     command(&mut |out, err| modmap::cli::run(&args, root, out, err))
 }

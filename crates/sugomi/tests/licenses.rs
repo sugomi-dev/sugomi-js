@@ -254,3 +254,56 @@ fn errors_usage_and_help() {
         "{out}"
     );
 }
+
+#[test]
+fn the_dependencies_of_each_workspace_are_checked_where_node_finds_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(
+        root,
+        "package.json",
+        r#"{ "workspaces": ["packages/*"], "dependencies": { "mit": "1" } }"#,
+    );
+    write(
+        root,
+        "sugomi.json",
+        r#"{ "licenses": { "forbid": ["GPL-*"] } }"#,
+    );
+    write(
+        root,
+        "packages/a/package.json",
+        r#"{ "name": "a", "dependencies": { "gpl": "1", "mit": "1" } }"#,
+    );
+    write(
+        root,
+        "packages/b/package.json",
+        r#"{ "name": "b", "dependencies": { "gpl": "2" } }"#,
+    );
+    package(root, "mit", r#""license": "MIT""#);
+    package(
+        &root.join("packages/a"),
+        "gpl",
+        r#""license": "GPL-3.0-only""#,
+    );
+    write(
+        root,
+        "packages/b/node_modules/gpl/package.json",
+        r#"{ "name": "gpl", "version": "2.0.0", "license": "GPL-2.0-only" }"#,
+    );
+    let (code, out, err) = run(root, &["licenses"]);
+    assert_eq!((code, err.as_str()), (1, ""), "{out}");
+    assert_eq!(
+        out,
+        "packages/a/node_modules/gpl gpl@1.0.0 is licensed GPL-3.0-only, which licenses.forbid \
+         refuses (licenses-forbid)\n\
+         packages/b/node_modules/gpl gpl@2.0.0 is licensed GPL-2.0-only, which licenses.forbid \
+         refuses (licenses-forbid)\n\
+         \nerrors: 2, warnings: 0\n"
+    );
+    // mit, declared by the root and by a, is one row: Node finds the same package for both.
+    let (_, list, _) = run(root, &["licenses", "--list"]);
+    assert_eq!(
+        list,
+        "gpl@1.0.0  GPL-3.0-only\ngpl@2.0.0  GPL-2.0-only\nmit@1.0.0  MIT\n"
+    );
+}

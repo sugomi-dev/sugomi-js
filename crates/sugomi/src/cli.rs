@@ -27,7 +27,7 @@ Commands:
   layers    the imports that go against the layers the project declares
   licenses  the licenses of the dependencies that the project forbids, or does not allow
   map       the module graph, as a Mermaid diagram kept in the docs
-  mcp       the tools above for an agent, as an MCP server on stdio
+  mcp       these commands as tools for an agent, an MCP server on stdio
   metrics   the coupling of each module: who imports it, what it imports, how unstable it is
   orphans   where the importers of each folder come from: its module, outside it, or nobody
   scaffold  the shape a new file at a path must have
