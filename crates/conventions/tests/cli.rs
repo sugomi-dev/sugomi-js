@@ -673,6 +673,36 @@ fn pair_asks_a_file_for_its_companion_and_mirror_for_its_counterpart() {
 }
 
 #[test]
+fn pair_and_mirror_leave_out_the_files_they_ignore() {
+    let dir = project(
+        r#"[
+            { "type": "pair", "id": "notes", "roots": "lessons/*",
+              "filePattern": "^lesson\\.md$", "mustExist": "notes.md",
+              "ignoreFiles": ["lessons/draft/**"] },
+            { "type": "mirror", "id": "tests-mirror-src", "roots": "src/**",
+              "filePattern": "^(?<name>[a-z-]+)\\.ts$",
+              "mustExist": "test/{{raw(subpath)}}/{{raw(name)}}.test.ts",
+              "ignoreFiles": ["**/types.ts", "src/constants.ts"] }
+        ]"#,
+        &[
+            ("lessons/one/lesson.md", ""),
+            ("lessons/draft/lesson.md", ""),
+            ("src/x.ts", ""),
+            ("src/types.ts", ""),
+            ("src/a/types.ts", ""),
+            ("src/constants.ts", ""),
+        ],
+    );
+    assert_eq!(
+        findings(dir.path()),
+        [
+            "lessons/one/lesson.md has no companion lessons/one/notes.md (notes)",
+            "src/x.ts has no counterpart test/x.test.ts (tests-mirror-src)",
+        ]
+    );
+}
+
+#[test]
 fn frontmatter_and_metadata_ask_a_file_to_declare_facts_about_itself() {
     let dir = project(
         r#"[

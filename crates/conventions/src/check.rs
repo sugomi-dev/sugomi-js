@@ -763,9 +763,11 @@ impl Project {
 pub fn companion(rule: &Rule, file: &str) -> Option<String> {
     let dir = parent(file);
     match &rule.check {
+        Check::Pair { ignore, .. } | Check::Mirror { ignore, .. } if ignore.holds(file) => None,
         Check::Pair {
             file_pattern,
             must_exist,
+            ..
         } if file_pattern.is_match(name(file)) => {
             // A companion above the root of the project puts the file outside the rule.
             normal(&join(dir, must_exist))
@@ -773,6 +775,7 @@ pub fn companion(rule: &Rule, file: &str) -> Option<String> {
         Check::Mirror {
             file_pattern,
             must_exist,
+            ..
         } => {
             let mut values = groups(file_pattern, name(file))?;
             values.insert("dirname".into(), name(dir).to_string());
