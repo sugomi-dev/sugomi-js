@@ -31,6 +31,9 @@ cargo llvm-cov --workspace --fail-under-lines 100 --fail-under-functions 100
 - `crates/modmap/`: o modmap, com as fixtures dele em `tests/fixtures/`; a Action fica em
   `modmap/action.yml` (`uses: sugomi-dev/sugomi-js/modmap@v0`). Depois de mudar o desenho, rode
   `cargo run -p sugomi -- map README.md` em `crates/modmap` para redesenhar o exemplo do README.
+- `diff/action.yml`: a Action do `sugomi diff` (`uses: sugomi-dev/sugomi-js/diff@v0`), que comenta
+  o relatório no pull request; o teste dela em `.github/workflows/action.yml` troca o `gh` por um
+  substituto que só registra o que lhe pedem.
 - `crates/sugomi/`: o binário único, o único publicado: `sugomi dead` (o prunr), `sugomi map`
   (o modmap), `sugomi env` (o envdrift) e `sugomi affected` (`src/affected/`, os arquivos e testes
   que uma mudança alcança pelos imports). As outras ferramentas são bibliotecas que ele chama

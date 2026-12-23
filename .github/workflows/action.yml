@@ -71,3 +71,71 @@ jobs:
         run: |
           echo "::error::expected exit code 1, got '$EXIT_CODE'"
           exit 1
+
+      # The comment goes through gh: a stand-in gh on the PATH logs what it is asked, and answers
+      # the list of comments with the ids in gh-comments, so the test posts nothing.
+      - name: A stand-in gh
+        run: |
+          mkdir -p "$RUNNER_TEMP/fake-gh"
+          cat > "$RUNNER_TEMP/fake-gh/gh" <<'GH'
+          #!/usr/bin/env bash
+          echo "gh $*" >> "$RUNNER_TEMP/gh.log"
+          for arg in "$@"; do
+            case "$arg" in body=@*) cat "${arg#body=@}" >> "$RUNNER_TEMP/gh.log" ;; esac
+          done
+          case " $* " in *" --method "*) ;; *) cat "$RUNNER_TEMP/gh-comments" 2>/dev/null || true ;; esac
+          GH
+          chmod +x "$RUNNER_TEMP/fake-gh/gh"
+          echo "$RUNNER_TEMP/fake-gh" >> "$GITHUB_PATH"
+          echo "require('../../web/src/App.jsx');" \
+            >> crates/modmap/tests/fixtures/monorepo/apps/api/src/server.js
+
+      - name: sugomi diff posts what the branch changed
+        id: diff
+        uses: ./diff
+        with:
+          working-directory: crates/modmap/tests/fixtures/monorepo
+          since: HEAD
+          comment: "true"
+          pull-request: "7"
+
+      - name: It posted one comment, with the marker and the import
+        env:
+          EXIT_CODE: ${{ steps.diff.outputs.exit-code }}
+        run: |
+          cat "$RUNNER_TEMP/gh.log"
+          test "$EXIT_CODE" = 0
+          grep -q "^gh api --method POST repos/$GITHUB_REPOSITORY/issues/7/comments" "$RUNNER_TEMP/gh.log"
+          grep -qx '<!-- sugomi diff -->' "$RUNNER_TEMP/gh.log"
+          grep -q 'apps/api/src/server.js.*apps/web/src/App.jsx' "$RUNNER_TEMP/gh.log"
+          rm "$RUNNER_TEMP/gh.log"
+          echo 42 > "$RUNNER_TEMP/gh-comments"
+
+      - name: sugomi diff edits its comment on the next push
+        uses: ./diff
+        with:
+          working-directory: crates/modmap/tests/fixtures/monorepo
+          since: HEAD
+          comment: "true"
+          pull-request: "7"
+
+      - name: It edited the comment 42
+        run: |
+          cat "$RUNNER_TEMP/gh.log"
+          grep -q "^gh api --method PATCH repos/$GITHUB_REPOSITORY/issues/comments/42" "$RUNNER_TEMP/gh.log"
+          if grep -q -- '--method POST' "$RUNNER_TEMP/gh.log"; then exit 1; fi
+          rm "$RUNNER_TEMP/gh.log" "$RUNNER_TEMP/gh-comments"
+          git checkout crates/modmap/tests/fixtures/monorepo/apps/api/src/server.js
+
+      - name: sugomi diff posts nothing when nothing changed
+        uses: ./diff
+        with:
+          working-directory: crates/modmap/tests/fixtures/monorepo
+          since: HEAD
+          comment: "true"
+          pull-request: "7"
+
+      - name: It posted no comment
+        run: |
+          cat "$RUNNER_TEMP/gh.log"
+          if grep -q -- '--method' "$RUNNER_TEMP/gh.log"; then exit 1; fi

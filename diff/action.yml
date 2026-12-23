@@ -1,0 +1,102 @@
+name: sugomi diff
+description: What a pull request changed in the module graph of a JavaScript or TypeScript project, as one comment on it
+author: sugomi-dev
+branding:
+  icon: git-pull-request
+  color: green
+
+inputs:
+  since:
+    description: >-
+      The git ref to compare with (checkout with fetch-depth 0). Default: the branch the pull
+      request merges into, origin/<base>.
+    default: ""
+  depth:
+    description: A module per folder, this many levels down, as sugomi map --depth (default a file).
+    default: ""
+  comment:
+    description: >-
+      Post the report as a comment on the pull request, and edit that same comment on each push.
+      Needs the pull-requests write permission. Without it the report goes to the job summary
+      only.
+    default: "false"
+  pull-request:
+    description: The number of the pull request to comment on. Default the one of the event.
+    default: ${{ github.event.pull_request.number }}
+  github-token:
+    description: The token that posts the comment.
+    default: ${{ github.token }}
+  working-directory:
+    description: The root of the project.
+    default: .
+  version:
+    description: The version of sugomi to run.
+    default: latest
+
+outputs:
+  exit-code:
+    description: The exit code of sugomi diff (0 it reported, 2 error).
+    value: ${{ steps.diff.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    - id: diff
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        DIFF_VERSION: ${{ inputs.version }}
+        DIFF_SINCE: ${{ inputs.since }}
+        DIFF_DEPTH: ${{ inputs.depth }}
+      run: |
+        since="$DIFF_SINCE"
+        if [ -z "$since" ]; then
+          if [ -z "${GITHUB_BASE_REF:-}" ]; then
+            echo "::error title=sugomi diff::outside a pull request, give the since input"
+            echo "exit-code=2" >> "$GITHUB_OUTPUT"
+            exit 2
+          fi
+          since="origin/$GITHUB_BASE_REF"
+        fi
+        args=(--since "$since" --markdown)
+        if [ -n "$DIFF_DEPTH" ]; then args+=(--depth "$DIFF_DEPTH"); fi
+        set +e
+        # SUGOMI_BINARY runs a binary instead of the npm release: the test of the Action runs the
+        # sugomi of its commit.
+        sugomi=(npx --yes "sugomi@$DIFF_VERSION")
+        if [ -n "${SUGOMI_BINARY:-}" ]; then sugomi=("$SUGOMI_BINARY"); fi
+        "${sugomi[@]}" diff "${args[@]}" > "$RUNNER_TEMP/sugomi-diff.md"
+        code=$?
+        set -e
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        if [ "$code" != 0 ]; then exit "$code"; fi
+        cat "$RUNNER_TEMP/sugomi-diff.md" >> "$GITHUB_STEP_SUMMARY"
+
+    - if: inputs.comment == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        DIFF_PULL_REQUEST: ${{ inputs.pull-request }}
+      run: |
+        if [ -z "$DIFF_PULL_REQUEST" ]; then
+          echo "::error title=sugomi diff::no pull request to comment on: give the pull-request input"
+          exit 2
+        fi
+        # The comment starts with this marker: each push edits it instead of adding another.
+        marker='<!-- sugomi diff -->'
+        body="$RUNNER_TEMP/sugomi-diff-comment.md"
+        { echo "$marker"; cat "$RUNNER_TEMP/sugomi-diff.md"; } > "$body"
+        comments="repos/$GITHUB_REPOSITORY/issues/$DIFF_PULL_REQUEST/comments"
+        ids=$(gh api --paginate "$comments" \
+          --jq ".[] | select(.body | startswith(\"$marker\")) | .id")
+        id=${ids%%$'\n'*}
+        if [ -n "$id" ]; then
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" \
+            -F "body=@$body" > /dev/null
+          echo "Edited the comment $id."
+        elif grep -qx 'Nothing changed.' "$RUNNER_TEMP/sugomi-diff.md"; then
+          echo "Nothing changed in the module graph: no comment."
+        else
+          gh api --method POST "$comments" -F "body=@$body" > /dev/null
+          echo "Posted the comment."
+        fi

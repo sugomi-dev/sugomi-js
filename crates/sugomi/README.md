@@ -341,11 +341,14 @@ folder. It reads both graphs the same way and reports:
 - the modules, there before and after, whose instability (see `sugomi metrics`) went up.
 
 `--json` gives `{"since", "imports": {"added", "removed"}, "loops", "findings", "unstable"}`.
-The command reports and exits 0, or 2 on an error. As a comment on each pull request:
+The command reports and exits 0, or 2 on an error. The Action
+[`sugomi-dev/sugomi-js/diff@v0`](../../diff/README.md) posts it as one comment on each pull
+request, and edits that comment on each push:
 
 ```yaml
 on: pull_request
 permissions:
+  contents: read
   pull-requests: write
 jobs:
   diff:
@@ -354,10 +357,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - run: npx sugomi diff --since origin/${{ github.base_ref }} --markdown > diff.md
-      - run: gh pr comment ${{ github.event.number }} --edit-last --create-if-none --body-file diff.md
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - uses: sugomi-dev/sugomi-js/diff@v0
+        with:
+          comment: true
 ```
 
 ## Licenses of the dependencies: `sugomi licenses`

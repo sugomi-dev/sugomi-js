@@ -154,8 +154,10 @@ config can build on presets shared by a team with
 `--github` turns each finding into an annotation on its line of the pull request. A check exits
 with `0` when nothing fails, `1` on findings that fail, and `2` when it cannot run. Some commands
 come as Actions that need no install step: `sugomi-dev/prunr@v0` (dead code),
-[`sugomi-dev/sugomi-js/envdrift@v0`](envdrift/README.md) and
-[`sugomi-dev/sugomi-js/modmap@v0`](modmap/README.md).
+[`sugomi-dev/sugomi-js/envdrift@v0`](envdrift/README.md),
+[`sugomi-dev/sugomi-js/modmap@v0`](modmap/README.md) and
+[`sugomi-dev/sugomi-js/diff@v0`](diff/README.md) (what a pull request changed in the module
+graph, as a comment on it).
 
 ## Coming from another tool
 

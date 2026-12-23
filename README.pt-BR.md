@@ -154,8 +154,10 @@ config pode partir de presets compartilhados por um time com
 O `--github` transforma cada achado numa anotação na linha dele no pull request. Uma checagem sai
 com `0` quando nada falha, `1` com achados que falham, e `2` quando não consegue rodar. Alguns
 comandos vêm como Actions que dispensam o passo de instalação: `sugomi-dev/prunr@v0` (código
-morto), [`sugomi-dev/sugomi-js/envdrift@v0`](envdrift/README.md) e
-[`sugomi-dev/sugomi-js/modmap@v0`](modmap/README.md).
+morto), [`sugomi-dev/sugomi-js/envdrift@v0`](envdrift/README.md),
+[`sugomi-dev/sugomi-js/modmap@v0`](modmap/README.md) e
+[`sugomi-dev/sugomi-js/diff@v0`](diff/README.md) (o que um pull request mudou no grafo de
+módulos, como um comentário nele).
 
 ## Vindo de outra ferramenta
 
