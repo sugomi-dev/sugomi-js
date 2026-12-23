@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.1](https://github.com/sugomi-dev/sugomi-js/compare/sugomi-v0.14.0...sugomi-v0.14.1) (2026-12-23)
+
+
+### Performance
+
+* sugomi check on a 19,000-file monorepo takes about a second instead of minutes ([#182](https://github.com/sugomi-dev/sugomi-js/issues/182)) ([2ba7353](https://github.com/sugomi-dev/sugomi-js/commit/2ba735353c990ea7738fcb6d4641b21dbe0f0af5))
+
 ## [0.14.0](https://github.com/sugomi-dev/sugomi-js/compare/sugomi-v0.13.2...sugomi-v0.14.0) (2026-12-23)
 
 
