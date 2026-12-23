@@ -321,14 +321,18 @@ impl Pattern {
     /// Whether it holds `file`, with its captures standing for what `captured` names; one it
     /// does not name stands for any folder.
     pub fn holds_as(&self, captured: &Captured, file: &str) -> bool {
-        let mut text = self.text.clone();
-        for (_, name) in &self.captures {
-            let Some(value) = captured.get(name) else {
-                return self.holds(file);
-            };
-            text = text.replacen(&format!("<{name}>"), value, 1);
-        }
-        Pattern::new(&text).is_ok_and(|pattern| pattern.holds(file))
+        // A capture has a place of its own, before any `**`: the folder there is the one it
+        // names, and the pattern as compiled holds the rest.
+        let mut parts = file.split('/');
+        let mut at = 0;
+        self.holds(file)
+            && self.captures.iter().all(|(place, name)| {
+                captured.get(name).is_none_or(|value| {
+                    let part = parts.nth(place - at);
+                    at = place + 1;
+                    part == Some(value.as_str())
+                })
+            })
     }
 
     pub fn holds(&self, file: &str) -> bool {
