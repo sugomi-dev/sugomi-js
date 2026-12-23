@@ -13,8 +13,7 @@ use sugomi_core::graph::Graph;
 use crate::metrics::{Row, module, rows};
 use crate::rules::Rules;
 
-pub const USAGE: &str =
-    "usage: sugomi diff --since <ref> [--depth <n>] [--json | --markdown] | sugomi diff --help";
+pub const USAGE: &str = "usage: sugomi diff --since <ref> [--depth <n>] [--json | --markdown] [--fail-on <list>] | sugomi diff --help";
 
 const HELP: &str = "sugomi diff says what the working tree changed in the module graph since a \
 git ref: the imports between files added and removed, the import loops that are new, the \
@@ -27,8 +26,17 @@ request against the branch it merges into, and post its --markdown as a comment.
   --json         {\"since\", \"imports\": {\"added\", \"removed\"}, \"loops\", \"findings\", \
 \"unstable\"}
   --markdown     the report as Markdown, for a comment on a pull request
+  --fail-on <list>
+                 exit 1 when the branch gained any of these, separated by commas: imports
+                 (imports added), loops (new import loops), findings (new findings), unstable
+                 (more unstable modules). The report still prints in full, and ends with what
+                 blocks it; --json gains \"blocks\", the ones that do. Make the check that runs
+                 it required, and a pull request that gains one cannot merge.
 
-Exit code: 0 when it reports, 2 on an error.";
+Exit code: 0 when it reports, 1 when a section of --fail-on gained something, 2 on an error.";
+
+/// The sections `--fail-on` can name, in the order of the report.
+const BLOCKERS: [&str; 4] = ["imports", "loops", "findings", "unstable"];
 
 /// What the arguments ask for.
 struct Asked {
@@ -36,6 +44,15 @@ struct Asked {
     depth: Option<usize>,
     /// `text`, `json` or `markdown`.
     format: &'static str,
+    /// The sections of `--fail-on`, when it is given.
+    fail_on: Option<BTreeSet<&'static str>>,
+}
+
+/// The sections a `--fail-on` value names, or `None` when one is not a section.
+fn blockers(value: &str) -> Option<BTreeSet<&'static str>> {
+    (value.split(','))
+        .map(|name| BLOCKERS.into_iter().find(|blocker| *blocker == name.trim()))
+        .collect()
 }
 
 enum Parsed {
@@ -46,7 +63,7 @@ enum Parsed {
 }
 
 fn parse(args: &[String]) -> Parsed {
-    let (mut since, mut depth, mut format) = (None, None, "text");
+    let (mut since, mut depth, mut format, mut fail_on) = (None, None, "text", None);
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -66,6 +83,18 @@ fn parse(args: &[String]) -> Parsed {
                     }
                 }
             }
+            "--fail-on" => {
+                let value = args.next().map_or("", String::as_str);
+                match blockers(value) {
+                    Some(names) => fail_on = Some(names),
+                    None => {
+                        return Parsed::Error(format!(
+                            "--fail-on takes imports, loops, findings and unstable, separated \
+                             by commas: {value}"
+                        ));
+                    }
+                }
+            }
             flag @ ("--json" | "--markdown") if format == "text" => {
                 format = if flag == "--json" { "json" } else { "markdown" };
             }
@@ -77,6 +106,7 @@ fn parse(args: &[String]) -> Parsed {
             since,
             depth,
             format,
+            fail_on,
         }),
         None => Parsed::Usage,
     }
@@ -122,6 +152,20 @@ struct Diff {
 }
 
 impl Diff {
+    /// The sections of `fail_on` that gained something, in the order of the report, each with
+    /// its title and how many it gained.
+    fn blocking(&self, fail_on: &BTreeSet<&str>) -> Vec<(&'static str, &'static str, usize)> {
+        let gained = [
+            ("imports", "imports added", self.added.len()),
+            ("loops", "new import loops", self.loops.len()),
+            ("findings", "new findings", self.findings.len()),
+            ("unstable", "more unstable modules", self.unstable.len()),
+        ];
+        (gained.into_iter())
+            .filter(|(name, _, count)| *count > 0 && fail_on.contains(name))
+            .collect()
+    }
+
     fn is_empty(&self) -> bool {
         self.added.is_empty()
             && self.removed.is_empty()
@@ -306,13 +350,34 @@ pub fn run(args: &[String], root: &Path, out: &mut dyn Write, err: &mut dyn Writ
     };
     match diff(root, &asked) {
         Ok(diff) => {
+            let blocking = (asked.fail_on.as_ref()).map(|fail_on| diff.blocking(fail_on));
+            let blocks = blocking.as_deref().unwrap_or_default();
+            let said = (blocks.iter())
+                .map(|(_, title, count)| format!("{title} ({count})"))
+                .collect::<Vec<_>>()
+                .join(", ");
             let report = match asked.format {
-                "json" => format!("{}\n", as_json(&diff, &asked.since)),
+                "json" => {
+                    let mut report = as_json(&diff, &asked.since);
+                    if blocking.is_some() {
+                        let names: Vec<_> = blocks.iter().map(|(name, _, _)| *name).collect();
+                        report["blocks"] = json!(names);
+                    }
+                    format!("{report}\n")
+                }
+                "markdown" if !blocks.is_empty() => format!(
+                    "{}\n**Blocks (`--fail-on`):** {said}.\n",
+                    markdown(&diff, &asked.since)
+                ),
                 "markdown" => markdown(&diff, &asked.since),
+                _ if !blocks.is_empty() => format!(
+                    "{}\nBlocks (--fail-on): {said}.\n",
+                    text(&diff, &asked.since)
+                ),
                 _ => text(&diff, &asked.since),
             };
             let _ = write!(out, "{report}");
-            0
+            u8::from(!blocks.is_empty())
         }
         Err(error) => {
             let _ = writeln!(err, "error: {error}");

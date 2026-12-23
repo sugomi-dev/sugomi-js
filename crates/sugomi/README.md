@@ -334,6 +334,7 @@ not parse or are no sources are left out. `--json` gives
 sugomi diff --since main               # the imports, loops, findings and instability it changed
 sugomi diff --since main --depth 2     # between folders two levels down
 sugomi diff --since main --markdown    # for a comment on the pull request
+sugomi diff --since main --fail-on loops,findings   # exit 1 when the branch gained either
 ```
 
 Nobody reads a whole module graph, but a reviewer reads "this pull request makes `domain`
@@ -348,7 +349,11 @@ folder. It reads both graphs the same way and reports:
 - the modules, there before and after, whose instability (see `sugomi metrics`) went up.
 
 `--json` gives `{"since", "imports": {"added", "removed"}, "loops", "findings", "unstable"}`.
-The command reports and exits 0, or 2 on an error. The Action
+`--fail-on` names the sections that block a branch, separated by commas: `imports` (imports
+added), `loops` (new import loops), `findings` (new findings) and `unstable` (more unstable
+modules). The report still prints in full and ends with what blocks it, and `--json` gains
+`"blocks"`, the sections that do. The command exits 0 when it reports, 1 when a section of
+`--fail-on` gained something, and 2 on an error. The Action
 [`sugomi-dev/sugomi-js/diff@v0`](../../diff/README.md) posts it as one comment on each pull
 request, and edits that comment on each push:
 

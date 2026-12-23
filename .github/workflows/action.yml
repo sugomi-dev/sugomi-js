@@ -125,6 +125,29 @@ jobs:
           grep -q "^gh api --method PATCH repos/$GITHUB_REPOSITORY/issues/comments/42" "$RUNNER_TEMP/gh.log"
           if grep -q -- '--method POST' "$RUNNER_TEMP/gh.log"; then exit 1; fi
           rm "$RUNNER_TEMP/gh.log" "$RUNNER_TEMP/gh-comments"
+
+      - name: sugomi diff blocks with fail-on
+        id: blocked
+        continue-on-error: true
+        uses: ./diff
+        with:
+          working-directory: crates/modmap/tests/fixtures/monorepo
+          since: HEAD
+          comment: "true"
+          pull-request: "7"
+          fail-on: loops,imports
+
+      - name: It posted the comment, saying what blocks it, and then failed
+        env:
+          OUTCOME: ${{ steps.blocked.outcome }}
+          EXIT_CODE: ${{ steps.blocked.outputs.exit-code }}
+        run: |
+          cat "$RUNNER_TEMP/gh.log"
+          test "$OUTCOME" = failure
+          test "$EXIT_CODE" = 1
+          grep -q "^gh api --method POST repos/$GITHUB_REPOSITORY/issues/7/comments" "$RUNNER_TEMP/gh.log"
+          grep -q 'Blocks (`--fail-on`):\*\* imports added (1)' "$RUNNER_TEMP/gh.log"
+          rm "$RUNNER_TEMP/gh.log"
           git checkout crates/modmap/tests/fixtures/monorepo/apps/api/src/server.js
 
       - name: sugomi diff posts nothing when nothing changed

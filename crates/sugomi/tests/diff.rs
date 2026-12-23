@@ -172,3 +172,91 @@ fn help_and_wrong_arguments() {
     assert_eq!((code, out.as_str()), (2, ""));
     assert!(err.starts_with("error: "), "{err}");
 }
+
+#[test]
+fn fail_on_names_what_blocks_and_exits_1_after_the_full_report() {
+    let dir = changed();
+    let (code, out, err) = run(
+        dir.path(),
+        &["--since", "base", "--fail-on", "loops,findings"],
+    );
+    assert_eq!((code, err.as_str()), (1, ""));
+    assert!(out.starts_with("The module graph since base:\n"), "{out}");
+    assert!(
+        out.ends_with(
+            "\x20 src/b.ts: I 0.00 → 0.50 (Ca 2 → 1, Ce 0 → 1)\n\
+             \nBlocks (--fail-on): new import loops (1), new findings (2).\n"
+        ),
+        "{out}"
+    );
+    let (code, out, _) = run(
+        dir.path(),
+        &[
+            "--since",
+            "base",
+            "--depth",
+            "1",
+            "--markdown",
+            "--fail-on",
+            "imports,unstable,loops",
+        ],
+    );
+    assert_eq!(code, 1);
+    assert!(
+        out.ends_with(
+            "\n**Blocks (`--fail-on`):** imports added (1), more unstable modules (1).\n"
+        ),
+        "{out}"
+    );
+    let (code, out, _) = run(
+        dir.path(),
+        &["--since", "base", "--json", "--fail-on", "loops"],
+    );
+    assert_eq!(code, 1);
+    let report: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(report["blocks"], json!(["loops"]));
+    // At depth 1 there is no loop: nothing listed gained anything, so it passes.
+    let (code, out, _) = run(
+        dir.path(),
+        &[
+            "--since",
+            "base",
+            "--depth",
+            "1",
+            "--json",
+            "--fail-on",
+            "loops",
+        ],
+    );
+    assert_eq!(code, 0);
+    let report: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(report["blocks"], json!([]));
+    let (code, out, _) = run(
+        dir.path(),
+        &["--since", "base", "--depth", "1", "--fail-on", "loops"],
+    );
+    assert_eq!(code, 0);
+    assert!(!out.contains("Blocks"), "{out}");
+    // Without --fail-on the JSON keeps its shape.
+    let (_, out, _) = run(dir.path(), &["--since", "base", "--json"]);
+    let report: Value = serde_json::from_str(&out).unwrap();
+    assert!(report.get("blocks").is_none(), "{out}");
+}
+
+#[test]
+fn fail_on_takes_only_the_sections_of_the_report() {
+    let dir = changed();
+    assert_eq!(
+        run(dir.path(), &["--since", "base", "--fail-on", "loops,nope"]),
+        (
+            2,
+            String::new(),
+            "error: --fail-on takes imports, loops, findings and unstable, separated by commas: loops,nope\n"
+                .to_string()
+        )
+    );
+    assert_eq!(
+        run(dir.path(), &["--since", "base", "--fail-on"]).2,
+        "error: --fail-on takes imports, loops, findings and unstable, separated by commas: \n"
+    );
+}
