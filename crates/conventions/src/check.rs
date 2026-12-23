@@ -4,7 +4,9 @@ use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::LazyLock;
 
+use rayon::prelude::*;
 use regex::Regex;
 use sugomi_core::findings::{Finding, Level};
 use sugomi_core::graph::Graph;
@@ -60,6 +62,16 @@ pub fn is_barrel(file: &str) -> bool {
         .is_some_and(|(stem, _)| stem == "index")
 }
 
+/// The paths of `paths` under `dir`, every one for the root: sorted, they sit side by side.
+fn under<'a>(paths: &'a BTreeSet<String>, dir: &str) -> Box<dyn Iterator<Item = &'a String> + 'a> {
+    if dir == "." {
+        return Box::new(paths.iter());
+    }
+    let prefix = format!("{dir}/");
+    let from = prefix.clone();
+    Box::new((paths.range::<String, _>(from..)).take_while(move |path| path.starts_with(&prefix)))
+}
+
 impl Project {
     /// The files of `root` that `ignore` does not hold, with their folders.
     pub fn load(root: &Path, ignore: &Files) -> Self {
@@ -94,13 +106,11 @@ impl Project {
     }
 
     fn child_dirs<'a>(&'a self, dir: &'a str) -> impl Iterator<Item = &'a String> {
-        self.dirs
-            .iter()
-            .filter(move |d| *d != "." && parent(d) == dir)
+        under(&self.dirs, dir).filter(move |d| *d != "." && parent(d) == dir)
     }
 
     fn child_files<'a>(&'a self, dir: &'a str) -> impl Iterator<Item = &'a String> {
-        self.files.iter().filter(move |f| parent(f) == dir)
+        under(&self.files, dir).filter(move |f| parent(f) == dir)
     }
 
     /// The facts of `file`; none when it cannot be read or parsed.
@@ -111,12 +121,29 @@ impl Project {
         let mut cache = self.facts.borrow_mut();
         cache
             .entry(file.to_string())
-            .or_insert_with(|| {
-                let path = self.root.join(file);
-                let source = std::fs::read_to_string(&path).ok()?;
-                analyze(&source, &path).ok().map(Rc::new)
-            })
+            .or_insert_with(|| read(&self.root, file).map(Rc::new))
             .clone()
+    }
+
+    /// Reads the facts of `files` that are not read yet, side by side: parsing is most of the
+    /// time of a check, and each file is parsed alone.
+    fn read_facts<'a>(&self, files: impl IntoIterator<Item = &'a String>) {
+        let unread: Vec<&String> = {
+            let cache = self.facts.borrow();
+            let unread = files.into_iter();
+            unread
+                .filter(|file| !self.planted.contains_key(*file) && !cache.contains_key(*file))
+                .collect()
+        };
+        let root = &self.root;
+        let read: Vec<(String, Option<Facts>)> = unread
+            .par_iter()
+            .map(|file| ((*file).clone(), read(root, file)))
+            .collect();
+        let mut cache = self.facts.borrow_mut();
+        for (file, facts) in read {
+            cache.insert(file, facts.map(Rc::new));
+        }
     }
 
     fn graph(&self) -> &Graph {
@@ -176,8 +203,36 @@ impl Report<'_> {
     }
 }
 
+/// The facts of `file` under `root`; none when it cannot be read or parsed.
+fn read(root: &Path, file: &str) -> Option<Facts> {
+    let path = root.join(file);
+    let source = std::fs::read_to_string(&path).ok()?;
+    analyze(&source, &path).ok()
+}
+
+/// Whether a rule of `check` reads what the files it judges declare, export or call.
+fn reads_facts(check: &Check) -> bool {
+    !matches!(
+        check,
+        Check::Structure { .. }
+            | Check::Presence { .. }
+            | Check::Pair { .. }
+            | Check::Mirror { .. }
+            | Check::Frozen
+    )
+}
+
 /// The findings of `conventions` in `project`, by file.
 pub fn check(conventions: &Conventions, project: &Project) -> Vec<Finding> {
+    let rules = (conventions.rules.iter()).filter(|rule| rule.level != Level::Off);
+    let read = rules
+        .filter(|rule| reads_facts(&rule.check))
+        .flat_map(|rule| {
+            (project.dirs.iter())
+                .filter(|dir| rule.roots.holds(dir))
+                .flat_map(|dir| project.child_files(dir))
+        });
+    project.read_facts(read.filter(|file| is_source(file)).collect::<BTreeSet<_>>());
     let mut findings: Vec<Finding> = (conventions.rules.iter())
         .filter(|rule| rule.level != Level::Off)
         .flat_map(|rule| check_rule(conventions, rule, project))
@@ -212,13 +267,18 @@ pub fn check_rule(conventions: &Conventions, rule: &Rule, project: &Project) -> 
                 })
         };
         let about_dirs = matches!(rule.check, Check::Structure { .. } | Check::Presence { .. });
-        let holding = |dir: &str| {
-            let prefix = format!("{dir}/");
-            (project.files.iter()).any(|f| (dir == "." || f.starts_with(&prefix)) && importing(f))
-        };
+        let holding = |dir: &str| under(&project.files, dir).any(|f| importing(f));
         let dirs = (project.dirs.iter())
             .filter(|dir| rule.roots.holds(dir))
             .filter(|dir| !about_dirs || !rule.narrowed() || holding(dir));
+        // The files the package.json files point at, read once for every directory.
+        let entrypoints = match &rule.check {
+            Check::NoPassthrough {
+                allow_package_entrypoints: true,
+                ..
+            } => project.entrypoints(),
+            _ => BTreeSet::new(),
+        };
         for dir in dirs {
             match &rule.check {
                 Check::Structure { .. } if skipped(dir) => {}
@@ -292,8 +352,8 @@ pub fn check_rule(conventions: &Conventions, rule: &Rule, project: &Project) -> 
                             if sub == "." {
                                 return Box::new(project.child_files(dir));
                             }
-                            let prefix = format!("{}/", join(dir, sub.trim_end_matches('/')));
-                            Box::new(project.files.iter().filter(move |f| f.starts_with(&prefix)))
+                            let sub = join(dir, sub.trim_end_matches('/'));
+                            Box::new(under(&project.files, &sub).collect::<Vec<_>>().into_iter())
                         })
                         .collect();
                     for file in units {
@@ -425,10 +485,6 @@ pub fn check_rule(conventions: &Conventions, rule: &Rule, project: &Project) -> 
                     allow_package_entrypoints,
                     except,
                 } => {
-                    let entrypoints = match allow_package_entrypoints {
-                        true => project.entrypoints(),
-                        false => BTreeSet::new(),
-                    };
                     for file in project.child_files(dir) {
                         // A barrel is the entry of its folder, as the file a package.json
                         // points at is the entry of its package: forwarding is its job.
@@ -897,9 +953,11 @@ pub fn transform(case: &str, value: &str) -> String {
 
 /// The template's `{{group}}` and `{{case(group)}}`, filled with `values`.
 pub fn render(template: &str, values: &BTreeMap<String, String>) -> String {
-    let placeholder =
-        Regex::new(r"\{\{\s*(?:(\w+)\(\s*(\w+)\s*\)|(\w+))\s*\}\}").expect("a valid regex");
-    placeholder
+    // Compiled once: a template is rendered for every file a naming rule judges.
+    static PLACEHOLDER: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"\{\{\s*(?:(\w+)\(\s*(\w+)\s*\)|(\w+))\s*\}\}").expect("a valid regex")
+    });
+    PLACEHOLDER
         .replace_all(template, |captures: &regex::Captures| {
             let case = captures.get(1).map_or("raw", |c| c.as_str());
             let group = captures
@@ -915,6 +973,21 @@ pub fn render(template: &str, values: &BTreeMap<String, String>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn under_holds_the_paths_of_a_folder_and_not_of_its_namesakes() {
+        let paths: BTreeSet<String> = ["a.ts", "ab/x.ts", "a/b/c.ts", "a/d.ts", "b.ts"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        let under = |dir| under(&paths, dir).map(String::as_str).collect::<Vec<_>>();
+        assert_eq!(under("a"), ["a/b/c.ts", "a/d.ts"]);
+        assert_eq!(
+            under("."),
+            ["a.ts", "a/b/c.ts", "a/d.ts", "ab/x.ts", "b.ts"]
+        );
+        assert!(under("c").is_empty());
+    }
 
     #[test]
     fn paths_split_into_folder_and_name() {

@@ -3,6 +3,7 @@
 //! counted in.
 
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
 
 use regex::Regex;
 
@@ -24,7 +25,10 @@ pub fn frontmatter(text: &str) -> Result<Option<Vec<Claim>>, String> {
     if lines.next().map(|(_, line)| line.trim_end()) != Some("---") {
         return Ok(None);
     }
-    let key = Regex::new(r"^([A-Za-z_][\w-]*)\s*:(?:\s+(.*))?$").expect("a valid regex");
+    static KEY: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^([A-Za-z_][\w-]*)\s*:(?:\s+(.*))?$").expect("a valid regex")
+    });
+    let key = &*KEY;
     let mut claims = Vec::new();
     for (index, line) in lines {
         if line.trim_end() == "---" {
@@ -58,7 +62,10 @@ pub fn frontmatter(text: &str) -> Result<Option<Vec<Claim>>, String> {
 /// and those below it, where they are not read. A `sugomi-allow` comment is never a claim, nor a
 /// marker with no value.
 pub fn header(text: &str) -> (Vec<Claim>, Vec<Claim>) {
-    let marker = Regex::new(r"sugomi-([a-z][a-z0-9-]*)\s*:\s*(.*)").expect("a valid regex");
+    static MARKER: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"sugomi-([a-z][a-z0-9-]*)\s*:\s*(.*)").expect("a valid regex")
+    });
+    let marker = &*MARKER;
     let (mut above, mut below) = (Vec::new(), Vec::new());
     let mut in_block = false;
     let mut header = true;
