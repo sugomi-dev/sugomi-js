@@ -299,6 +299,13 @@ finding of `sugomi check`, so the CI stops it, the baseline can accept it, and
   0.3`.
 - `id`, `level`, `why` and `decision` work as in the rules of `layers`.
 
+An agent's pre-write hook judges the budgets too, from the file it writes and the graph of the
+project: a write that pushes its module over a budget (Ce, instability), or a module it imports
+(Ca), is refused, or said when the budget's level is `warn`. A module over its budget before the
+write is judged only when the write makes it worse, so a module accepted as it is does not block
+every edit inside it. `sugomi check --file` without `--stdin` judges the coupling the file's
+imports add to the project.
+
 ## Where is a change risky? `sugomi hotspots`
 
 ```sh
@@ -508,7 +515,9 @@ included. To move the pages, `git mv .archwarden/decisions docs/decisions` and w
 | `Stop`         | none                  | reports what the turn's changes broke, without blocking              |
 
 A write into a folder that still misses a required file passes with a note, so a folder of
-several required files can be created in any order. The hook never blocks by failing: an
+several required files can be created in any order. A write that pushes a module over its
+budget of `metrics`, its own or one it imports, is refused as well; a module over its budget
+already is judged only when the write makes it worse. The hook never blocks by failing: an
 unreadable event or a broken `sugomi.json` lets the write through and says that sugomi did not
 check it. It edits only the `hooks` and `mcpServers` keys, keeps the order of the rest, and
 `sugomi hooks remove --claude-code` takes it all out again. The hooks name sugomi as the project

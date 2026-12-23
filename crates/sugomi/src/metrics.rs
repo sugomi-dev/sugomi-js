@@ -133,27 +133,58 @@ pub fn load(root: &Path) -> Result<Option<Vec<Rule>>, String> {
 
 /// The findings of the modules over their budgets, a finding for each maximum a module passes.
 pub fn check(graph: &Graph, budgets: &[Rule]) -> Vec<Finding> {
-    let mut findings = Vec::new();
+    overs(graph, budgets)
+        .into_iter()
+        .map(|over| over.finding)
+        .collect()
+}
+
+/// The findings of `after` that `before` did not have, or had with a lower value: the coupling
+/// a change adds over a budget. A module over its budget already is judged only when it grows.
+pub fn grown(before: &Graph, after: &Graph, budgets: &[Rule]) -> Vec<Finding> {
+    let was = overs(before, budgets);
+    let new = |over: &Over| {
+        !was.iter().any(|old| {
+            (&old.finding.rule, &old.finding.file, old.metric)
+                == (&over.finding.rule, &over.finding.file, over.metric)
+                && old.value >= over.value
+        })
+    };
+    (overs(after, budgets).into_iter())
+        .filter(new)
+        .map(|over| over.finding)
+        .collect()
+}
+
+/// A maximum a module passes: its finding, and the metric and its value.
+struct Over {
+    finding: Finding,
+    metric: &'static str,
+    value: f64,
+}
+
+fn overs(graph: &Graph, budgets: &[Rule]) -> Vec<Over> {
+    let mut overs = Vec::new();
     for rule in budgets.iter().filter(|rule| rule.level != Level::Off) {
         for row in rows(graph, &rule.modules, Some(rule.level_of_modules())) {
-            let over = [(rule.max_ca, row.ca, "Ca"), (rule.max_ce, row.ce, "Ce")]
+            let counts = [(rule.max_ca, row.ca, "Ca"), (rule.max_ce, row.ce, "Ce")]
                 .into_iter()
                 .filter_map(|(max, value, name)| {
                     let max = max.filter(|max| value > *max)?;
-                    Some(format!("has {name} {value}, over its budget of {max}"))
-                })
-                .chain(
-                    (rule.max_instability)
-                        .filter(|max| row.instability > *max)
-                        .map(|max| {
-                            format!(
-                                "has instability {:.2}, over its budget of {max}",
-                                row.instability
-                            )
-                        }),
-                );
-            for message in over.collect::<Vec<_>>() {
-                findings.push(Finding {
+                    let message = format!("has {name} {value}, over its budget of {max}");
+                    Some((name, value as f64, message))
+                });
+            let instability = (rule.max_instability)
+                .filter(|max| row.instability > *max)
+                .map(|max| {
+                    let message = format!(
+                        "has instability {:.2}, over its budget of {max}",
+                        row.instability
+                    );
+                    ("instability", row.instability, message)
+                });
+            for (metric, value, message) in counts.chain(instability) {
+                let finding = Finding {
                     rule: rule.id.clone(),
                     level: rule.level,
                     file: row.module.clone(),
@@ -162,11 +193,16 @@ pub fn check(graph: &Graph, budgets: &[Rule]) -> Vec<Finding> {
                     why: rule.why.clone(),
                     decision: rule.decision.clone(),
                     import: None,
+                };
+                overs.push(Over {
+                    finding,
+                    metric,
+                    value,
                 });
             }
         }
     }
-    findings
+    overs
 }
 
 pub(crate) struct Row {

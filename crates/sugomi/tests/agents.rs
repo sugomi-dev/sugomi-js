@@ -1546,3 +1546,68 @@ fn session_start_names_the_hotspots_when_git_knows_them() {
         "{context}"
     );
 }
+
+#[test]
+fn the_pre_write_hook_refuses_a_write_that_pushes_a_module_over_its_budget() {
+    let dir = project(
+        r#"{ "metrics": { "budgets": [
+            { "id": "core-is-stable", "modules": "src/core", "maxCe": 0, "why": "the core is depended on" },
+            { "id": "util-callers", "modules": "src/util", "maxCa": 1 },
+            { "id": "app-ce", "modules": "src/app", "maxCe": 1, "level": "warn" },
+            { "id": "legacy", "modules": "src/legacy", "maxCe": 0, "maxInstability": 0.5 }
+        ] } }"#,
+        &[
+            ("src/core/a.ts", "export const a = 1;"),
+            ("src/util/u.ts", "export const u = 1;"),
+            ("src/app/x.ts", "import '../util/u';"),
+            ("src/legacy/l.ts", "import '../core/a';"),
+        ],
+    );
+    let root = dir.path();
+    // The coupling a write adds, to its own module and to the ones it imports, is judged.
+    let answer = hook(root, write(root, "src/core/a.ts", "import '../util/u';")).unwrap();
+    let reason = answer["hookSpecificOutput"]["permissionDecisionReason"]
+        .as_str()
+        .unwrap();
+    assert!(
+        reason.starts_with(
+            "sugomi: this write breaks the rules of src/core/a.ts:\n  src/core has Ce 1, over its \
+             budget of 0 [core-is-stable] (why: the core is depended on)\n  src/util has Ca 2, \
+             over its budget of 1 [util-callers]\n"
+        ),
+        "{reason}"
+    );
+    // A module over its budget before the write is judged only when the write makes it worse.
+    let unchanged = "import '../core/a';\nexport const l = 1;";
+    assert_eq!(hook(root, write(root, "src/legacy/l.ts", unchanged)), None);
+    let answer = hook(
+        root,
+        write(
+            root,
+            "src/legacy/l.ts",
+            "import '../core/a';\nimport '../app/x';",
+        ),
+    )
+    .unwrap();
+    let reason = answer["hookSpecificOutput"]["permissionDecisionReason"]
+        .as_str()
+        .unwrap();
+    assert!(
+        reason.contains("  src/legacy has Ce 2, over its budget of 0 [legacy]\n"),
+        "{reason}"
+    );
+    // A budget of level warn is said without blocking, of a file not written yet too.
+    let answer = hook(root, write(root, "src/app/y.ts", "import '../core/a';")).unwrap();
+    assert_eq!(
+        answer["systemMessage"],
+        "sugomi: this write is allowed, with these findings:\n  src/app has Ce 2, over its budget \
+         of 1 [app-ce]"
+    );
+    // Without the text of a write, check --file judges the coupling the file's imports add.
+    let (code, out, _) = check(root, &["--file", "src/legacy/l.ts"], "");
+    assert_eq!(code, 1);
+    assert!(
+        out.starts_with("src/legacy has Ce 1, over its budget of 0 (legacy)\n"),
+        "{out}"
+    );
+}

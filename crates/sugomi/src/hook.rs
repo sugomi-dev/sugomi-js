@@ -25,7 +25,8 @@ const HOOKS_HELP: &str = "sugomi hooks install --claude-code writes three hooks 
 .mcp.json:
 
   PreToolUse   (Write|Edit|MultiEdit)  refuses a write that breaks a rule, judged on the file as
-                                       the write would leave it
+                                       the write would leave it, or that pushes a module over
+                                       its budget of metrics
   SessionStart (no matcher)            tells the agent which rules govern the repository
   Stop         (no matcher)            reports what the turn's changes broke, without blocking
 
@@ -325,8 +326,10 @@ fn judge(
     };
     // A folder that misses a required file was missing it before this write: the write does
     // not break it, and refusing it would leave no order to create the folder's files in.
-    let (notes, findings): (Vec<&Finding>, Vec<&Finding>) =
-        (checked.findings.iter()).partition(|f| f.file != file && f.level == Level::Error);
+    // A budget is about a module, not the file, but this write is what pushes it over.
+    let budget = |f: &Finding| (rules.metrics.iter().flatten()).any(|rule| rule.id == f.rule);
+    let (notes, findings): (Vec<&Finding>, Vec<&Finding>) = (checked.findings.iter())
+        .partition(|f| f.file != file && f.level == Level::Error && !budget(f));
     let (errors, warnings): (Vec<&Finding>, Vec<&Finding>) =
         findings.into_iter().partition(|f| f.level == Level::Error);
     let mut said: Vec<String> = Vec::new();

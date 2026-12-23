@@ -19,8 +19,8 @@ pub fn usage() -> String {
 }
 
 const HELP: &str = "sugomi check runs every rule of sugomi.json, layers and conventions alike, \
-and prints their findings. With --file it checks one file (its imports, and the conventions of \
-the folders that hold it), with --stdin as the text on stdin, before it is written: what an \
+and prints their findings. With --file it checks one file (its imports, the conventions of the \
+folders that hold it, and the budgets its imports push a module over), with --stdin as the text on stdin, before it is written: what an \
 agent's pre-write hook asks.
 
   --file <path>  check this file only, from the root of the project
@@ -50,13 +50,23 @@ pub fn file(rules: &Rules, root: &Path, file: &str, text: Option<&str>) -> Resul
         findings: Vec::new(),
         unresolved: Vec::new(),
     };
-    if let Some(layers) = &rules.layers {
-        let planted: Vec<(String, String)> = text
-            .map(|text| (file.to_string(), text.to_string()))
-            .into_iter()
-            .collect();
-        let graph = Graph::load_with(root, &planted);
-        let findings = layers::check::check(&graph, layers)?;
+    let planted: Vec<(String, String)> = text
+        .map(|text| (file.to_string(), text.to_string()))
+        .into_iter()
+        .collect();
+    let graph = (rules.layers.is_some() || rules.metrics.is_some())
+        .then(|| Graph::load_with(root, &planted));
+    if let (Some(budgets), Some(graph)) = (&rules.metrics, &graph) {
+        // The coupling the file adds: the write against the project as it is, or the file on
+        // disk against the project as it would be without the file's imports.
+        let before = match text {
+            Some(_) => Graph::load(root),
+            None => Graph::load_with(root, &[(file.to_string(), String::new())]),
+        };
+        (checked.findings).extend(crate::metrics::grown(&before, graph, budgets));
+    }
+    if let (Some(layers), Some(graph)) = (&rules.layers, &graph) {
+        let findings = layers::check::check(graph, layers)?;
         checked
             .findings
             .extend(findings.into_iter().filter(|f| f.file == file));
