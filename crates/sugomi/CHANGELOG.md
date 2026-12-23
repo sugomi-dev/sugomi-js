@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.14.0](https://github.com/sugomi-dev/sugomi-js/compare/sugomi-v0.13.2...sugomi-v0.14.0) (2026-12-23)
+
+
+### Features
+
+* **baseline:** --ratchet fails when the baseline accepts a finding it did not at a git ref ([#173](https://github.com/sugomi-dev/sugomi-js/issues/173)) ([89b38bb](https://github.com/sugomi-dev/sugomi-js/commit/89b38bb789475cf5e7e80569e4814ae8db4c2aa6))
+* **check:** --watch checks again at each change, telling what it finds anew and no longer finds ([#174](https://github.com/sugomi-dev/sugomi-js/issues/174)) ([1698b41](https://github.com/sugomi-dev/sugomi-js/commit/1698b4116a9437c65d908b7e991688284876073e))
+* **diff:** an action that posts what a pull request changed in the module graph as one comment ([#178](https://github.com/sugomi-dev/sugomi-js/issues/178)) ([bf0f8a2](https://github.com/sugomi-dev/sugomi-js/commit/bf0f8a2ec4c12fb0f4b6e6f2adbeda0e6c1c63e6))
+* **hooks:** sugomi hooks install --gemini, --codex and --cursor, with the hook each harness runs ([#168](https://github.com/sugomi-dev/sugomi-js/issues/168)) ([02dc10c](https://github.com/sugomi-dev/sugomi-js/commit/02dc10c7f81dff69c4be34f6851a3a34c0ee0889))
+* **hook:** the pre-write hook refuses a write that pushes a module over its budget ([#180](https://github.com/sugomi-dev/sugomi-js/issues/180)) ([4a36124](https://github.com/sugomi-dev/sugomi-js/commit/4a36124249aa48941da5a78dbcc1a7e0eb2f8cea))
+* **layers:** a folder of from written &lt;name&gt; captures it for to, exceptTo and only ([#158](https://github.com/sugomi-dev/sugomi-js/issues/158)) ([e190ab4](https://github.com/sugomi-dev/sugomi-js/commit/e190ab4386822775efcf9f12c18099532fa03dfd))
+* **layers:** a forbid rule may count only dynamic or static imports, or those that resolve to nothing ([#164](https://github.com/sugomi-dev/sugomi-js/issues/164)) ([27fe948](https://github.com/sugomi-dev/sugomi-js/commit/27fe9488672d666b03398a6128befb085708b2e6))
+* **layers:** cycles take viaOnly and viaNot, the files a reported loop may and may not pass through ([#163](https://github.com/sugomi-dev/sugomi-js/issues/163)) ([9e16fb4](https://github.com/sugomi-dev/sugomi-js/commit/9e16fb4642fd53c2eee21f6795f7f1578030b137))
+* **layers:** owners keeps a file from importing one that another team owns in CODEOWNERS ([#172](https://github.com/sugomi-dev/sugomi-js/issues/172)) ([858213a](https://github.com/sugomi-dev/sugomi-js/commit/858213ad8449e6c8f9bba90a0553d83795583d2b))
+* **layers:** publicApi lets files outside a module import only its entry files ([#166](https://github.com/sugomi-dev/sugomi-js/issues/166)) ([ba80b55](https://github.com/sugomi-dev/sugomi-js/commit/ba80b557e1a8b8ed083b2fb1c57500ac1e55fbb7))
+* **layers:** tags and tagRules say what the files of a tag may import, by the tags of the imported file ([#169](https://github.com/sugomi-dev/sugomi-js/issues/169)) ([2d7dac6](https://github.com/sugomi-dev/sugomi-js/commit/2d7dac6469c6af47fa21310aa6e2f2fbb4277402))
+* **licenses:** sugomi licenses finds the dependencies whose license the project forbids or does not allow ([#161](https://github.com/sugomi-dev/sugomi-js/issues/161)) ([8632fde](https://github.com/sugomi-dev/sugomi-js/commit/8632fdecc70ac9e36f8ce840ef27add8bc5cd843))
+* **map:** draw a focus, what reaches a file, and graphviz dot ([#160](https://github.com/sugomi-dev/sugomi-js/issues/160)) ([ae7e407](https://github.com/sugomi-dev/sugomi-js/commit/ae7e407d614739fdaa9fbd5196e515d342e6b8d7))
+* **map:** html is one page to explore the graph, its cycles and what the layers find ([#171](https://github.com/sugomi-dev/sugomi-js/issues/171)) ([45333fc](https://github.com/sugomi-dev/sugomi-js/commit/45333fc9fb53db46b7653f26e61b85583204181c))
+* **map:** the html page draws the graph with mermaid, with numbers, a details panel, zoom and themes ([#177](https://github.com/sugomi-dev/sugomi-js/issues/177)) ([fc7161a](https://github.com/sugomi-dev/sugomi-js/commit/fc7161af131ab959bd95b0f401f8342fe16a8253))
+* **metrics:** budgets cap the coupling of a module, and a module over its budget is a finding ([#167](https://github.com/sugomi-dev/sugomi-js/issues/167)) ([b1d1371](https://github.com/sugomi-dev/sugomi-js/commit/b1d137161b74a65148540e59146b162ef2d07396))
+* sugomi diff says what a branch changed in the module graph since a git ref ([#175](https://github.com/sugomi-dev/sugomi-js/issues/175)) ([0daa0d6](https://github.com/sugomi-dev/sugomi-js/commit/0daa0d6c2aea8859da7f305310a51c042d66ec29))
+* sugomi hotspots ranks the files by their commits times their complexity ([#170](https://github.com/sugomi-dev/sugomi-js/issues/170)) ([9e98eb2](https://github.com/sugomi-dev/sugomi-js/commit/9e98eb2c00d42e02f98a8f271c4582a7068f8744))
+* sugomi metrics reports the coupling and instability of each module ([#159](https://github.com/sugomi-dev/sugomi-js/issues/159)) ([fb44015](https://github.com/sugomi-dev/sugomi-js/commit/fb440152134327737a2374f1dca54bc15be25a47))
+* the map tool of mcp takes focus, reaches and format, and licenses reads every workspace ([#165](https://github.com/sugomi-dev/sugomi-js/issues/165)) ([f1d5284](https://github.com/sugomi-dev/sugomi-js/commit/f1d5284e10b6330774799aa4cab9ac24b2d18aa4))
+
+
+### Bug Fixes
+
+* **hooks:** a hotspot touched by one commit says 1 commit ([#176](https://github.com/sugomi-dev/sugomi-js/issues/176)) ([876ca1f](https://github.com/sugomi-dev/sugomi-js/commit/876ca1f0d870a7908b479b03efdb3f43508b7236))
+* **map:** mark only the import a finding blames when two imports share a line ([#179](https://github.com/sugomi-dev/sugomi-js/issues/179)) ([0fa4afa](https://github.com/sugomi-dev/sugomi-js/commit/0fa4afa181b7bccebfa79dd2da79ab5b68f23c8f))
+
 ## [0.13.2](https://github.com/sugomi-dev/sugomi-js/compare/sugomi-v0.13.1...sugomi-v0.13.2) (2026-12-22)
 
 
