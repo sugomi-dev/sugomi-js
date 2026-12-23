@@ -334,23 +334,73 @@ fn reaching(layers: &Layers, graph: &Graph) -> Vec<Finding> {
             .keys()
             .filter(|file| any(&rule.from, file) && !any(&rule.except_from, file))
             .filter(|file| rule.when.holds(&graph.modules[file.as_str()].directives));
-        // A chain ends at the first file it may not reach: past it, the import to blame is that
-        // file's own, and a direct import of it is forbid's finding, not this one.
+        // The files a start may not reach depend only on what its path captures: the starts that
+        // capture the same share them, and the files that lead to none of them.
+        let mut by_capture: BTreeMap<_, Vec<&String>> = BTreeMap::new();
         for file in starts {
-            let captured = captured(&rule.from, file);
+            by_capture
+                .entry(captured(&rule.from, file))
+                .or_default()
+                .push(file);
+        }
+        for (captured, starts) in by_capture {
             let forbidden = |target: &str| {
                 any_as(&rule.to, &captured, target) && !any_as(&rule.except_to, &captured, target)
             };
-            for (target, chain) in chains(&edges, file, &forbidden) {
-                if chain.len() > 2 && forbidden(&target) {
-                    let line = graph.modules[file].lines[&chain[1]];
-                    let message = format!("reaches {target}: {}", chain.join(" → "));
-                    findings.push(finding(&rule.rule, file, line, &chain[1], message));
+            let edges = leading(&edges, &forbidden);
+            // A chain ends at the first file it may not reach: past it, the import to blame is
+            // that file's own, and a direct import of it is forbid's finding, not this one.
+            for file in starts {
+                for (target, chain) in chains(&edges, file, &forbidden) {
+                    if chain.len() > 2 && forbidden(&target) {
+                        let line = graph.modules[file].lines[&chain[1]];
+                        let message = format!("reaches {target}: {}", chain.join(" → "));
+                        findings.push(finding(&rule.rule, file, line, &chain[1], message));
+                    }
                 }
             }
         }
     }
     findings
+}
+
+/// `edges` with only the imports that may begin a chain to a `forbidden` file: of one, or of a
+/// file that reaches one through files that are not. A chain through any other file finds
+/// nothing, so the shortest chains to the forbidden files stay the same, and are found without
+/// walking the rest of the graph from every start.
+fn leading(
+    edges: &BTreeMap<String, BTreeSet<String>>,
+    forbidden: &dyn Fn(&str) -> bool,
+) -> BTreeMap<String, BTreeSet<String>> {
+    let mut back: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for (file, targets) in edges {
+        for target in targets {
+            back.entry(target).or_default().push(file);
+        }
+    }
+    let banned: BTreeSet<&str> = back
+        .keys()
+        .copied()
+        .filter(|file| forbidden(file))
+        .collect();
+    let mut leads: BTreeSet<&str> = BTreeSet::new();
+    let mut queue: VecDeque<&str> = banned.iter().copied().collect();
+    while let Some(file) = queue.pop_front() {
+        for &importer in &back[file] {
+            if !banned.contains(importer) && leads.insert(importer) && back.contains_key(importer) {
+                queue.push_back(importer);
+            }
+        }
+    }
+    edges
+        .iter()
+        .map(|(file, targets)| {
+            let kept = targets.iter().filter(|target| {
+                banned.contains(target.as_str()) || leads.contains(target.as_str())
+            });
+            (file.clone(), kept.cloned().collect())
+        })
+        .collect()
 }
 
 /// The files of a rule of `cycles` that sit on an import loop, each with the shortest loop
@@ -567,4 +617,51 @@ pub fn layer<'a>(layers: &'a Layers, file: &str) -> Option<(usize, &'a str)> {
         .filter(|(_, layer)| layer.holds(file))
         .max_by_key(|(_, layer)| layer.text.len())
         .map(|(level, layer)| (level, layer.text.as_str()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn graph(edges: &[(&str, &[&str])]) -> BTreeMap<String, BTreeSet<String>> {
+        let targets = |to: &[&str]| to.iter().map(|t| t.to_string()).collect();
+        edges
+            .iter()
+            .map(|(from, to)| (from.to_string(), targets(to)))
+            .collect()
+    }
+
+    #[test]
+    fn leading_keeps_only_the_imports_that_lead_to_a_forbidden_file() {
+        // a → b → x is a chain to the forbidden x, and a → c → d leads nowhere, so c loses
+        // nothing but a loses c. z → y → x leads back to x, so x keeps its import of z.
+        let edges = graph(&[
+            ("a", &["b", "c"]),
+            ("b", &["x"]),
+            ("c", &["d"]),
+            ("d", &[]),
+            ("x", &["z"]),
+            ("y", &["x"]),
+            ("z", &["y"]),
+        ]);
+        let forbidden = |file: &str| file == "x";
+        let kept = leading(&edges, &forbidden);
+        let expected = graph(&[
+            ("a", &["b"]),
+            ("b", &["x"]),
+            ("c", &[]),
+            ("d", &[]),
+            ("x", &["z"]),
+            ("y", &["x"]),
+            ("z", &["y"]),
+        ]);
+        assert_eq!(kept, expected);
+        // The chains to the forbidden files, the only ones reaching reports, stay the same.
+        let to_forbidden = |edges| {
+            let mut chains = chains(edges, "a", &forbidden);
+            chains.retain(|target, _| forbidden(target));
+            chains
+        };
+        assert_eq!(to_forbidden(&kept), to_forbidden(&edges));
+    }
 }
