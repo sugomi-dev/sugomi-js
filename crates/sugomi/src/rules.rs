@@ -225,6 +225,7 @@ impl Rules {
                             .into(),
                     ),
                     decision: None,
+                    import: None,
                 });
             }
         }

@@ -87,6 +87,7 @@ mod tests {
             message: "m".into(),
             why: None,
             decision: None,
+            import: None,
         };
         let findings = vec![
             finding("a.ts", Some(2)),

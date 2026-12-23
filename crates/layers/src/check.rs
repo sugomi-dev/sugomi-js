@@ -44,16 +44,22 @@ pub fn check(graph: &Graph, layers: &Layers) -> Result<Vec<Finding>, String> {
             };
             let broken = forbidding(layers, Some(&module.directives), file, target, import);
             for rule in &broken {
-                findings.push(finding(rule, file, line, format!("imports {target}")));
+                findings.push(finding(
+                    rule,
+                    file,
+                    line,
+                    target,
+                    format!("imports {target}"),
+                ));
             }
             for (rule, message) in public_api(layers, file, target, type_only) {
-                findings.push(finding(rule, file, line, message));
+                findings.push(finding(rule, file, line, target, message));
             }
             for (rule, message) in tagged(layers, file, target, type_only) {
-                findings.push(finding(rule, file, line, message));
+                findings.push(finding(rule, file, line, target, message));
             }
             if let Some((rule, message)) = owned(layers, file, target, type_only) {
-                findings.push(finding(rule, file, line, message));
+                findings.push(finding(rule, file, line, target, message));
             }
             if broken.is_empty()
                 && let Some(message) = order(layers, file, target)
@@ -66,6 +72,7 @@ pub fn check(graph: &Graph, layers: &Layers) -> Result<Vec<Finding>, String> {
                     message,
                     why: None,
                     decision: None,
+                    import: Some(target.clone()),
                 });
             }
         }
@@ -75,7 +82,13 @@ pub fn check(graph: &Graph, layers: &Layers) -> Result<Vec<Finding>, String> {
                 dynamic: module.dynamic.contains(package),
             };
             for rule in packages_forbidding(layers, graph, file, package, import) {
-                findings.push(finding(rule, file, line, format!("imports {package}")));
+                findings.push(finding(
+                    rule,
+                    file,
+                    line,
+                    package,
+                    format!("imports {package}"),
+                ));
             }
         }
         for (specifier, &line) in &module.unresolved {
@@ -85,7 +98,7 @@ pub fn check(graph: &Graph, layers: &Layers) -> Result<Vec<Finding>, String> {
                 .filter(|r| r.when.holds(&module.directives));
             for rule in rules {
                 let message = format!("imports {specifier}, which resolves to no file");
-                findings.push(finding(&rule.rule, file, line, message));
+                findings.push(finding(&rule.rule, file, line, specifier, message));
             }
         }
         findings.extend(allowing(layers, graph, file));
@@ -96,7 +109,7 @@ pub fn check(graph: &Graph, layers: &Layers) -> Result<Vec<Finding>, String> {
     Ok(findings)
 }
 
-fn finding(rule: &Rule, file: &str, line: u32, message: String) -> Finding {
+fn finding(rule: &Rule, file: &str, line: u32, import: &str, message: String) -> Finding {
     Finding {
         rule: rule.id.clone(),
         level: rule.level,
@@ -105,6 +118,7 @@ fn finding(rule: &Rule, file: &str, line: u32, message: String) -> Finding {
         message,
         why: rule.why.clone(),
         decision: rule.decision.clone(),
+        import: Some(import.to_string()),
     }
 }
 
@@ -243,7 +257,13 @@ fn allowing(layers: &Layers, graph: &Graph, file: &str) -> Vec<Finding> {
                 && !any_as(&rule.only, &captured, target)
             {
                 let message = format!("imports {target}, which allow.only leaves out");
-                findings.push(finding(&rule.rule, file, module.lines[target], message));
+                findings.push(finding(
+                    &rule.rule,
+                    file,
+                    module.lines[target],
+                    target,
+                    message,
+                ));
             }
         }
         let Some(packages) = &rule.packages else {
@@ -252,7 +272,7 @@ fn allowing(layers: &Layers, graph: &Graph, file: &str) -> Vec<Finding> {
         for (package, &(line, type_only)) in &module.package_imports {
             if (rule.include_type_only || !type_only) && !any(packages, package) {
                 let message = format!("imports {package}, which allow.packages leaves out");
-                findings.push(finding(&rule.rule, file, line, message));
+                findings.push(finding(&rule.rule, file, line, package, message));
             }
         }
     }
@@ -325,7 +345,7 @@ fn reaching(layers: &Layers, graph: &Graph) -> Vec<Finding> {
                 if chain.len() > 2 && forbidden(&target) {
                     let line = graph.modules[file].lines[&chain[1]];
                     let message = format!("reaches {target}: {}", chain.join(" → "));
-                    findings.push(finding(&rule.rule, file, line, message));
+                    findings.push(finding(&rule.rule, file, line, &chain[1], message));
                 }
             }
         }
@@ -364,7 +384,7 @@ fn cycles(layers: &Layers, graph: &Graph) -> Vec<Finding> {
             if let Some(chain) = shortest {
                 let line = graph.modules[file].lines[&chain[1]];
                 let message = format!("sits on an import loop: {}", chain.join(" → "));
-                findings.push(finding(&rule.rule, file, line, message));
+                findings.push(finding(&rule.rule, file, line, &chain[1], message));
             }
         }
     }

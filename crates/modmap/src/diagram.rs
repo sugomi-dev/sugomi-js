@@ -21,12 +21,15 @@ pub fn diagram(
     findings: &[Finding],
     prefix: &str,
 ) -> Result<String, String> {
-    // The rules each import breaks, by the file that makes it and its line.
-    let mut blamed: BTreeMap<(&str, u32), BTreeSet<&str>> = BTreeMap::new();
+    // The rules each import breaks, by the file that makes it and the file it names: a line
+    // can hold more than one import.
+    let mut blamed: BTreeMap<(&str, &str), BTreeSet<&str>> = BTreeMap::new();
     for finding in findings {
-        if let (Some(file), Some(line)) = (finding.file.strip_prefix(prefix), finding.line) {
+        let file = finding.file.strip_prefix(prefix);
+        let import = (finding.import.as_deref()).and_then(|import| import.strip_prefix(prefix));
+        if let (Some(file), Some(import)) = (file, import) {
             blamed
-                .entry((file, line))
+                .entry((file, import))
                 .or_default()
                 .insert(&finding.rule);
         }
@@ -63,7 +66,6 @@ pub fn diagram(
         let module = &graph.modules[*file];
         let targets = runtime.entry(file).or_default();
         for (target, &type_only) in &module.imports {
-            let line = module.lines.get(target).copied();
             let Some(target) = files.get(target.as_str()) else {
                 continue;
             };
@@ -72,10 +74,7 @@ pub fn diagram(
             }
             let (from, to) = (node(file), node(target));
             if from != to {
-                let broken = line
-                    .and_then(|line| blamed.get(&(*file, line)))
-                    .into_iter()
-                    .flatten();
+                let broken = blamed.get(&(*file, *target)).into_iter().flatten();
                 rules
                     .entry((from.clone(), to.clone()))
                     .or_default()

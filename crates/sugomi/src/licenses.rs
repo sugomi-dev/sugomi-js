@@ -256,6 +256,7 @@ fn check(config: &Config, dependencies: &[Dependency]) -> Result<Vec<Finding>, S
             message,
             why: None,
             decision: None,
+            import: None,
         };
         let Some((version, license)) = &dependency.installed else {
             let message =

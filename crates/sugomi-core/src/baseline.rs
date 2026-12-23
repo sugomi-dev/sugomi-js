@@ -111,6 +111,7 @@ mod tests {
             message: message.into(),
             why: None,
             decision: None,
+            import: None,
         }
     }
 

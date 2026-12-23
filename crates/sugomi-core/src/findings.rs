@@ -41,6 +41,10 @@ pub struct Finding {
     /// The decision the rule keeps.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decision: Option<String>,
+    /// The import it blames, the file or package it names, when it blames one: the line alone
+    /// can hold more than one import.
+    #[serde(skip)]
+    pub import: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -312,6 +316,7 @@ mod tests {
             message: format!("breaks {rule}"),
             why: (rule != "plain").then(|| format!("{rule} matters")),
             decision: (rule == "kept").then(|| "ADR-1".into()),
+            import: None,
         }
     }
 

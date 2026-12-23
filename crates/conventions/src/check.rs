@@ -171,6 +171,7 @@ impl Report<'_> {
             message,
             why: self.rule.why.clone(),
             decision: self.rule.decision.clone(),
+            import: None,
         });
     }
 }

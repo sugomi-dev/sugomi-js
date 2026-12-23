@@ -546,6 +546,44 @@ fn html_is_one_page_with_the_graph_its_cycles_and_the_imports_the_layers_forbid(
 }
 
 #[test]
+fn html_marks_only_the_import_a_finding_blames_when_two_share_a_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |path: &str, text: &str| {
+        let path = dir.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write(
+        "sugomi.json",
+        r#"{ "layers": { "forbid": [{ "id": "pure", "from": "src/domain", "to": "src/service" }] } }"#,
+    );
+    write("src/domain/d.ts", "import '../service/s'; import './t';");
+    write("src/domain/t.ts", "export const t = 1;");
+    write("src/service/s.ts", "export const s = 1;");
+
+    let (data, _) = page(
+        dir.path(),
+        &["--print", "src", "--files", "--format", "html"],
+    );
+    let name = |id: &serde_json::Value| {
+        let nodes = data["nodes"].as_array().unwrap();
+        let node = nodes.iter().find(|node| &node["id"] == id).unwrap();
+        node["name"].as_str().unwrap().to_string()
+    };
+    let edges: Vec<String> = (data["edges"].as_array().unwrap().iter())
+        .map(|edge| {
+            format!(
+                "{} -> {} {}",
+                name(&edge["from"]),
+                name(&edge["to"]),
+                edge["rules"]
+            )
+        })
+        .collect();
+    assert_eq!(edges, ["d.ts -> t.ts []", r#"d.ts -> s.ts ["pure"]"#]);
+}
+
+#[test]
 fn html_without_layers_has_no_findings_and_a_broken_layers_section_is_an_error() {
     let (data, _) = page(&fixture("esm-typescript"), &["--print", "--format", "html"]);
     assert_eq!(data["findings"], serde_json::json!([]));

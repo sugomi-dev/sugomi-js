@@ -161,6 +161,7 @@ pub fn check(graph: &Graph, budgets: &[Rule]) -> Vec<Finding> {
                     message,
                     why: rule.why.clone(),
                     decision: rule.decision.clone(),
+                    import: None,
                 });
             }
         }
