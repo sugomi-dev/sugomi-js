@@ -1,83 +1,77 @@
-# Contribuindo
+# Contributing
 
-O prunr é construído com **TDD e 100% de cobertura de testes**. As regras completas (TDD,
-cobertura, plugins, commits) estão em [`CLAUDE.md`](CLAUDE.md), e o que vem depois no
-[roadmap](docs/roadmap/).
+sugomi-js is built with **TDD and 100% test coverage**. The full rules (TDD, coverage, plugins, commits) are in
+[`CLAUDE.md`](CLAUDE.md), and what comes next is in the [roadmap](docs/roadmap/). Both are in Portuguese. If that is in your way,
+open an issue in English and we will help you find what you need.
 
-## Ambiente
+## Environment
 
 ```sh
-mise install                    # Rust, cargo-llvm-cov e committed nas versões do projeto
+mise install                    # Rust, cargo-llvm-cov and committed, in the versions of the project
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo llvm-cov --workspace --fail-under-lines 100 --fail-under-functions 100
 ```
 
-## Estrutura
+## Structure
 
-- `crates/prunr/src/`: `config` (sugomi.json), `facts` (o que um arquivo exige, importa e exporta),
-  `scripts` (o que os `scripts` do `package.json` rodam), `workspaces` (os pacotes de um monorepo), `plugins` (o que cada
-  ferramenta, como Jest e Next.js, carrega por convenção ou configuração), `project` (o grafo),
-  `checks`, `fix`, `report` e `cli`.
-- `crates/prunr/tests/fixtures/<caso>/`: um mini projeto por comportamento, rodado por
+`prunr`, `modmap` and `envdrift` are the names these tools had when each was a package. Today they are libraries, and the commands of `sugomi` run them.
+
+- `crates/prunr/src/`: `config` (sugomi.json), `facts` (what a file requires, imports and exports),
+  `scripts` (what the `scripts` of `package.json` run), `workspaces` (the packages of a monorepo), `plugins` (what each
+  tool, such as Jest and Next.js, loads by convention or configuration), `project` (the graph),
+  `checks`, `fix`, `report` and `cli`.
+- `crates/prunr/tests/fixtures/<case>/`: one small project for each behavior, run by
   `crates/prunr/tests/check.rs`.
-- `crates/sugomi-core/`: o núcleo que as ferramentas do sugomi-js compartilham: `source` (quais
-  arquivos são fontes), `walk` (os arquivos do projeto), `parse` (o parse com oxc), `resolve` (para
-  onde aponta um `require` ou `import`), `imports` (os módulos que um fonte importa), `graph` (o
-  grafo de módulos de um projeto), `cycles` (os ciclos de um grafo), `workspaces` (os pacotes de
-  um monorepo) e `edit` (edições no texto de um fonte).
-- `crates/envdrift/`: o envdrift, com as fixtures dele em `tests/fixtures/`; a Action fica em
+- `crates/sugomi-core/`: the core the tools share: `source` (which files are sources), `walk` (the files of the project),
+  `parse` (parsing with oxc), `resolve` (where a `require` or `import` points to), `imports` (the modules a source imports),
+  `graph` (the module graph of a project), `cycles` (the cycles of a graph), `workspaces` (the packages of a monorepo) and
+  `edit` (edits in the text of a source).
+- `crates/envdrift/`: envdrift, with its fixtures in `tests/fixtures/`. Its Action is in
   `envdrift/action.yml` (`uses: sugomi-dev/sugomi-js/envdrift@v0`).
-- `crates/modmap/`: o modmap, com as fixtures dele em `tests/fixtures/`; a Action fica em
-  `modmap/action.yml` (`uses: sugomi-dev/sugomi-js/modmap@v0`). Depois de mudar o desenho, rode
-  `cargo run -p sugomi -- map README.md` em `crates/modmap` para redesenhar o exemplo do README.
-- `diff/action.yml`: a Action do `sugomi diff` (`uses: sugomi-dev/sugomi-js/diff@v0`), que comenta
-  o relatório no pull request; o teste dela em `.github/workflows/action.yml` troca o `gh` por um
-  substituto que só registra o que lhe pedem.
-- `crates/sugomi/`: o binário único, o único publicado: `sugomi dead` (o prunr), `sugomi map`
-  (o modmap), `sugomi env` (o envdrift) e `sugomi affected` (`src/affected/`, os arquivos e testes
-  que uma mudança alcança pelos imports). As outras ferramentas são bibliotecas que ele chama
-  (`<ferramenta>::cli::run`). Uma ferramenta nova é um comando dele, sem pacote npm próprio.
-- `npm/`: o pacote `sugomi`, o launcher que executa o binário da plataforma e o script que
-  publica tudo.
-- `assets/brand/`: o logo, gerado por `generate.py`.
+- `crates/modmap/`: modmap, with its fixtures in `tests/fixtures/`. Its Action is in
+  `modmap/action.yml` (`uses: sugomi-dev/sugomi-js/modmap@v0`). After changing the drawing, run
+  `cargo run -p sugomi -- map README.md` in `crates/modmap` to draw the example of the README again.
+- `diff/action.yml`: the Action of `sugomi diff` (`uses: sugomi-dev/sugomi-js/diff@v0`), which comments the report on the pull
+  request. Its test, in `.github/workflows/action.yml`, replaces `gh` with a stand-in that only records what it is asked.
+- `crates/sugomi/`: the single binary, the only one published: `sugomi dead` (prunr), `sugomi map` (modmap),
+  `sugomi env` (envdrift) and `sugomi affected` (`src/affected/`, the files and tests a change reaches through imports). The other
+  tools are libraries it calls (`<tool>::cli::run`). A new tool is a command of it, without an npm package of its own.
+- `npm/`: the `sugomi` package, the launcher that runs the binary of the platform, and the script that publishes everything.
+- `assets/brand/`: the logo, generated by `generate.py`.
 
 ## Pull requests
 
-Commits e títulos de PR em inglês, seguindo Conventional Commits. Todo PR passa pela esteira
-inteira: testes nos três sistemas, cobertura de 100%, os 5 builds, a checagem de binário estático
-e o `npm pack` de cada pacote. A `main` só aceita PRs com tudo verde, por squash merge.
+Commits and titles of pull requests are in English and follow Conventional Commits. Every pull request goes through the whole
+pipeline: tests on the three systems, 100% coverage, the 5 builds, the check for a static binary, and the `npm pack` of each
+package. `main` only takes pull requests with everything green, by squash merge.
 
 ## Releases
 
-O [release-please](https://github.com/googleapis/release-please) mantém um PR de release aberto
-para o sugomi, o único pacote dele, na raiz do repositório: um `feat` ou `fix` em qualquer crate
-entra na próxima versão e no `crates/sugomi/CHANGELOG.md`. As tags são `sugomi-v0.x.y` (a versão
-continua a do prunr, para a extensão do VS Code seguir subindo). Ao fazer merge dele, o workflow
-`release`:
+[release-please](https://github.com/googleapis/release-please) keeps a release pull request open for sugomi, its only package, at
+the root of the repository: a `feat` or `fix` in any crate goes into the next version and into `crates/sugomi/CHANGELOG.md`. The tags are
+`sugomi-v0.x.y` (the version continues the one of prunr, so that the one of the VS Code extension keeps going up). When it is merged, the
+`release` workflow:
 
-1. compila os 5 binários do sugomi e confere que os de Linux rodam em Alpine e Debian 11;
-2. anexa os binários e os `.sha256` ao release no GitHub;
-3. publica no npm, com *trusted publishing* (OIDC, sem token), `@sugomi-js/sugomi-<plataforma>` e
-   `sugomi`, este com o `schema.json` do `sugomi.json`;
-4. instala do npm o pacote lançado em Linux, macOS e Windows e roda `npx sugomi --version`;
-5. publica a extensão do VS Code com a mesma versão;
-6. move a tag `v0` para o release, que é a versão das Actions (`sugomi dead`, `env` e `map`).
+1. builds the 5 binaries of sugomi and checks that the Linux ones run on Alpine and Debian 11;
+2. attaches the binaries and their `.sha256` to the release on GitHub;
+3. publishes to npm, with *trusted publishing* (OIDC, no token), `@sugomi-js/sugomi-<platform>` and
+   `sugomi`, the latter with the `schema.json` of `sugomi.json`;
+4. installs the released package from npm on Linux, macOS and Windows, and runs `npx sugomi --version`;
+5. publishes the VS Code extension with the same version;
+6. moves the `v0` tag to the release, which is the version of the Actions (`sugomi dead`, `env` and `map`).
 
-Os pacotes antigos (`@prunr/prunr`, `@sugomi-js/prunr`, `@sugomi-js/envdrift`,
-`@sugomi-js/modmap` e os de plataforma deles) não são mais publicados: ficam como `deprecated`,
-apontando para o `sugomi`.
+The old packages (`@prunr/prunr`, `@sugomi-js/prunr`, `@sugomi-js/envdrift`, `@sugomi-js/modmap` and the ones of their platforms) are no
+longer published: they stay as `deprecated`, pointing to `sugomi`.
 
-### Um pacote npm novo
+### A new npm package
 
-O npm só aceita configurar *trusted publishing* num pacote que já existe. Por isso, um pacote
-novo (por exemplo, o de uma plataforma nova) é criado uma vez, à mão, por um dono da org
-(`@sugomi-js`, ou o dono do `sugomi`), antes do release que o publica:
+npm only accepts *trusted publishing* for a package that already exists. So a new package (for example, the one of a new
+platform) is created once, by hand, by an owner of the organization (`@sugomi-js`, or the owner of `sugomi`), before the release that publishes it:
 
-1. Publicar um placeholder `0.0.0`: numa pasta vazia, um `package.json` com `name`,
-   `"version": "0.0.0"`, `license` e `repository`, e `npm publish --access public`.
-2. Esperar o npm processar o pacote novo (`npm view <pacote>@0.0.0` responde), o que leva alguns
-   minutos.
-3. Opcional: `npm deprecate <pacote>@0.0.0 "placeholder, install a real release"`.
-4. Ligar o pacote ao workflow de release:
-   `npm trust github <pacote> --file release.yml --repo sugomi-dev/sugomi-js --allow-publish --yes`.
+1. Publish a `0.0.0` placeholder: in an empty folder, a `package.json` with `name`, `"version": "0.0.0"`, `license` and
+   `repository`, and `npm publish --access public`.
+2. Wait for npm to process the new package (`npm view <package>@0.0.0` answers), which takes a few minutes.
+3. Optional: `npm deprecate <package>@0.0.0 "placeholder, install a real release"`.
+4. Connect the package to the release workflow:
+   `npm trust github <package> --file release.yml --repo sugomi-dev/sugomi-js --allow-publish --yes`.
