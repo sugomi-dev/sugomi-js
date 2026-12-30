@@ -3,7 +3,7 @@
 ## Objetivo
 
 Depois do [item 48](48-strict-and-knip-plugins.md), a [comparação com o
-Knip](../guide/prunr-vs-knip.md) ainda listava o relatório de exports em namespaces, e o guia de
+Knip](../../apps/site/docs/pt-br/dead/prunr-vs-knip.md) ainda listava o relatório de exports em namespaces, e o guia de
 migração tinha linhas "No equivalent" para as opções de plugin, o `entry` negado e o `--watch`.
 Este item fecha essas lacunas, diminui o modo conservador onde dá para provar o uso e corrige uma
 limitação que a documentação mantinha depois de os plugins a resolverem.
@@ -55,7 +55,7 @@ milissegundos.
 
 ### Documentação
 
-A seção "Limitações" dos [Achados](../guide/checks.md) ainda dizia que as dependências citadas
+A seção "Limitações" dos [Achados](../../apps/site/docs/pt-br/dead/checks.md) ainda dizia que as dependências citadas
 só nas configurações do ESLint ou do Babel saíam como `unused-dependency`, o que os plugins
 resolveram nos itens 29 e 48. Agora diz que isso vale para uma ferramenta que o prunr não
 conhece, e aponta as opções de plugin para a configuração fora do lugar de sempre.

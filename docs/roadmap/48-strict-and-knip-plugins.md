@@ -2,7 +2,7 @@
 
 ## Objetivo
 
-Fechar as duas lacunas que a [comparação com o Knip](../guide/prunr-vs-knip.md) ainda listava:
+Fechar as duas lacunas que a [comparação com o Knip](../../apps/site/docs/pt-br/dead/prunr-vs-knip.md) ainda listava:
 o modo estrito e os plugins. Depois deste item, o que o Knip tem a mais é o relatório de exports
 em namespaces e o que só aparece executando uma configuração.
 
@@ -11,7 +11,7 @@ em namespaces e o que só aparece executando uma configuração.
 ### `prunr check --strict`
 
 Como o `--strict` do Knip: implica o `--production` e checa cada pacote do repositório como ele
-fica instalado sozinho ([Monorepos](../guide/monorepos.md#modo-estrito)).
+fica instalado sozinho ([Monorepos](../../apps/site/docs/pt-br/dead/monorepos.md#modo-estrito)).
 
 - O código de produção de um pacote precisa que o próprio pacote declare o que importa; o que a
   raiz declara deixa de valer.
@@ -32,7 +32,7 @@ viraram casos da fixture `strict-mode`.
 ### Os plugins
 
 O Knip tem 223 plugins; o prunr tinha os de 62 deles. Os outros 161 entraram, em seis grupos, cada
-um com fixtures e a saída esperada ([Frameworks](../guide/frameworks.md)):
+um com fixtures e a saída esperada ([Frameworks](../../apps/site/docs/pt-br/dead/frameworks.md)):
 
 - wrappers de comando, executores de tarefas, CI e hooks de git: `env-cmd`, `dotenv`,
   `start-server-and-test`, `tsx --test`, `bun test`, wireit, moon, Taskfile, mise, pnpm e yarn,
@@ -53,7 +53,7 @@ um com fixtures e a saída esperada ([Frameworks](../guide/frameworks.md)):
   electron-vite, Starlight e as integrações do Astro.
 
 Alguns leem menos que no Knip, porque o resto só aparece executando a configuração ou pede um
-compilador (a lista está na [comparação](../guide/prunr-vs-knip.md#plugins)).
+compilador (a lista está na [comparação](../../apps/site/docs/pt-br/dead/prunr-vs-knip.md#plugins)).
 
 Os comandos dos workflows do GitHub, do Travis e do Railway passaram a ser lidos como scripts,
 o que revoga a decisão de não ler arquivos de CI (abaixo, em [README](README.md)).
