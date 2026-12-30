@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.14.3](https://github.com/sugomi-dev/sugomi-js/compare/sugomi-v0.14.2...sugomi-v0.14.3) (2026-12-30)
+
+
+### Bug Fixes
+
+* **dead:** a file a script runs by its path is an entry ([#190](https://github.com/sugomi-dev/sugomi-js/issues/190)) ([a2b4baf](https://github.com/sugomi-dev/sugomi-js/commit/a2b4baffb5498163fe1d30dc503b0a1ee5df713d))
+* **dead:** a file that declares types for a module is used ([#191](https://github.com/sugomi-dev/sugomi-js/issues/191)) ([23121cc](https://github.com/sugomi-dev/sugomi-js/commit/23121cc8858a887e908b2fd6acc24a8cd3431362))
+* **dead:** init translates Knip patterns and proposes examples and benchmarks ([#192](https://github.com/sugomi-dev/sugomi-js/issues/192)) ([78e4426](https://github.com/sugomi-dev/sugomi-js/commit/78e4426075572a4e4ab1198b7c9db25db3fd5a0a))
+* **dead:** the files a Vite build takes as input are entries ([#187](https://github.com/sugomi-dev/sugomi-js/issues/187)) ([800b870](https://github.com/sugomi-dev/sugomi-js/commit/800b870896d537538a715c5db65421bba931b5e9))
+* **dead:** the files a wildcard in exports reaches are public ([#188](https://github.com/sugomi-dev/sugomi-js/issues/188)) ([93840d5](https://github.com/sugomi-dev/sugomi-js/commit/93840d5b819eea263b312c0fab70de6a00b6aa40))
+* **dead:** the jsPlugins of an oxlint config are used ([#189](https://github.com/sugomi-dev/sugomi-js/issues/189)) ([a873bae](https://github.com/sugomi-dev/sugomi-js/commit/a873bae9bd86ee0f43925fd7b1c2db25d3c5851b))
+
 ## [0.14.2](https://github.com/sugomi-dev/sugomi-js/compare/sugomi-v0.14.1...sugomi-v0.14.2) (2026-12-30)
 
 
