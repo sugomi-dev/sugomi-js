@@ -288,7 +288,8 @@ Como no ESLint, com a configuração da ferramenta no projeto o pacote dela cont
 sem script que o rode, e os pacotes que a configuração nomeia também:
 
 - **Biome** (`@biomejs/biome`): `biome.json` ou `biome.jsonc`; os `extends` nomeiam pacotes.
-- **oxlint:** `.oxlintrc.json` ou `oxlint.config.ts`; o pacote conta como usado.
+- **oxlint:** `.oxlintrc.json` ou `oxlint.config.ts`; o pacote conta como usado, e os
+  `jsPlugins`, arquivos do projeto ou pacotes, também.
 - **Stryker** (`@stryker-mutator/core`): `stryker.config.*`, `stryker.conf.*` ou
   `.stryker.conf.*`; os `plugins` nomeiam pacotes.
 - **c8:** `.c8rc`, `.c8rc.json` ou a chave `c8` do `package.json`.

@@ -281,7 +281,8 @@ As with ESLint, with the tool's config in the project its package counts as used
 script that runs it, and so do the packages the config names:
 
 - **Biome** (`@biomejs/biome`): `biome.json` or `biome.jsonc`; the `extends` name packages.
-- **oxlint:** `.oxlintrc.json` or `oxlint.config.ts`; the package counts as used.
+- **oxlint:** `.oxlintrc.json` or `oxlint.config.ts`; the package counts as used, and so do the
+  `jsPlugins`, project files or packages.
 - **Stryker** (`@stryker-mutator/core`): `stryker.config.*`, `stryker.conf.*` or
   `.stryker.conf.*`; the `plugins` name packages.
 - **c8:** `.c8rc`, `.c8rc.json` or the `c8` key of `package.json`.
