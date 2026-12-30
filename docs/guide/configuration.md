@@ -81,7 +81,8 @@ erro, para que um erro de digitação não passe em silêncio.
 ### Os arquivos que eles rodam
 
 O arquivo que um script roda com `node`, `tsx`, `ts-node`, `bun`, `nodemon`, `babel-node`,
-`vite-node` ou `jiti` é uma entrada, sem listá-lo no `sugomi.json`:
+`vite-node` ou `jiti`, ou direto pelo caminho (`scripts/build.ts`, pela linha `#!` dele), é uma
+entrada, sem listá-lo no `sugomi.json`:
 
 ```json
 {
