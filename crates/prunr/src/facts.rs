@@ -1091,9 +1091,7 @@ impl<'a> Analyzer<'_, 'a> {
         self.declare(&path);
         match value {
             Expression::Identifier(ident) => self.export_reference(path, ident),
-            Expression::ClassExpression(class) => {
-                self.export_statics(&path, class, &BTreeSet::new())
-            }
+            Expression::ClassExpression(class) => self.export_statics(&path, class, None),
             _ => {}
         }
     }
@@ -1201,7 +1199,7 @@ impl<'a> Analyzer<'_, 'a> {
         match semantic.symbol_declaration(symbol).kind() {
             AstKind::Class(class) => {
                 self.export_decorators(&path, class);
-                self.export_statics(&path, class, &members);
+                self.export_statics(&path, class, Some(symbol));
             }
             AstKind::TSEnumDeclaration(enumeration) => {
                 self.export_enum_members(&path, enumeration, &members, whole)
@@ -1270,27 +1268,112 @@ impl<'a> Analyzer<'_, 'a> {
         }
     }
 
-    /// The static methods of an exported class; `called` are the ones the file calls itself.
-    fn export_statics(&mut self, path: &[String], class: &Class, called: &BTreeSet<String>) {
-        for element in &class.body.body {
-            if let ClassElement::MethodDefinition(method) = element
-                && method.r#static
-                && method.kind == MethodDefinitionKind::Method
-                && let Some(name) = method.key.static_name()
-            {
+    /// The static methods of an exported class; `symbol` is the name of the class in the file.
+    fn export_statics(&mut self, path: &[String], class: &Class, symbol: Option<SymbolId>) {
+        let methods: Vec<(String, Span)> = class
+            .body
+            .body
+            .iter()
+            .filter_map(|element| match element {
+                ClassElement::MethodDefinition(method)
+                    if method.r#static && method.kind == MethodDefinitionKind::Method =>
+                {
+                    let name = method.key.static_name()?;
+                    Some((name.display().to_string(), method.span))
+                }
+                _ => None,
+            })
+            .collect();
+        if !methods.is_empty() {
+            let called = self.statics_called(class, symbol);
+            for (name, span) in methods {
                 let mut member = path.to_vec();
-                let name = name.display().to_string();
-                let used = called.contains(&name);
+                let used = called.as_ref().is_none_or(|called| called.contains(&name));
                 member.push(name);
-                self.sites.entry(member.clone()).or_insert(method.span);
+                self.sites.entry(member.clone()).or_insert(span);
                 self.facts
                     .export_removals
                     .entry(member.clone())
-                    .or_insert(Removal::Statement(method.span));
+                    .or_insert(Removal::Statement(span));
                 self.exports.insert(member, used);
             }
         }
         self.export_methods(path, class);
+    }
+
+    /// The static members the file reads itself, through the name of the class or through `this`
+    /// in its body. None when any of them may be read.
+    fn statics_called(&self, class: &Class, symbol: Option<SymbolId>) -> Option<BTreeSet<String>> {
+        let nodes = self.semantic.nodes();
+        let mut references: Vec<NodeId> = symbol
+            .into_iter()
+            .flat_map(|symbol| self.semantic.symbol_references(symbol))
+            .map(|reference| reference.node_id())
+            .collect();
+        for node in nodes.iter() {
+            if matches!(node.kind(), AstKind::ThisExpression(this) if class.span.contains_inclusive(this.span))
+            {
+                references.extend(self.this_class(node.id(), class));
+            }
+        }
+        let mut called = BTreeSet::new();
+        for mut node in references {
+            while let AstKind::ParenthesizedExpression(_)
+            | AstKind::TSAsExpression(_)
+            | AstKind::TSNonNullExpression(_) = nodes.parent_kind(node)
+            {
+                node = nodes.parent_id(node);
+            }
+            let span = nodes.kind(node).span();
+            match nodes.parent_kind(node) {
+                AstKind::StaticMemberExpression(member) => {
+                    called.insert(member.property.name.to_string());
+                }
+                AstKind::ComputedMemberExpression(member) if member.object.span() == span => {
+                    called.insert(member.static_property_name()?.display().to_string());
+                }
+                // `const { m } = X`, and `class Y extends X`, whose `this` reaches them too.
+                AstKind::VariableDeclarator(_) | AstKind::Class(_) => return None,
+                _ => {}
+            }
+        }
+        Some(called)
+    }
+
+    /// The node that is `class` itself where its body says `this`: the `this` of a static
+    /// member, or `this.constructor` in the others. None in a class nested in it.
+    fn this_class(&self, this: NodeId, class: &Class) -> Option<NodeId> {
+        let nodes = self.semantic.nodes();
+        let mut is_static = None;
+        for kind in nodes.ancestor_kinds(this) {
+            match kind {
+                AstKind::MethodDefinition(method) => {
+                    is_static.get_or_insert(method.r#static);
+                }
+                AstKind::PropertyDefinition(property) => {
+                    is_static.get_or_insert(property.r#static);
+                }
+                AstKind::AccessorProperty(accessor) => {
+                    is_static.get_or_insert(accessor.r#static);
+                }
+                AstKind::StaticBlock(_) => {
+                    is_static.get_or_insert(true);
+                }
+                AstKind::Class(of) if is_static.is_some() => {
+                    if of.span != class.span {
+                        return None;
+                    }
+                    break;
+                }
+                _ => {}
+            }
+        }
+        if is_static? {
+            return Some(this);
+        }
+        matches!(nodes.parent_kind(this), AstKind::StaticMemberExpression(member)
+            if member.property.name == "constructor")
+        .then(|| nodes.parent_id(this))
     }
 
     /// The public methods of an exported class that only its own code defines: one that
@@ -1430,7 +1513,7 @@ impl<'a> Analyzer<'_, 'a> {
             ExportDefaultDeclarationKind::ClassDeclaration(class) => {
                 if class.id.is_none() {
                     self.export_decorators(&path, class);
-                    self.export_statics(&path, class, &BTreeSet::new());
+                    self.export_statics(&path, class, None);
                 }
                 class.id.as_ref()
             }
@@ -2118,6 +2201,60 @@ mod tests {
                 export(&["default", "n"], false),
             ]
         );
+    }
+
+    #[test]
+    fn a_static_method_called_through_this_is_used_internally() {
+        for (class, used) in [
+            // The class is `this` in its static methods, arrows and initializers included.
+            ("static m() {} static n() { this.m(); }", true),
+            ("static m() {} static n() { return () => this?.m(); }", true),
+            ("static m() {} static n() { (this as any)['m'](); }", true),
+            ("static m() {} static p = this.m();", true),
+            ("static m() {} static accessor p = this.m();", true),
+            ("static m() {} static { this.m(); }", true),
+            (
+                "static m() {} n() { (this.constructor as typeof X).m(); }",
+                true,
+            ),
+            // Read other than by a name, any method may be the one.
+            ("static m() {} static n(k) { this[k](); }", true),
+            ("static m() {} static n() { const { m } = this; }", true),
+            ("static m() {} n(k) { this.constructor[k](); }", true),
+            // These call no static method.
+            ("static m() {} static n() { return new this(); }", false),
+            ("static m() {} static n() { this.o(); }", false),
+            ("static m() {} n(k) { this.m(); this[k](); }", false),
+            (
+                "static m() {} static n() { return class { static o() { this.m(); } }; }",
+                false,
+            ),
+        ] {
+            let facts = facts_at("index.ts", &format!("export class X {{ {class} }}"));
+            assert!(
+                facts.exports.contains(&export(&["X", "m"], used)),
+                "{class}"
+            );
+        }
+        let facts = facts_at(
+            "index.ts",
+            "export default class { static m() {} static n() { this.m(); } }",
+        );
+        assert!(facts.exports.contains(&export(&["default", "m"], true)));
+    }
+
+    #[test]
+    fn a_static_method_its_file_may_reach_through_the_class_is_used_internally() {
+        for (code, used) in [
+            ("X['m']();", true),
+            ("X[key]();", true),
+            ("const { m } = X;", true),
+            ("class Y extends X { static n() { super.m(); } }", true),
+            ("new X();", false),
+        ] {
+            let facts = facts(&format!("export class X {{ static m() {{}} }} {code}"));
+            assert!(facts.exports.contains(&export(&["X", "m"], used)), "{code}");
+        }
     }
 
     #[test]

@@ -1427,6 +1427,18 @@ fn fix_leaves_what_it_cannot_remove_safely() {
 }
 
 #[test]
+fn fix_keeps_the_static_methods_the_class_calls_through_this() {
+    let dir = copy_tree("fix-static-this");
+    let run = run_in(dir.path(), &["fix"]);
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("report.ts")).unwrap(),
+        "export class Report {\n  static print() {\n    return this.header();\n  }\n\n  \
+         private static header() {\n    return \"Report\";\n  }\n\n}\n"
+    );
+}
+
+#[test]
 fn fix_without_a_config_is_an_error() {
     let run = prunr("missing-config", &["fix"]);
     assert_eq!(run.code, 2);
