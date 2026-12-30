@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.14.2](https://github.com/sugomi-dev/sugomi-js/compare/sugomi-v0.14.1...sugomi-v0.14.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* **dead:** a static method called through this is used ([#186](https://github.com/sugomi-dev/sugomi-js/issues/186)) ([baeaa84](https://github.com/sugomi-dev/sugomi-js/commit/baeaa84689ae70bd2206317694d256ef67a09733))
+
+
+### Documentation
+
+* the contributing guide in English ([#184](https://github.com/sugomi-dev/sugomi-js/issues/184)) ([646a026](https://github.com/sugomi-dev/sugomi-js/commit/646a0268d0ddd123cd38a675af07136431fb6472))
+
 ## [0.14.1](https://github.com/sugomi-dev/sugomi-js/compare/sugomi-v0.14.0...sugomi-v0.14.1) (2026-12-23)
 
 
