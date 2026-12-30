@@ -1,5 +1,5 @@
-//! Vite: the app starts at the module scripts of its HTML pages, and its configuration
-//! (`vite.config.*`) is tooling that loads Vite's plugins.
+//! Vite: the app starts at the module scripts of its HTML pages and at the files its build takes
+//! as input, and its configuration (`vite.config.*`) is tooling that loads Vite's plugins.
 
 use std::path::Path;
 
@@ -17,6 +17,8 @@ impl Plugin for Vite {
     fn contribute(&self, context: &Context, contribution: &mut Contribution) {
         let config = contribution
             .config_file(context.root, &["vite.config"])
+            .filter(|config| !config.is_null())
+            .or_else(|| returned_config(context.root, &contribution.configs))
             .unwrap_or_default();
         let vite_root = config["root"].as_str().unwrap_or_default();
         let vite_root = vite_root.trim_start_matches("./").trim_end_matches('/');
@@ -51,6 +53,23 @@ impl Plugin for Vite {
                 }
             }
             _ => {}
+        }
+        // The pages among the inputs are read below, with the others.
+        let build = &config["build"];
+        let inputs = [
+            &build["rollupOptions"]["input"],
+            &build["rolldownOptions"]["input"],
+            &build["lib"]["entry"],
+        ];
+        for input in inputs.into_iter().flat_map(super::tools::strings) {
+            // An input starts at the Vite root; one built from `__dirname`, at the configuration.
+            let from_root =
+                super::normalize(&Path::new(vite_root).join(input.trim_start_matches('/')));
+            let entry = super::source_file(context.root, &from_root)
+                .or_else(|| super::source_file(context.root, input));
+            contribution
+                .production
+                .extend(entry.map(|file| globset::escape(&file)));
         }
         let pages = ignore::WalkBuilder::new(context.root)
             .require_git(false)
@@ -99,6 +118,16 @@ pub(super) fn plugin_options(root: &Path, wanted: impl Fn(&str, &str) -> bool) -
     config(root)
         .map(|(name, source)| super::static_config::calls(&source, Path::new(&name), &wanted))
         .unwrap_or_default()
+}
+
+/// The configuration a function returns (`defineConfig(({ mode }) => ({ ... }))`), in the first
+/// of `configs` or in `vite.config.*`.
+fn returned_config(root: &Path, configs: &[String]) -> Option<Value> {
+    let (name, source) = match configs.first() {
+        Some(name) => (name.clone(), std::fs::read_to_string(root.join(name)).ok()?),
+        None => config(root)?,
+    };
+    super::static_config::returned_config(&source, Path::new(&name))
 }
 
 /// The name and source of the Vite configuration, if there is one.
@@ -238,6 +267,81 @@ mod tests {
         let dir = project(&[("vite.config.js", "export default { publicDir: false };")]);
         let found = setup(dir.path(), &declared(&["vite"]), &json!({}));
         assert_eq!(found.absolute_roots, strings(&[""]));
+    }
+
+    #[test]
+    fn the_files_the_build_takes_as_input_are_production_entries() {
+        let inputs = |config: &str| {
+            let dir = project(&[("vite.config.ts", config)]);
+            for file in [
+                "app/index.tsx",
+                "app/[id].ts",
+                "app/web/main.ts",
+                "lib/index.ts",
+            ] {
+                let path = dir.path().join(file);
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(path, "").unwrap();
+            }
+            setup(dir.path(), &declared(&["vite"]), &json!({})).production
+        };
+        for (config, expected) in [
+            (
+                r#"export default { build: { rollupOptions: { input: "./app/index.tsx" } } };"#,
+                &["app/index.tsx"][..],
+            ),
+            (
+                r#"export default { build: { rolldownOptions: { input: { a: "/app/index", b: "app/[id].ts" } } } };"#,
+                &["app/index.tsx", "app/[[]id[]].ts"],
+            ),
+            (
+                r#"export default { build: { lib: { entry: ["lib/index.ts"] } } };"#,
+                &["lib/index.ts"],
+            ),
+            // From the Vite root, or from the folder of the configuration.
+            (
+                r#"export default { root: "app", build: { rollupOptions: { input: ["web/main.ts", resolve(__dirname, "app/index.tsx")] } } };"#,
+                &["app/web/main.ts", "app/index.tsx"],
+            ),
+            // A page, a file that is not there and a value known only at runtime.
+            (
+                r#"export default { build: { rollupOptions: { input: ["index.html", "gone.ts", pick()] } } };"#,
+                &[],
+            ),
+            (
+                r#"export default defineConfig(({ mode }) => ({ build: { rollupOptions: { input: "app/index.tsx" } } }));"#,
+                &["app/index.tsx"],
+            ),
+            (
+                r#"export default () => { return defineConfig({ build: { rollupOptions: { input: "app/index.tsx" } } }); };"#,
+                &["app/index.tsx"],
+            ),
+        ] {
+            assert_eq!(inputs(config), strings(expected), "{config}");
+        }
+    }
+
+    #[test]
+    fn a_configuration_the_settings_name_can_be_a_function_too() {
+        let dir = project(&[
+            (
+                "web.config.ts",
+                r#"export default () => ({ build: { rollupOptions: { input: "main.ts" } } });"#,
+            ),
+            ("main.ts", ""),
+        ]);
+        let production = |name: &str| {
+            let settings = serde_json::from_value(json!({ "vite": { "config": [name] } })).unwrap();
+            let context = super::Context {
+                root: dir.path(),
+                declared: &declared(&["vite"]),
+                manifest: &json!({}),
+                files: &[],
+            };
+            super::super::contribution(&context, &settings).production
+        };
+        assert_eq!(production("web.config.ts"), strings(&["main.ts"]));
+        assert!(production("gone.config.ts").is_empty());
     }
 
     #[test]

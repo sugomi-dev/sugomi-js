@@ -106,6 +106,10 @@ in `sugomi.json`. A `src` that starts with `/` starts from the `root` of `vite.c
 relative one, from the page's folder. Scripts from another host and scripts without `src` are
 left out.
 
+The JS and TS files `vite.config.*` gives the build are production entries too:
+`build.rollupOptions.input`, `build.rolldownOptions.input` and `build.lib.entry`. The config can be
+an object or a function that returns it (`defineConfig(({ mode }) => ({ ... }))`).
+
 `vite.config.*` is tool code: the plugins it imports (`@vitejs/plugin-react`...) count as used
 development dependencies.
 
