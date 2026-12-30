@@ -1315,12 +1315,22 @@ impl Project {
     /// negated one (`!src/gen/**`) names. Each other one must name at least one project file.
     pub fn entries(&self, patterns: &[String]) -> Result<BTreeSet<FileId>, String> {
         let mut entries = BTreeSet::new();
+        let mut empty = Vec::new();
         for pattern in patterns.iter().filter(|p| !p.starts_with('!')) {
             let matched = self.entry(pattern)?;
             if matched.is_empty() {
-                return Err(format!("entry matches no source file: {pattern}"));
+                empty.push(pattern.as_str());
             }
             entries.extend(matched);
+        }
+        // All of them at once, to fix the configuration in one go.
+        match empty.as_slice() {
+            [] => {}
+            [pattern] => return Err(format!("entry matches no source file: {pattern}")),
+            patterns => {
+                let list = patterns.join("\n  ");
+                return Err(format!("entries match no source file:\n  {list}"));
+            }
         }
         self.without_negated(entries, patterns)
     }
@@ -2354,6 +2364,17 @@ mod tests {
                 Err(format!("entry matches no source file: {pattern}"))
             );
         }
+    }
+
+    #[test]
+    fn the_entries_that_match_nothing_are_all_named_at_once() {
+        let dir = project(&[("index.js", "")]);
+        let project = Project::load(dir.path()).unwrap();
+        let patterns = ["a.js", "index.js", "b/**"].map(str::to_string);
+        assert_eq!(
+            project.entries(&patterns),
+            Err("entries match no source file:\n  a.js\n  b/**".to_string())
+        );
     }
 
     #[test]

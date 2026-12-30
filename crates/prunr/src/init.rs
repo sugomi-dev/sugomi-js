@@ -20,6 +20,20 @@ const TEST_GLOBS: &[&str] = &[
     "**/*.spec.*",
 ];
 
+/// Globs of code that nothing in the project imports and is not a test either: `init` proposes
+/// them as test entries, with or without a test runner, when they match a file.
+const SUPPORT_GLOBS: &[&str] = &[
+    "example/**",
+    "examples/**",
+    "bench/**",
+    "benchmark/**",
+    "benchmarks/**",
+    "**/*.bench.*",
+    "test-d/**",
+    "type-tests/**",
+    "**/*.test-d.*",
+];
+
 /// Entries of a TypeScript project, whose `main` usually points to the compiled output.
 const TYPESCRIPT_ENTRIES: &[&str] = &["index.ts", "src/index.ts", "src/main.ts"];
 
@@ -217,6 +231,42 @@ fn plugin(name: &str, value: &serde_json::Value, knip: &mut Knip) -> serde_json:
     serde_json::Value::Object(options)
 }
 
+/// Knip's `ignoreDependencies` as package names. Like Knip, a string with a special character is
+/// a regular expression: it becomes the packages of the project it matches now, and is left out
+/// when there are none.
+fn ignored_packages(
+    project: &Project,
+    ignored: Vec<String>,
+    left_out: &mut Vec<String>,
+) -> Vec<String> {
+    let packages: BTreeSet<&String> = project
+        .workspaces
+        .iter()
+        .flat_map(|workspace| &workspace.declared_packages)
+        .chain(project.files.values().flat_map(|file| &file.packages))
+        .collect();
+    let mut names = Vec::new();
+    for name in ignored {
+        if !name.contains(['*', '+', '\\', '(', '|', '{', '^', '$']) {
+            names.push(name);
+            continue;
+        }
+        let pattern = regex::Regex::new(&name).ok();
+        let matched: Vec<String> = packages
+            .iter()
+            .filter(|package| pattern.as_ref().is_some_and(|p| p.is_match(package)))
+            .map(|package| package.to_string())
+            .collect();
+        if matched.is_empty() {
+            left_out.push(format!("ignoreDependencies {name}"));
+        }
+        names.extend(matched);
+    }
+    let mut seen = BTreeSet::new();
+    names.retain(|name| seen.insert(name.clone()));
+    names
+}
+
 /// What `init` wrote.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Created {
@@ -271,15 +321,22 @@ pub fn init(root: &Path) -> Result<Created, String> {
         .map(|glob| glob.to_string())
         .filter(|glob| !runner && is_file(glob))
         .collect();
+    test.extend(
+        SUPPORT_GLOBS
+            .iter()
+            .map(|glob| glob.to_string())
+            .filter(is_file),
+    );
     test.extend(knip.test);
+    let ignore = ignored_packages(&project, knip.ignore, &mut knip.left_out);
 
     let mut entries = serde_json::json!({ "production": production });
     if !test.is_empty() {
         entries["test"] = serde_json::json!(test);
     }
     let mut config = serde_json::json!({ "entries": entries });
-    if !knip.ignore.is_empty() {
-        config["dependencies"] = serde_json::json!({ "ignore": knip.ignore });
+    if !ignore.is_empty() {
+        config["dependencies"] = serde_json::json!({ "ignore": ignore });
     }
     if !knip.ignore_files.is_empty() {
         config["ignore"] = serde_json::json!(knip.ignore_files);
@@ -429,6 +486,52 @@ mod tests {
         assert_eq!(
             written(&dir)["entries"],
             serde_json::json!({ "production": ["index.js"] })
+        );
+    }
+
+    #[test]
+    fn examples_benchmarks_and_type_tests_are_proposed_even_with_a_runner() {
+        let dir = project(&[
+            (
+                "package.json",
+                r#"{ "private": true, "devDependencies": { "vitest": "3" } }"#,
+            ),
+            ("index.js", ""),
+            ("examples/a/main.js", ""),
+            ("benchmarks/run.js", ""),
+            ("src/types.test-d.ts", ""),
+        ]);
+        init(dir.path()).unwrap();
+        assert_eq!(
+            written(&dir)["entries"],
+            serde_json::json!({
+                "production": ["index.js"],
+                "test": ["examples/**", "benchmarks/**", "**/*.test-d.*"]
+            })
+        );
+    }
+
+    #[test]
+    fn a_pattern_in_ignore_dependencies_becomes_the_packages_it_matches() {
+        let dir = project(&[
+            (
+                "package.json",
+                r#"{ "private": true, "dependencies": { "@x/a": "1", "@x/b": "1", "y": "1" } }"#,
+            ),
+            (
+                "knip.json",
+                r#"{ "ignoreDependencies": ["z.js", "@x/b", "^@x/", "^used$", "^gone$", "("] }"#,
+            ),
+            ("index.js", "require('used');"),
+        ]);
+        let created = init(dir.path()).unwrap();
+        assert_eq!(
+            written(&dir)["dependencies"]["ignore"],
+            serde_json::json!(["z.js", "@x/b", "@x/a", "used"])
+        );
+        assert_eq!(
+            created.left_out,
+            ["ignoreDependencies ^gone$", "ignoreDependencies ("]
         );
     }
 
