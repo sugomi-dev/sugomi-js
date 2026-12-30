@@ -97,7 +97,7 @@ que só os testes alcançam está morto em produção.
 Os arquivos que os `scripts` do `package.json` rodam (`node src/server.js`, `tsx watch
 src/index.ts`) já são entradas, e com Jest, Vitest, Vite, Next.js ou NestJS boa parte do resto o
 prunr acha sozinho. Todas as opções estão
-em [Configuração](../../docs/guide/configuration.md).
+em [Configuração](https://sugomi-js.sugomi.dev/docs/pt-br/dead/configuration).
 
 ## Comandos
 
@@ -137,7 +137,7 @@ rodar.
 | `unparsed-file` | Aviso: um arquivo que o grafo alcança não faz parse, então o que ele usa é desconhecido. |
 
 Quando o único uso vem dos testes, o achado diz `(only tests use it)`. Os detalhes de cada um
-estão em [Achados](../../docs/guide/checks.md).
+estão em [Achados](https://sugomi-js.sugomi.dev/docs/pt-br/dead/checks).
 
 ## No CI
 
@@ -151,20 +151,20 @@ estão em [Achados](../../docs/guide/checks.md).
 
 Cada achado novo vira uma anotação na linha certa do diff. Para um código legado, comece com
 `sugomi dead baseline`: o que já existe não falha, e o que surgir depois falha. Veja
-[CI e código legado](../../docs/guide/ci.md).
+[CI e código legado](https://sugomi-js.sugomi.dev/docs/pt-br/dead/ci).
 
 ## Guia
 
-- [Configuração](../../docs/guide/configuration.md): o `sugomi.json` e os `scripts` do `package.json`.
-- [Achados](../../docs/guide/checks.md): o que cada um significa, ESM e TypeScript, `require` dinâmico.
-- [`sugomi dead fix`](../../docs/guide/fix.md): o que ele remove e o que deixa para você.
-- [Frameworks e ferramentas](../../docs/guide/frameworks.md): test runners, frameworks, componentes de
+- [Configuração](https://sugomi-js.sugomi.dev/docs/pt-br/dead/configuration): o `sugomi.json` e os `scripts` do `package.json`.
+- [Achados](https://sugomi-js.sugomi.dev/docs/pt-br/dead/checks): o que cada um significa, ESM e TypeScript, `require` dinâmico.
+- [`sugomi dead fix`](https://sugomi-js.sugomi.dev/docs/pt-br/dead/fix): o que ele remove e o que deixa para você.
+- [Frameworks e ferramentas](https://sugomi-js.sugomi.dev/docs/pt-br/dead/frameworks): test runners, frameworks, componentes de
   arquivo único e as configurações de ferramentas que o prunr lê.
-- [Monorepos](../../docs/guide/monorepos.md): como os pacotes são encontrados e checados.
-- [Ignorar no código](../../docs/guide/ignore.md): exports públicos de propósito.
-- [CI e código legado](../../docs/guide/ci.md): anotações, `--since` e baseline.
-- [Editores](../../docs/guide/editors.md): o `sugomi dead lsp` no VS Code, no Neovim, no Helix e em outros editores.
-- [prunr e Knip em números](../../docs/guide/prunr-vs-knip.md): tempo e achados nos mesmos 100 projetos
+- [Monorepos](https://sugomi-js.sugomi.dev/docs/pt-br/dead/monorepos): como os pacotes são encontrados e checados.
+- [Ignorar no código](https://sugomi-js.sugomi.dev/docs/pt-br/dead/ignore): exports públicos de propósito.
+- [CI e código legado](https://sugomi-js.sugomi.dev/docs/pt-br/dead/ci): anotações, `--since` e baseline.
+- [Editores](https://sugomi-js.sugomi.dev/docs/pt-br/dead/editors): o `sugomi dead lsp` no VS Code, no Neovim, no Helix e em outros editores.
+- [prunr e Knip em números](https://sugomi-js.sugomi.dev/docs/pt-br/dead/prunr-vs-knip): tempo e achados nos mesmos 100 projetos
   open source.
 
 ## O que fica de fora

@@ -66,7 +66,7 @@ and `rules` set the entries, the ignored files and the severity of each finding.
 ## Other editors
 
 `sugomi dead lsp` works with any editor that has a language server client, such as Neovim and Helix.
-See [Editors](https://github.com/sugomi-dev/sugomi-js/blob/main/docs/guide/en/editors.md).
+See [Editors](https://sugomi-js.sugomi.dev/docs/dead/editors).
 
 ## Development
 

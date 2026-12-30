@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://sugomi-js.sugomi.dev/docs/sitemap.xml

@@ -17,7 +17,7 @@ O `prunr lsp` publica cada achado na linha dele (ou na primeira linha do arquivo
 dependência no `package.json`, com a severidade das `rules`, o tipo do achado como código e
 `prunr` como origem. Um arquivo que deixou de ter achados é limpo, e um check que não roda vira
 uma mensagem na janela. A raiz é o `rootUri`, senão a primeira pasta do workspace, senão a pasta
-atual. Não há extensão de VS Code: o [guia](../guide/editors.md) mostra a configuração no Neovim
+atual. Não há extensão de VS Code: o [guia](../../apps/site/docs/pt-br/dead/editors.md) mostra a configuração no Neovim
 e no Helix.
 
 ## Critérios de aceite
