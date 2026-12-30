@@ -1,7 +1,9 @@
 # Configuration
 
 Create a `sugomi.json` at the project root (`sugomi dead init` generates a first one, from
-`package.json`) and run `sugomi dead` there.
+`package.json`) and run `sugomi dead` there. Examples, benchmarks and type tests (`examples/`,
+`benchmarks/`, `*.test-d.ts`...) go into its `entries.test`: nothing imports them, but they are not
+dead.
 
 The config of `sugomi dead` is the `dead` section of `sugomi.json`: every key in this guide
 (`entries`, `rules`, `ignore`...) goes inside it. The other commands will have sections of their
@@ -14,7 +16,8 @@ Coming from Knip, `sugomi dead init` translates its config (`knip.json`, `knip.j
   (`test/**/*.test.ts`); the trailing `!`, which marks production in Knip, is dropped, and a
   negated pattern (`!src/gen/**`) stays negated;
 - the `entry` of each package in `workspaces` gets its folder in front;
-- `ignoreDependencies` becomes `dependencies.ignore`;
+- `ignoreDependencies` becomes `dependencies.ignore`, with each regular expression (`^@acme/`)
+  replaced by the packages of the project it matches;
 - `ignore` becomes `ignore`, with the package's folder in front when it is inside `workspaces`;
 - the root `rules` become `rules`, with each Knip issue type swapped for the matching finding:
   `files` → `unused-file`, `dependencies` and `devDependencies` → `unused-dependency`,

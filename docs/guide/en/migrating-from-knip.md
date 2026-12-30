@@ -30,7 +30,8 @@ A TypeScript or JavaScript config is read as text, never executed. It translates
   (`test/**/*.test.ts`). The trailing `!`, which marks production in Knip, is dropped; a negated
   pattern (`!src/gen/**`) stays negated, and takes its files out of the entries.
 - the `entry` of each package in `workspaces`, with the package folder in front.
-- `ignoreDependencies` into `dependencies.ignore`.
+- `ignoreDependencies` into `dependencies.ignore`. A regular expression (`^@acme/`) becomes the
+  packages of the project it matches; one that matches none is listed as not translated.
 - `ignore` into `ignore`, with the package folder in front for a package in `workspaces`.
 - the root `rules` into `rules`, each issue type swapped for its finding (the table under
   [Issue types](#issue-types)). Two issue types of one finding (`nsExports` and `nsTypes`): the
