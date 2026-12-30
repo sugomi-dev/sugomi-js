@@ -27,8 +27,10 @@ each package. It finds the packages through each tool's declaration, adding up w
   left over. A root `@types/x` still applies to the `x` a package declares.
 - Each package's scripts and [frameworks](frameworks.md) are read in its directory.
 - The entries of a published package (without `"private": true`), each subpath of `exports`, are
-  its interface: their exports are not reported. This also applies to the root package. The entry
-  of a private package is checked against the real uses from the other packages.
+  its interface: their exports are not reported. A subpath with a `*`
+  (`"./utils/*": "./dist/utils/*.js"`) stands for each file it reaches in the source, except the
+  tests; one over the whole package (`"./*": "./*"`) does not count. This also applies to the root
+  package. The entry of a private package is checked against the real uses from the other packages.
 
 ## Options per package
 

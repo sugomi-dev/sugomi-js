@@ -26,7 +26,9 @@ pacote. Ele acha os pacotes pela declaração de cada ferramenta, somando o que 
   sobra. Um `@types/x` da raiz continua valendo para o `x` que um pacote declara.
 - Os scripts e os [frameworks](frameworks.md) de cada pacote são lidos no diretório dele.
 - As entradas de um pacote publicado (sem `"private": true`), cada subcaminho do `exports`, são
-  a interface dele: seus exports não são reportados. Vale também para o pacote raiz. A de um pacote privado é checada pelos usos reais dos outros pacotes.
+  a interface dele: seus exports não são reportados. Um subcaminho com `*`
+  (`"./utils/*": "./dist/utils/*.js"`) vale para cada arquivo que ele alcança no fonte, menos os
+  testes; um sobre o pacote inteiro (`"./*": "./*"`) não conta. Vale também para o pacote raiz. A de um pacote privado é checada pelos usos reais dos outros pacotes.
 
 ## Opções por pacote
 
