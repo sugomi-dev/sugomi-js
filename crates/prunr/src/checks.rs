@@ -362,7 +362,7 @@ pub fn check_with(
 }
 
 /// The folders that hold tests, and the ones inside them that hold the data tests read.
-const TEST_FOLDERS: &[&str] = &["test", "tests", "__tests__", "spec", "e2e"];
+pub(crate) const TEST_FOLDERS: &[&str] = &["test", "tests", "__tests__", "spec", "e2e"];
 const FIXTURE_FOLDERS: &[&str] = &["fixtures", "__fixtures__", "fixture", "samples"];
 
 /// Whether `file` is in a fixtures folder of a test folder (`test/fixtures/a.js`).

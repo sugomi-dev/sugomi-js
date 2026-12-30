@@ -314,6 +314,100 @@ impl Manifest {
             .map(|(_, value)| targets(value).iter().flat_map(|t| from_build(t)).collect())
             .collect()
     }
+
+    /// Among `files` (relative to its directory), those the subpaths of `exports` with a `*`
+    /// (`"./utils/*": "./dist/utils/*.js"`) make public. As in Node, the `*` crosses `/` and a
+    /// more specific subpath that is `null` takes files out. Tests in the folder are not part of
+    /// the interface, and neither is a pattern over the whole package (`"./*": "./*"`), which
+    /// would also take its configuration and scripts.
+    fn wildcard_files<'f>(&self, files: &[&'f str]) -> BTreeSet<&'f str> {
+        let Some(serde_json::Value::Object(map)) = &self.exports else {
+            return BTreeSet::new();
+        };
+        let blocked = |key: &str, subpath: &str| {
+            map.iter().any(|(other, value)| {
+                value.is_null()
+                    && match other.split_once('*') {
+                        Some((prefix, suffix)) => {
+                            other.len() > key.len() && star(subpath, prefix, suffix).is_some()
+                        }
+                        None => other == subpath,
+                    }
+            })
+        };
+        let mut found = BTreeSet::new();
+        for (key, value) in map.iter().filter(|(key, _)| key.contains('*')) {
+            for target in targets(value) {
+                let public = wildcard_sources(&target)
+                    .into_iter()
+                    .find_map(|(prefix, suffix)| {
+                        let matched: Vec<(&str, &str)> = files
+                            .iter()
+                            .filter_map(|file| Some((*file, source_star(file, &prefix, &suffix)?)))
+                            .collect();
+                        (!matched.is_empty()).then_some(matched)
+                    });
+                for (file, star) in public.into_iter().flatten() {
+                    if !in_tests(file, star) && !blocked(key, &key.replace('*', star)) {
+                        found.insert(file);
+                    }
+                }
+            }
+        }
+        found
+    }
+}
+
+/// What the `*` of a pattern stands for in `text`, never empty.
+fn star<'t>(text: &'t str, prefix: &str, suffix: &str) -> Option<&'t str> {
+    let star = text.strip_prefix(prefix)?.strip_suffix(suffix)?;
+    (!star.is_empty()).then_some(star)
+}
+
+/// [`star`] of a file, which can also be the source of the script the pattern names: `a.ts` for
+/// `*.js`.
+fn source_star<'t>(file: &'t str, prefix: &str, suffix: &str) -> Option<&'t str> {
+    let stem = |path: &'_ str| -> Option<usize> {
+        let (stem, extension) = path.rsplit_once('.')?;
+        EXTENSIONS.contains(&extension).then_some(stem.len())
+    };
+    star(file, prefix, suffix)
+        .or_else(|| star(&file[..stem(file)?], prefix, &suffix[..stem(suffix)?]))
+}
+
+/// Whether a file a `*` matched is a test: by its name, or by a folder inside the `*`.
+fn in_tests(file: &str, star: &str) -> bool {
+    let mut folders: Vec<&str> = star.split('/').collect();
+    folders.pop();
+    let name = file.rsplit('/').next().unwrap_or(file);
+    name.contains(".test.")
+        || name.contains(".spec.")
+        || folders
+            .iter()
+            .any(|folder| crate::checks::TEST_FOLDERS.contains(folder))
+}
+
+/// The folders a build adds for each module format, which the source does not have.
+const FORMAT_FOLDERS: &[&str] = &["cjs", "commonjs", "es", "esm", "mjs", "module"];
+
+/// Where the files of an `exports` target with a `*` may be, as what goes before and after it:
+/// as written, then in the source it is built from. Unlike [`from_build`], only the build and
+/// format folders are dropped: `./dist/icons/*.js` without an `icons/` is not all of `src/`.
+fn wildcard_sources(target: &str) -> Vec<(String, String)> {
+    let target = target.trim_start_matches("./");
+    let mut candidates = vec![target.to_string()];
+    let mut segments = target.split('/').peekable();
+    if segments.next_if(|s| BUILD_FOLDERS.contains(s)).is_some() {
+        while segments.next_if(|s| FORMAT_FOLDERS.contains(s)).is_some() {}
+        let rest = segments.collect::<Vec<_>>().join("/");
+        candidates.extend([format!("src/{rest}"), format!("lib/{rest}"), rest]);
+    }
+    candidates
+        .iter()
+        .filter_map(|candidate| candidate.split_once('*'))
+        .filter(|(prefix, _)| !prefix.is_empty())
+        .map(|(prefix, suffix)| (prefix.to_string(), suffix.to_string()))
+        .collect()
 }
 
 /// The declaration files an `exports` value points to: under its `types` conditions, or as a
@@ -1208,7 +1302,19 @@ impl Project {
             // commands in `bin` run whether it is published or not.
             let bins = package_bins(&resolver, &root, dir, manifest, &paths);
             if !manifest.private {
-                let entries = package_entries(&resolver, &root, dir, manifest, &paths);
+                let mut entries = package_entries(&resolver, &root, dir, manifest, &paths);
+                let own: Vec<&str> = files
+                    .keys()
+                    .filter(|id| workspace_index(&dir_names, id) == index)
+                    .filter(|id| !is_declaration(Path::new(id)))
+                    .map(|id| id.strip_prefix(dir.as_str()).unwrap_or(id))
+                    .map(|id| id.trim_start_matches('/'))
+                    .collect();
+                let public = manifest.wildcard_files(&own);
+                entries.extend(public.into_iter().map(|file| match dir.as_str() {
+                    "" => file.to_string(),
+                    dir => format!("{dir}/{file}"),
+                }));
                 published_entries.extend(entries.iter().chain(&bins).cloned());
                 production_files.extend(entries);
             }
@@ -2195,6 +2301,70 @@ mod tests {
             ["src/index.ts"]
         );
         assert!(project.production_files.is_empty());
+    }
+
+    #[test]
+    fn the_subpaths_with_a_star_make_the_files_they_match_public() {
+        let files = [
+            "src/index.ts",
+            "src/utils/a.ts",
+            "src/utils/a.test.ts",
+            "src/utils/deep/b.tsx",
+            "src/utils/internal/c.ts",
+            "src/utils/tests/d.ts",
+            "src/utils/hidden.ts",
+            "src/test/helper.ts",
+            "lib/raw.js",
+            "tool.config.js",
+        ];
+        for (exports, expected) in [
+            (
+                serde_json::json!({
+                    ".": "./dist/index.js",
+                    "./utils/*": { "types": "./dist/utils/*.d.ts", "import": "./dist/esm/utils/*.js" },
+                    "./utils/internal/*": null,
+                    "./utils/hidden": null,
+                    "./*": null
+                }),
+                &["src/utils/a.ts", "src/utils/deep/b.tsx"][..],
+            ),
+            // The extension in the subpath, and a folder of tests that is itself public.
+            (
+                serde_json::json!({ "./lib/*": "./lib/*", "./test/*.js": ["./src/test/*.js"] }),
+                &["lib/raw.js", "src/test/helper.ts"],
+            ),
+            // The whole package, generated files, files that are not scripts, and no star.
+            (
+                serde_json::json!({ "./*": "./*", "./b/*": "./dist/icons/*.js", "./css/*": "./src/*.css", "./x": "./x.js" }),
+                &[],
+            ),
+            (serde_json::json!("./dist/*.js"), &[]),
+        ] {
+            let manifest = Manifest::from_value(&serde_json::json!({ "exports": exports }));
+            let found: Vec<&str> = manifest.wildcard_files(&files).into_iter().collect();
+            assert_eq!(found, expected, "{exports}");
+        }
+    }
+
+    #[test]
+    fn a_star_in_exports_is_an_entry_of_its_published_package_only() {
+        let exports = r#""exports": { "./*": "./src/*.ts" }"#;
+        let public = format!(r#"{{ "name": "a", {exports} }}"#);
+        let private = format!(r#"{{ "name": "b", "private": true, {exports} }}"#);
+        let root = format!(r#"{{ "name": "root", "workspaces": ["packages/*"], {exports} }}"#);
+        let dir = project(&[
+            ("package.json", &root),
+            ("src/x.ts", ""),
+            ("src/types.d.ts", ""),
+            ("packages/a/package.json", &public),
+            ("packages/a/src/y.ts", ""),
+            ("packages/b/package.json", &private),
+            ("packages/b/src/z.ts", ""),
+        ]);
+        let project = Project::load(dir.path()).unwrap();
+        let expected = set(&["packages/a/src/y.ts", "src/x.ts"]);
+        assert_eq!(project.production_files, expected);
+        assert_eq!(project.published_entries, expected);
     }
 
     #[test]
