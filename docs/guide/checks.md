@@ -118,8 +118,10 @@ Arquivos `.js`, `.cjs`, `.mjs`, `.jsx`, `.ts`, `.cts`, `.mts` e `.tsx` entram no
 Arquivos `.d.ts` ficam de fora, menos os que um pacote publica escritos à mão: o `src/index.d.ts`
 de um `"types": "./lib/index.d.ts"` (no campo `types` ou na condição `types` do `exports`) é
 entrada, e o que ele exporta ou reexporta é a interface do pacote. Os imports dele são só de
-tipos, e um que não resolve (uma pasta de build) não é reportado. Um arquivo ESM pode importar um
-CommonJS e vice-versa:
+tipos, e um que não resolve (uma pasta de build) não é reportado. Um `.ts` que só declara tipos,
+entre eles os de um módulo ou do escopo global (`declare module "koa" { ... }`,
+`declare global { ... }`), é usado sem nenhum import: o TypeScript o lê sozinho. Um arquivo ESM
+pode importar um CommonJS e vice-versa:
 
 - O `default` importado de um arquivo CommonJS é o `module.exports`, como no Node.
 - `import`, `import type`, `import()` com caminho estático, `import x = require()`, `export`,
