@@ -110,6 +110,10 @@ páginas `.html` do projeto (o `index.html`, e as outras de um app com várias p
 listá-las no `sugomi.json`. Um `src` que começa com `/` parte do `root` do `vite.config.*`; um
 relativo, da pasta da página. Scripts de outro host e scripts sem `src` ficam de fora.
 
+Os arquivos JS e TS que o `vite.config.*` dá ao build também são entradas de produção:
+`build.rollupOptions.input`, `build.rolldownOptions.input` e `build.lib.entry`. A configuração pode
+ser um objeto ou uma função que o devolve (`defineConfig(({ mode }) => ({ ... }))`).
+
 O `vite.config.*` é código de ferramenta: os plugins que ele importa (`@vitejs/plugin-react`...)
 contam como dependências de desenvolvimento usadas.
 
