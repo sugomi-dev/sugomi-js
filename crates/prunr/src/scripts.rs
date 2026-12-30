@@ -3,6 +3,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use sugomi_core::source::EXTENSIONS;
+
 /// The packages `script` uses. `bins` maps each binary to the package that declares it.
 pub fn packages(script: &str, bins: &BTreeMap<String, String>) -> BTreeSet<String> {
     let mut used = BTreeSet::new();
@@ -295,7 +297,15 @@ fn file_run(words: &[&str]) -> Option<Run> {
             continue;
         }
         if !FILE_RUNNERS.contains(&first) {
-            return None;
+            // A file run by itself, through its `#!` line (`scripts/build.ts`).
+            let source = first
+                .rsplit_once('.')
+                .is_some_and(|(_, extension)| EXTENSIONS.contains(&extension));
+            return (source && first.contains('/')).then(|| Run {
+                package,
+                candidates: vec![first.to_string()],
+                ..Run::default()
+            });
         }
         let mut run = Run {
             package,
@@ -513,6 +523,20 @@ mod tests {
             preloads: preloads.iter().map(|p| p.to_string()).collect(),
             candidates: candidates.iter().map(|c| c.to_string()).collect(),
         }
+    }
+
+    #[test]
+    fn a_file_with_a_folder_in_its_path_runs_by_itself() {
+        assert_eq!(
+            files("pnpm p && scripts/build.ts --watch; A=1 ./x.mjs; pnpm --filter a exec ./y.js"),
+            [
+                run(None, &[], &["scripts/build.ts"]),
+                run(None, &[], &["./x.mjs"]),
+                run(Some("a"), &[], &["./y.js"]),
+            ]
+        );
+        // A binary, a script of another language and a name looked up in the `PATH`.
+        assert!(files("tsc -p src/a.ts; ./deploy.sh; build.js; ./bin/run").is_empty());
     }
 
     #[test]

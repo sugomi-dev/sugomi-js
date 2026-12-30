@@ -82,7 +82,8 @@ typo does not pass silently.
 ### The files they run
 
 The file a script runs with `node`, `tsx`, `ts-node`, `bun`, `nodemon`, `babel-node`, `vite-node`
-or `jiti` is an entry, without listing it in `sugomi.json`:
+or `jiti`, or by its own path (`scripts/build.ts`, through its `#!` line), is an entry, without
+listing it in `sugomi.json`:
 
 ```json
 {
