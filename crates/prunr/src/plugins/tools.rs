@@ -370,6 +370,7 @@ pub const BIOME: Tool = Tool {
 pub const OXLINT: Tool = Tool {
     name: "oxlint",
     configs: &[".oxlintrc.json", "oxlint.config.ts"],
+    keys: &[key("jsPlugins", "", "")],
     ..BASE
 };
 
@@ -1316,6 +1317,10 @@ impl Tool {
                             _ => named(value),
                         };
                         for item in items {
+                            // A relative path is a file the tool loads.
+                            if item.starts_with("./") || item.starts_with("../") {
+                                contribution.files.push(item.to_string());
+                            }
                             contribution.packages.extend(expand(item, key, context));
                         }
                     }
@@ -1364,7 +1369,8 @@ pub(super) fn shell_commands(source: &str) -> Vec<String> {
 }
 
 /// The names in a value: a name, a `[name, options]` pair, an object with a `name`
-/// (`{ name: "@storybook/react-vite", options }`), or a list of them.
+/// (`{ name: "@storybook/react-vite", options }`) or, before it, a `specifier` (oxlint's
+/// `{ name: "short", specifier: "eslint-plugin-long" }`), or a list of them.
 fn named(value: &Value) -> Vec<&str> {
     let items: Vec<&Value> = match value {
         Value::Array(items) => items.iter().collect(),
@@ -1373,7 +1379,7 @@ fn named(value: &Value) -> Vec<&str> {
     items
         .into_iter()
         .filter_map(|item| match item {
-            Value::Object(object) => object.get("name")?.as_str(),
+            Value::Object(object) => object.get("specifier").or(object.get("name"))?.as_str(),
             item => names(item).first().copied(),
         })
         .collect()
@@ -1574,6 +1580,27 @@ mod tests {
     use super::super::testing::*;
     use super::{expand, key, line_values, yaml_values};
     use serde_json::json;
+
+    #[test]
+    fn oxlint_loads_its_js_plugins_from_files_and_packages() {
+        let dir = project(&[(
+            ".oxlintrc.json",
+            r#"{
+                // Its own rules.
+                "jsPlugins": ["./.oxlint/mobx.mjs", "eslint-plugin-a", { "name": "b", "specifier": "eslint-plugin-b" }],
+                "overrides": [{ "files": ["x/**"], "jsPlugins": ["../rules/c.js"] }]
+            }"#,
+        )]);
+        let found = setup(dir.path(), &declared(&["oxlint"]), &json!({}));
+        assert_eq!(
+            found.files,
+            strings(&["./.oxlint/mobx.mjs", "../rules/c.js"])
+        );
+        assert_eq!(
+            found.packages,
+            declared(&["oxlint", "eslint-plugin-a", "eslint-plugin-b"])
+        );
+    }
 
     #[test]
     fn a_toml_configuration_gives_its_top_level_keys() {
