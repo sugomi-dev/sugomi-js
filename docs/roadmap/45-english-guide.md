@@ -14,8 +14,8 @@ migração.
 
 ## Feito
 
-[`docs/guide/en/`](../guide/en/) espelha o guia em português, e
-[Migrating from Knip](../guide/en/migrating-from-knip.md) traz o passo a passo, a tabela de
+[`docs/guide/en/`](../../apps/site/docs/dead/) espelha o guia em português, e
+[Migrating from Knip](../../apps/site/docs/dead/migrating-from-knip.md) traz o passo a passo, a tabela de
 equivalências (com o que ainda não tem equivalente) e os números do benchmark.
 
 ## Critérios de aceite

@@ -1,6 +1,6 @@
 # prunr and Knip in numbers
 
-Both ran on the same 100 open source projects of the [validation corpus](../../../corpus/README.md)
+Both ran on the same 100 open source projects of the [validation corpus](https://github.com/sugomi-dev/sugomi-js/blob/main/corpus/README.md)
 (Express, webpack, Mocha, Nest, TanStack Query, ESLint...), each pinned to a commit, with their
 dependencies installed, one project at a time, on a 32-core Linux machine. To reproduce:
 
@@ -19,7 +19,7 @@ cargo build --release && node corpus/run.mjs --install --knip --jobs 1
 | Express | 0.01 s | 1.57 s |
 
 Knip's time includes starting Node. The table with every project is in the
-[benchmark](../../benchmark.md) (in Portuguese).
+[benchmark](https://github.com/sugomi-dev/sugomi-js/blob/main/docs/benchmark.md) (in Portuguese).
 
 ## Where it runs
 
@@ -39,7 +39,7 @@ finished object; prunr parses the file and reads what is written in it (literal 
   reads, network) and takes milliseconds.
 - **What it does not see:** the value of a config built by code, such as a plugin picked in an
   `if` or a list of entries read from a folder. Even there, paths quoted as text are read
-  ([roadmap item 21](../../roadmap/21-paths-in-runtime-configs.md), in Portuguese); the rest you
+  ([roadmap item 21](https://github.com/sugomi-dev/sugomi-js/blob/main/docs/roadmap/21-paths-in-runtime-configs.md), in Portuguese); the rest you
   declare in `entries`, `dependencies.ignore` or the plugin's options (`config` and `entry`, like
   Knip's).
 
@@ -53,7 +53,7 @@ Adding up the 85 projects both ran on:
 | Unused exports | 175 | 92 | 6,001 |
 | Unused dependencies | 492 | 112 | 474 |
 
-The differences were checked one by one ([benchmark](../../benchmark.md#o-que-só-o-knip-aponta)):
+The differences were checked one by one ([benchmark](https://github.com/sugomi-dev/sugomi-js/blob/main/docs/benchmark.md#o-que-só-o-knip-aponta)):
 
 - **What only Knip reports** is mostly a design decision or a use it does not see: files in test
   fixture folders (about 20 thousand), files that a test runner it does not know runs (over 5

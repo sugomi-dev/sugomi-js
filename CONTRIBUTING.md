@@ -13,6 +13,18 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo llvm-cov --workspace --fail-under-lines 100 --fail-under-functions 100
 ```
 
+## The site
+
+`apps/site` has the product page (`public/`) and the documentation (`docs/`, in VitePress), served at
+[sugomi-js.sugomi.dev](https://sugomi-js.sugomi.dev). Every page exists in English and in Portuguese.
+
+```sh
+cd apps/site
+pnpm install
+pnpm dev                    # the documentation, as you write
+pnpm build && pnpm check    # fails on a broken link, and on a page missing in one of the languages
+```
+
 ## Structure
 
 `prunr`, `modmap` and `envdrift` are the names these tools had when each was a package. Today they are libraries, and the commands of `sugomi` run them.

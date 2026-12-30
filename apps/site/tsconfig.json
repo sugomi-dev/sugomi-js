@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": ["node", "vitepress/client"]
+  },
+  "include": ["check-anchors.ts", "docs/.vitepress/config.ts", "docs/.vitepress/theme/*.ts"]
+}

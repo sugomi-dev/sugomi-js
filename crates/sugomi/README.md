@@ -8,6 +8,8 @@ $ npm i -D sugomi
 $ npx sugomi affected --since main --tests
 ```
 
+The documentation is at [sugomi-js.sugomi.dev/docs](https://sugomi-js.sugomi.dev/docs/).
+
 Every `require()` and `import` is parsed (with [oxc](https://oxc.rs)) and resolved the way Node.js
 and TypeScript do: `tsconfig` `paths`, `package.json` `imports` and `exports`, `.js` written for a
 `.ts`, and the packages of a monorepo, installed or not. Nothing is matched by name.

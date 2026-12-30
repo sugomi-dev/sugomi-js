@@ -39,6 +39,14 @@ jobs:
       - run: node --test
         working-directory: editors/vscode
 
+  # As it is deployed. Fails on a broken link, and on a page that is missing in one of the languages.
+  site:
+    name: Site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build apps/site
+
   test:
     name: Tests (${{ matrix.os }})
     strategy:

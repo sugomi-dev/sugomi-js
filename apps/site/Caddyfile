@@ -1,0 +1,29 @@
+# The HTTPS is done before it gets here, by Cloudflare and Coolify.
+{
+	admin off
+	auto_https off
+}
+
+:80 {
+	root * /srv
+	encode zstd gzip
+	header {
+		# In the docs, the colors of the code are in the style of each word.
+		Content-Security-Policy "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'self'"
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Content-Type-Options nosniff
+		-Server
+		# Asks if it changed on every visit, so a new version shows at once.
+		Cache-Control no-cache
+	}
+	@fonts path /fonts/*.woff2
+	header @fonts Cache-Control "public, max-age=2592000"
+
+	redir /docs /docs/ permanent
+	try_files {path} {path}.html {path}/index.html
+	file_server
+	handle_errors {
+		rewrite * /docs/404.html
+		file_server
+	}
+}

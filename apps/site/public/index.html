@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>sugomi-js: ask your module graph</title>
+<meta name="description" content="sugomi-js reads the module graph of a JavaScript or TypeScript project: dead code, architecture rules, and what a change reaches.">
+<link rel="canonical" href="https://sugomi-js.sugomi.dev/">
+<link rel="alternate" hreflang="en" href="https://sugomi-js.sugomi.dev/">
+<link rel="alternate" hreflang="pt-BR" href="https://sugomi-js.sugomi.dev/pt-br/">
+<link rel="alternate" hreflang="x-default" href="https://sugomi-js.sugomi.dev/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sugomi-js.sugomi.dev/">
+<meta property="og:title" content="sugomi-js">
+<meta property="og:description" content="sugomi-js reads the module graph of a JavaScript or TypeScript project: dead code, architecture rules, and what a change reaches.">
+<meta property="og:image" content="https://sugomi-js.sugomi.dev/brand/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0f110e">
+<link rel="icon" href="/brand/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/brand/logo.png">
+<link rel="preload" href="/fonts/jetbrains-mono-latin-wght-italic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/copy.js"></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="mark" viewBox="90 80 340 330"><path fill="currentColor" d="M128.2 117.6 126.1 119.1C136.0 134.4 144.1 156.0 144.7 176.7C183.1 209.1 225.1 134.4 128.2 117.6ZM127.3 284.7C124.0 284.7 113.8 284.7 113.8 284.7V289.8C120.1 290.4 124.9 291.9 129.1 294.6C136.0 299.4 136.9 328.2 130.9 357.9C134.2 369.3 143.8 372.9 151.6 372.9C169.6 372.9 182.8 362.1 183.4 346.2C184.3 319.8 169.3 312.6 168.4 295.5C168.1 288.3 169.9 277.2 172.0 267.9C175.0 253.5 189.1 198.9 197.2 169.5L193.3 168.6C144.7 268.2 144.7 268.2 137.5 279.0C133.9 284.7 132.4 284.7 127.3 284.7ZM199.0 243.0 201.7 251.4H248.2C245.2 259.2 239.8 270.3 233.2 282.3H176.8L179.2 290.7H228.7C218.8 309.0 207.1 327.9 198.7 339.6C213.7 347.4 230.2 348.9 240.7 345.9L249.4 332.4C258.7 335.4 267.7 338.4 276.1 341.7C253.6 361.8 218.5 374.4 169.0 384.3L169.9 388.5C238.0 383.7 280.9 374.4 308.5 356.1C330.1 366.9 346.9 378.0 356.8 386.7C389.8 396.6 405.7 347.1 335.2 329.7C342.4 318.6 347.5 305.7 351.4 290.7H391.6C395.8 290.7 399.1 289.2 400.0 285.9C385.6 273.9 362.2 256.8 362.2 256.8L341.5 282.3H277.9L285.4 267.9C294.1 267.6 297.7 264.6 298.6 260.1L250.0 251.4H328.3V261.9H334.9C346.9 261.9 365.8 255.3 366.1 253.2V213.0H396.4C400.3 213.0 403.3 211.5 403.9 208.2C395.5 197.7 379.3 181.8 379.3 181.8L366.1 203.7V182.1C371.5 180.9 375.1 178.5 376.9 176.4L342.1 150.3L325.3 168.3H297.1V144.0H388.0C392.2 144.0 395.5 142.5 396.4 139.2C382.0 127.2 358.6 110.1 358.6 110.1L337.9 135.6H297.1V117.3C305.5 116.1 307.6 113.1 307.9 108.6L255.1 104.4V135.6H190.0L192.4 144.0H255.1V168.3H202.6L205.3 176.7H255.1V204.6H187.9L190.3 213.0H255.1V243.0ZM297.1 213.0H328.3V243.0H297.1ZM297.1 204.6V176.7H328.3V204.6ZM273.4 290.7H305.5C302.8 303.3 298.0 314.4 291.7 324.0C280.3 323.7 268.0 323.7 254.2 324.6C260.5 313.8 267.4 301.5 273.4 290.7Z"/></symbol></svg>
+<a class="skip" href="#main">Skip to content</a>
+
+<header><div class="wrap">
+  <a class="word" href="/" aria-label="sugomi-js, home"><svg style="color:var(--lime)" aria-hidden="true"><use href="#mark"/></svg>sugomi-js</a>
+  <nav aria-label="Main"><a href="https://github.com/sugomi-dev/sugomi-js">GitHub</a><a href="/pt-br/" lang="pt-BR" hreflang="pt-BR">Português</a><a href="/docs/">Docs</a></nav>
+</div></header>
+
+<main id="main">
+<section class="band top"><div class="wrap">
+  <div class="lead">
+    <div>
+      <p class="soft">A tool by <a href="https://sugomi.dev/">Sugomi</a></p>
+      <h1>sugomi-js</h1>
+      <p class="gap">Reads every <code>require()</code> and <code>import</code> of a JavaScript or TypeScript project, resolves each one the way Node.js and TypeScript do, and answers questions about the graph that follows.</p>
+    </div>
+    <div>
+      <p class="soft">One Rust binary, one npm package, one config file. It never executes your code or your tools' configs.</p>
+      <div class="install"><code id="cmd">npm i -D sugomi</code><button type="button" id="copy" aria-live="polite" data-copied="Copied" data-failed="Press Ctrl+C">Copy</button></div>
+      <p class="note soft">The npm package and the command are both named <code>sugomi</code>.</p>
+      <div class="go"><a class="btn" href="/docs/">Read the docs</a></div>
+    </div>
+  </div>
+  <figure class="shot">
+    <a href="/map.webp"><img src="/map.webp" width="2560" height="1520" alt="The module map in a browser: the fetch folder is selected, its imports and importers are lit, and a panel lists them"></a>
+    <figcaption><code>sugomi map --print lib/web --format html</code>, on the source of <a href="https://github.com/nodejs/undici">undici</a>. Click a module to see what it imports and what imports it.</figcaption>
+  </figure>
+  <nav class="jump" aria-label="On this page"><a href="#dead">Dead code</a><a href="#architecture">Architecture</a><a href="#changes">Changes</a><a href="#agents">AI agents</a><a href="#speed">Speed</a><a href="#start">Get started</a></nav>
+</div></section>
+
+<section class="paper band" id="dead"><div class="wrap">
+  <div class="split">
+    <div>
+      <h2>Find what nothing uses</h2>
+      <p class="gap"><code>sugomi dead</code> reports unused files, exports, types, imports and dependencies. It understands CommonJS as people write it, such as <code>require('./routes')(app)</code>.</p>
+      <p class="gap"><code>sugomi dead fix</code> deletes what is dead, and <code>sugomi env</code> finds the environment variables that <code>.env.example</code> is missing.</p>
+      <p class="gap"><a href="/docs/dead/">How to use it</a></p>
+    </div>
+    <figure>
+      <div class="term"><pre tabindex="0" aria-label="Terminal output"><b>$ sugomi dead why lib/util/date.js</b>
+lib/util/date.js is used in production:
+  index.js (entry)
+  -> lib/interceptor/cache.js (index.js:55)
+  -> lib/util/date.js (lib/interceptor/cache.js:25)</pre></div>
+      <figcaption>Not sure a file is safe to delete? Ask why it is alive. Output from undici.</figcaption>
+    </figure>
+  </div>
+  <figure class="shot">
+    <a href="/editor.webp"><img src="/editor.webp" width="1170" height="510" loading="lazy" alt="VS Code with an unused import and an unused export underlined in red"></a>
+    <figcaption>The same findings in VS Code, with quick fixes. The <a href="https://marketplace.visualstudio.com/items?itemName=sugomi-dev.prunr">extension</a> still goes by the tool's first name, prunr. Other editors can use the language server.</figcaption>
+  </figure>
+</div></section>
+
+<section class="band" id="architecture"><div class="wrap">
+  <div class="split">
+    <div>
+      <h2>Keep the architecture</h2>
+      <p class="gap">Declare the layers from the top down, and what each may not import. Tie a rule to the decision behind it, so whoever breaks it reads why it exists.</p>
+      <p class="gap">Adopting it on old code? <code>sugomi baseline</code> accepts today's findings, and the checks fail only on what is new.</p>
+      <p class="gap"><a href="/docs/layers">How to declare the layers</a></p>
+    </div>
+    <figure>
+      <div class="term"><pre tabindex="0" aria-label="The layers section of sugomi.json">"layers": {
+  "order": ["src/controller", "src/service",
+            "src/repository", "src/domain"],
+  "forbid": [{
+    "id": "domain-is-pure",
+    "from": "src/domain",
+    "packages": ["axios", "fs"],
+    "why": "the domain does no I/O",
+    "decision": "ADR-1"
+  }]
+}</pre></div>
+      <figcaption>Part of the <code>sugomi.json</code> of a small sample project.</figcaption>
+    </figure>
+  </div>
+  <figure class="shot">
+    <a href="/layers.webp"><img src="/layers.webp" width="2560" height="1520" loading="lazy" alt="The module map of the sample project: an orange arrow goes from domain/order.js to service/mail.js, and the side panel lists two errors"></a>
+    <figcaption>The map of that project. The orange arrow is the import that breaks the order: the domain reaching up to a service.</figcaption>
+  </figure>
+</div></section>
+
+<section class="lime band" id="changes"><div class="wrap">
+  <h2>Know what a change reaches</h2>
+  <div class="trio">
+    <div>
+      <h3>Before you move a file</h3>
+      <p>See which rules start to apply and which imports need a rewrite. Add <code class="nb">--apply</code> to do it.</p>
+      <div class="term"><pre tabindex="0" aria-label="Terminal output"><b>$ sugomi impact src/service/mail.js \
+    --to src/domain/mail.js</b>
+Rules that would start applying:
+  domain-is-pure
+1 file imports it, 0 imports would
+  newly cross a boundary
+1 imports would be rewritten,
+  in 1 files.</pre></div>
+    </div>
+    <div>
+      <h3>While you test</h3>
+      <p>Follow the imports backwards from the files you changed, and run only the tests they reach.</p>
+      <div class="term"><pre tabindex="0" aria-label="Terminal output"><b>$ sugomi affected src/domain/order.js</b>
+src/controller/orders.js
+src/domain/order.js
+src/index.js
+src/service/orders.js
+test/order.test.js
+
+<b>$ sugomi affected \
+    src/domain/order.js --tests</b>
+test/order.test.js</pre></div>
+    </div>
+    <div>
+      <h3>In the pull request</h3>
+      <p>Show reviewers what the branch did to the graph. A GitHub Action posts it as one comment.</p>
+      <div class="term"><pre tabindex="0" aria-label="Terminal output"><b>$ sugomi diff --since main</b>
+imports added (1):
+  src/domain/order.js
+    → src/service/mail.js
+
+new findings (2)
+
+more unstable modules (1):
+  src/domain/order.js:
+    I 0.00 → 0.33</pre></div>
+    </div>
+  </div>
+  <p class="note">Output from the sample project above, wrapped and shortened to fit.</p>
+</div></section>
+
+<section class="band" id="agents"><div class="wrap">
+  <h2>Stop an agent before it breaks a rule</h2>
+  <div class="split even">
+    <div>
+      <p>With the hooks installed, sugomi judges each write as the file would be left. A write that breaks a rule is refused, with the reason, so the agent can correct itself.</p>
+      <p class="gap">The MCP server gives the agent the same graph you have: who imports a file, why it is alive, which tests a change reaches. <a href="/docs/agents">See how to set it up</a>.</p>
+      <dl class="agents">
+        <div><dt>Claude Code</dt><dd>Refuses the write</dd></div>
+        <div><dt>Gemini CLI</dt><dd>Refuses the write</dd></div>
+        <div><dt>Codex</dt><dd>Judges each file of a patch</dd></div>
+        <div><dt>Cursor</dt><dd>Tells the agent the rules</dd></div>
+      </dl>
+    </div>
+    <figure>
+      <div class="term"><pre class="fold" tabindex="0" aria-label="Message the hook gives the agent"><b>$ sugomi hooks install --claude-code</b>
+
+sugomi: this write breaks the rules of src/domain/order.js:
+  src/domain/order.js:1 imports node:fs [domain-is-pure] (why: the domain does no I/O)
+  src/domain/order.js:2 imports src/service/mail.js, above it: src/domain is below src/service in layers.order [order]
+Change the write to keep the rules; `sugomi explain &lt;rule>` says what a rule is for.</pre></div>
+      <figcaption>What Claude Code is told when it tries to write that file. The last line is shortened.</figcaption>
+    </figure>
+  </div>
+</div></section>
+
+<section class="paper band" id="speed"><div class="wrap split even">
+  <div>
+    <h2>Quick enough to run on every save</h2>
+    <p class="gap">Files are parsed in parallel with <a href="https://oxc.rs">oxc</a>, and there is no cache to keep fresh. A monorepo of 17,000 files takes about a second.</p>
+  </div>
+  <figure class="race">
+    <h3>Find dead code in webpack</h3>
+    <dl>
+      <dt>sugomi dead</dt><dd class="us"><i style="--t:.64"></i>0.64 s</dd>
+      <dt>Knip 5</dt><dd><i style="--t:6.96"></i>6.96 s</dd>
+    </dl>
+    <figcaption>Over 24,000 source files, on a 32-core Linux machine. Knip's time includes starting Node.js. <a href="https://github.com/sugomi-dev/sugomi-js/blob/main/docs/benchmark.md">All 85 projects compared</a> (in Portuguese).</figcaption>
+  </figure>
+</div></section>
+
+<section class="band" id="start"><div class="wrap">
+  <div class="split even">
+    <div>
+      <h2>Get started</h2>
+      <p class="gap">Coming from Knip? <code>dead init</code> translates its config. From archwarden, use <code>sugomi init --from archwarden</code>. Moving from dependency-cruiser is <a href="/docs/migrating">done by hand, rule by rule</a>.</p>
+      <div class="go"><a class="btn" href="/docs/">Read the docs</a><a href="/docs/reference">See every command</a></div>
+    </div>
+    <figure>
+      <div class="term"><pre tabindex="0" aria-label="Commands to get started"><b>$ npm i -D sugomi</b>
+<b>$ npx sugomi dead init</b>
+<b>$ npx sugomi dead</b>
+
+# in CI, as annotations on the pull request
+<b>$ npx sugomi dead --github --since origin/main</b>
+<b>$ npx sugomi check --github</b></pre></div>
+      <figcaption>Linux and macOS on x64 and arm64, Windows on x64. MIT license.</figcaption>
+    </figure>
+  </div>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <span class="soft">Maintained by <a href="https://github.com/ViniciusDev26">ViniciusDev26</a></span>
+  <nav aria-label="Footer"><a href="/docs/">Docs</a><a href="https://github.com/sugomi-dev/sugomi-js">GitHub</a><a href="https://www.npmjs.com/package/sugomi">npm</a><a href="mailto:contact@sugomi.dev">Contact</a></nav>
+</div></footer>
+</body>
+</html>

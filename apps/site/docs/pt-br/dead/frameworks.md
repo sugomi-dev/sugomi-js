@@ -87,7 +87,7 @@ com `-c`/`--config`):
 - **Arquivos carregados:** `globalSetup` e `globalTeardown`.
 - **Reporters** que não vêm com o Playwright contam como uso de teste.
 - **`webServer.command`** é lido como um script de teste: o arquivo que ele roda é código de
-  teste e o binário conta como uso (veja [Configuração](configuration.md#os-scripts-do-packagejson)).
+  teste e o binário conta como uso (veja [Configuração](configuration.md#os-scripts-do-package-json)).
 
 ## Drizzle Kit
 
@@ -452,7 +452,7 @@ Um script que roda um arquivo com `tsx` (também `tsx watch`), `ts-node` (e `ts-
 `ts-node-script`, `ts-node-transpile-only`, `ts-node-cwd`, `ts-node-dev`/`tsnd`), `vite-node`,
 `oxnode` (`@oxc-node/cli`), `zx` ou `bun`, ou com `node --import tsx`/`node -r ts-node/register`,
 faz do arquivo uma entrada e do pacote um uso, como o `node` (veja
-[Configuração](configuration.md#os-scripts-do-packagejson)).
+[Configuração](configuration.md#os-scripts-do-package-json)).
 
 O `tsx --test` roda testes como o `node --test`, com os mesmos padrões, e o `bun test` roda os
 caminhos que recebe, ou por padrão `*.test.*`, `*.spec.*`, `*_test.*` e `*_spec.*`. O `preload` do

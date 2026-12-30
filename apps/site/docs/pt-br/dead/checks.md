@@ -145,4 +145,4 @@ CommonJS e vice-versa:
   aparecem como `unused-dependency`. As das ferramentas da lista em [Frameworks](frameworks.md)
   (os plugins do ESLint, os presets do Babel...) são lidas; para as outras, use
   `dependencies.ignore`, ou aponte a configuração com as opções do plugin
-  ([Configuração](configuration.md#opções)) quando ela está fora do lugar de sempre.
+  ([Configuração](configuration.md#opcoes)) quando ela está fora do lugar de sempre.

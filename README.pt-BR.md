@@ -21,6 +21,10 @@
   <a href="https://github.com/sugomi-dev/sugomi-js/blob/main/README.pt-BR.md"><img src="https://img.shields.io/badge/lang-Portugu%C3%AAs%20(BR)-green" alt="Leia em português"></a>
 </p>
 
+<p align="center">
+  <a href="https://sugomi-js.sugomi.dev/pt-br/">Site</a> · <a href="https://sugomi-js.sugomi.dev/docs/pt-br/">Documentação</a>
+</p>
+
 ---
 
 O sugomi lê cada `require()` e `import` de um projeto, resolve cada um como o Node.js e o
@@ -163,7 +167,7 @@ módulos, como um comentário nele).
 
 | De | Para | Como |
 |---|---|---|
-| Knip, depcheck, unimported, ts-prune | `sugomi dead` | O `sugomi dead init` traduz a config do Knip. Veja [Migrating from Knip](docs/guide/en/migrating-from-knip.md) (em inglês). |
+| Knip, depcheck, unimported, ts-prune | `sugomi dead` | O `sugomi dead init` traduz a config do Knip. Veja [Migrando do Knip](https://sugomi-js.sugomi.dev/docs/pt-br/dead/migrating-from-knip). |
 | dependency-cruiser, madge | `sugomi layers` | Uma regra `forbidden` vira uma regra `forbid` (`from.path` → `from`, `to.path` → `to`, `pathNot` → `exceptFrom`/`exceptTo`, `comment` → `why`), e `no-circular` vira uma regra `cycles`. O `sugomi doctor --verify` planta uma violação de cada regra para conferir a tradução. |
 | archwarden | `sugomi check` e o resto | `sugomi init --from archwarden`. Veja [Coming from archwarden](crates/sugomi/README.md#coming-from-archwarden) (em inglês). |
 | `@prunr/prunr`, `envdrift`, `modmap` | `sugomi dead`, `env`, `map` | As opções são as mesmas; [três nomes mudaram](crates/sugomi/README.md). |

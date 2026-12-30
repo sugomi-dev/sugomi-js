@@ -29,7 +29,7 @@ O que não tem equivalente (`project`, as outras opções dos plugins, um tipo d
 problema sem achado correspondente ou com severidade que não é texto, as `rules` de dentro de um
 pacote de `workspaces`) sai listado depois de `created sugomi.json from knip.json`, para você
 decidir: o prunr lê todo arquivo-fonte, e um arquivo de propósito sem uso pede um
-`// sugomi-ignore-file`. Veja [Migrando do Knip](en/migrating-from-knip.md) (em inglês).
+`// sugomi-ignore-file`. Veja [Migrando do Knip](migrating-from-knip.md).
 
 ```json
 {
@@ -66,7 +66,7 @@ decidir: o prunr lê todo arquivo-fonte, e um arquivo de propósito sem uso pede
 | `rules` | não | A severidade de cada tipo de achado, como em `{ "unused-class-member": "warn", "circular-import": "off" }`: `error` reporta e falha o check, `warn` reporta sem falhar, `off` não reporta. Os tipos que ficam de fora mantêm a própria (`unresolved-require` e `unparsed-file` são avisos, o resto é erro), e `error` também transforma esses dois avisos em erro. O `namespace-export` vem desligado: `error` ou `warn` o ligam. Um tipo desconhecido é erro. Os nomes estão em [Achados](checks.md). |
 | `exports.reportUsedInFile` | não | `true` reporta como `unused-export` (ou `unused-type`) um export que só o próprio arquivo usa (`export const a = 1; f(a)`): o valor é usado, o `export` não. Desligado por padrão. O `sugomi dead fix` não mexe nesses: remover o export removeria o que o arquivo usa. |
 | `workspaces` | não | Opções de um pacote do monorepo, pela pasta dele: `{ "packages/api": { "entries": { "production": ["src/main.ts"] }, "ignore": ["src/gen/**"], "dependencies": { "ignore": ["pg-native"] } } }`. Os caminhos são relativos à pasta, e as dependências ignoradas valem só naquele pacote. Uma pasta que não é pacote do repositório é erro. Veja [Monorepos](monorepos.md). |
-| `baseline` | não | Arquivo de baseline, relativo à raiz. Veja [CI e código legado](ci.md#adotando-num-código-legado). |
+| `baseline` | não | Arquivo de baseline, relativo à raiz. Veja [CI e código legado](ci.md#adotando-num-codigo-legado). |
 
 Caminhos e globs são relativos à raiz; num glob, `*` não atravessa `/` e `**` atravessa. Um
 padrão com `!` na frente tira arquivos dos que os outros casam, em `entries` e em `ignore`

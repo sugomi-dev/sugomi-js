@@ -11,7 +11,7 @@ more mileage, and it runs the configs, so it sees what a config builds with code
 every tool Knip has a plugin for ([Frameworks](frameworks.md)), reading the configs without
 running them. prunr pays off when there is CommonJS in the mix, or when speed and a single tool matter
 more. The reasons are in the README, under
-[Why prunr, and not Knip](../../../crates/prunr/README.md#why-prunr-and-not-knip-or-other-tools).
+[Why prunr, and not Knip](https://github.com/sugomi-dev/sugomi-js/blob/main/crates/prunr/README.md#why-prunr-and-not-knip-or-other-tools).
 
 ## Step by step
 
@@ -219,8 +219,8 @@ one is described in [Findings](checks.md).
 ## What changes in behavior
 
 Expect fewer files and exports than Knip reports. Most of the gap is on purpose. In the
-[benchmark](../../benchmark.md), every finding that only Knip reports was classified (none was
-left without a category, [roadmap item 33](../../roadmap/33-knip-only-triage.md)).
+[benchmark](https://github.com/sugomi-dev/sugomi-js/blob/main/docs/benchmark.md), every finding that only Knip reports was classified (none was
+left without a category, [roadmap item 33](https://github.com/sugomi-dev/sugomi-js/blob/main/docs/roadmap/33-knip-only-triage.md)).
 
 - **Test fixtures are not reported.** Files in a fixtures folder inside a test folder
   (`test/fixtures/`, `__tests__/__fixtures__/`, `test/samples/`) are data the tests read: what they
@@ -265,7 +265,7 @@ On the 85 benchmark projects where both ran, on a 32-core Linux machine, with Kn
 | express | 0.01 s | 1.75 s |
 
 Most projects take 0.01 to 0.03 s with prunr. On a private monorepo of 13,000 files, outside the
-benchmark, the check takes 0.6 s. The full table is in the [benchmark](../../benchmark.md).
+benchmark, the check takes 0.6 s. The full table is in the [benchmark](https://github.com/sugomi-dev/sugomi-js/blob/main/docs/benchmark.md).
 
 ## Agreement
 
@@ -278,6 +278,6 @@ On the same 85 projects, adding them all up:
 | Unused dependencies | 511 | 135 | 455 |
 
 The 102 exports only prunr reports were checked one by one
-([roadmap item 23](../../roadmap/23-validation-corpus.md)). Of the 455 dependencies only Knip
+([roadmap item 23](https://github.com/sugomi-dev/sugomi-js/blob/main/docs/roadmap/23-validation-corpus.md)). Of the 455 dependencies only Knip
 reports, 432 are imported by a file of the package (in the npm CLI, the workspaces Knip does not
 read) and 23 are types, scripts and peers of a used package.

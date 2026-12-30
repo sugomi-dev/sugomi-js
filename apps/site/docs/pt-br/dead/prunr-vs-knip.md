@@ -1,6 +1,6 @@
 # prunr e Knip em números
 
-Os dois rodaram nos mesmos 100 projetos open source do [corpus de validação](../../corpus/README.md)
+Os dois rodaram nos mesmos 100 projetos open source do [corpus de validação](https://github.com/sugomi-dev/sugomi-js/blob/main/corpus/README.md)
 (Express, webpack, Mocha, Nest, TanStack Query, ESLint...), cada um fixado num commit, com as
 dependências instaladas, um projeto por vez, numa máquina Linux de 32 núcleos. Para reproduzir:
 
@@ -19,7 +19,7 @@ cargo build --release && node corpus/run.mjs --install --knip --jobs 1
 | Express | 0,01 s | 1,57 s |
 
 O tempo do Knip inclui a partida do Node. A tabela de todos os projetos está no
-[benchmark](../benchmark.md).
+[benchmark](https://github.com/sugomi-dev/sugomi-js/blob/main/docs/benchmark.md).
 
 ## Onde roda
 
@@ -40,7 +40,7 @@ uma escolha, com os dois lados:
   leitura de arquivos, rede) e leva milissegundos.
 - **O que ele não vê:** o valor de uma configuração montada por código, como um plugin escolhido
   num `if` ou uma lista de entradas lida de uma pasta. Mesmo nelas, os caminhos citados como
-  texto são lidos ([item 21 do roadmap](../roadmap/21-paths-in-runtime-configs.md)); o resto
+  texto são lidos ([item 21 do roadmap](https://github.com/sugomi-dev/sugomi-js/blob/main/docs/roadmap/21-paths-in-runtime-configs.md)); o resto
   você declara em `entries`, em `dependencies.ignore` ou nas opções do plugin (`config` e
   `entry`, como as do Knip).
 
@@ -54,7 +54,7 @@ Somando os 85 projetos em que os dois rodaram:
 | Exports sem uso | 175 | 92 | 6.001 |
 | Dependências sem uso | 492 | 112 | 474 |
 
-As diferenças foram conferidas uma a uma ([benchmark](../benchmark.md#o-que-só-o-knip-aponta)):
+As diferenças foram conferidas uma a uma ([benchmark](https://github.com/sugomi-dev/sugomi-js/blob/main/docs/benchmark.md#o-que-só-o-knip-aponta)):
 
 - **O que só o Knip aponta** é, na maior parte, decisão de desenho ou uso que ele não vê:
   arquivos em pastas de fixtures de teste (cerca de 20 mil), arquivos que um test runner que ele
@@ -92,4 +92,4 @@ do `mastra dev`, o `--app` do `cdk`).
 - O `--cache`, que no prunr não faz falta: um check leva milissegundos.
 - As opções de plugin além de `config` e `entry` (o `project` de cada um).
 
-Veja também [Migrando do Knip](en/migrating-from-knip.md).
+Veja também [Migrando do Knip](migrating-from-knip.md).

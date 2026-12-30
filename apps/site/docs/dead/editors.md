@@ -44,7 +44,7 @@ In Neovim 0.11 or newer, with the built-in API:
 
 ```lua
 vim.lsp.config("prunr", {
-  cmd = { "npx", "prunr", "lsp" },
+  cmd = { "npx", "sugomi", "dead", "lsp" },
   filetypes = { "javascript", "javascriptreact", "typescript", "typescriptreact", "json", "yaml" },
   root_markers = { "sugomi.json" },
 })
@@ -59,7 +59,7 @@ In `languages.toml`, declare the server and add it to the languages you use. A l
 ```toml
 [language-server.prunr]
 command = "npx"
-args = ["prunr", "lsp"]
+args = ["sugomi", "dead", "lsp"]
 
 [[language]]
 name = "typescript"
