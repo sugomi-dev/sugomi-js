@@ -967,9 +967,9 @@ impl Project {
                 parse_errors.insert(id.clone(), message);
                 Facts::default()
             });
-            // A declaration file only declares types: what it imports is gone at runtime, and
+            // A declaration file, or one like it, only declares types: what it imports is gone at runtime, and
             // what it cannot resolve (a build folder, a generated file) does not break anything.
-            if is_declaration(Path::new(&id)) {
+            if is_declaration(Path::new(&id)) || facts.ambient {
                 facts.requires.iter_mut().for_each(|r| r.type_only = true);
                 facts.reexports.iter_mut().for_each(|r| r.type_only = true);
             }

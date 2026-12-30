@@ -494,6 +494,9 @@ fn graph(
     project.test_support = project.matching(&config.test_support_files())?;
     let mut production = project.entries(&config.production_entries())?;
     production.extend(project.production_files.iter().cloned());
+    // TypeScript reads the files that declare types for a module or the global scope by itself.
+    let ambient = project.files.iter().filter(|(_, file)| file.facts.ambient);
+    production.extend(ambient.map(|(id, _)| id.clone()));
     let mut tests = project.entries(&config.test_entries())?;
     tests.extend(project.test_files.iter().cloned());
     Ok((project, production, tests))

@@ -14,9 +14,9 @@ use oxc_ast::ast::{
     ExportAllDeclaration, ExportDeclaration, ExportDefaultDeclaration,
     ExportDefaultDeclarationKind, ExportFromDeclaration, ExportNamedDeclaration, Expression,
     IdentifierReference, ImportDeclaration, ImportDeclarationSpecifier, ImportExpression,
-    MethodDefinitionKind, ObjectPropertyKind, PropertyKey, StaticMemberExpression, TSAccessibility,
-    TSEnumDeclaration, TSImportEqualsDeclaration, TSModuleReference, TaggedTemplateExpression,
-    TemplateLiteral, UnaryOperator, VariableDeclarator,
+    MethodDefinitionKind, ObjectPropertyKind, PropertyKey, Statement, StaticMemberExpression,
+    TSAccessibility, TSEnumDeclaration, TSImportEqualsDeclaration, TSModuleReference,
+    TaggedTemplateExpression, TemplateLiteral, UnaryOperator, VariableDeclarator,
 };
 use oxc_ast::{AstKind, Comment};
 use oxc_semantic::{NodeId, Semantic, SymbolFlags, SymbolId};
@@ -117,6 +117,9 @@ pub struct Facts {
     pub duplicate_exports: Vec<Vec<String>>,
     /// The file has ESM `import` or `export` declarations.
     pub esm: bool,
+    /// The file only declares types, among them those of a module or of the global scope
+    /// (`declare module "x" { ... }`): TypeScript reads it without anything importing it.
+    pub ambient: bool,
     pub reexports: Vec<Reexport>,
     /// `require()`s whose specifier is a pattern; each uses every file it matches whole.
     pub patterns: Vec<Pattern>,
@@ -302,9 +305,31 @@ fn analyze_with(source: &str, path: &std::path::Path, markup: bool) -> Result<Fa
                 _ => {}
             }
         }
+        analyzer.facts.ambient = is_ambient(&program.body);
         analyzer.jsdoc_imports(&program.comments);
         analyzer.finish(&program.comments)
     })
+}
+
+/// Whether the statements of a file only declare types, some of them of a module it names or of
+/// the global scope.
+fn is_ambient(body: &[Statement]) -> bool {
+    let mut declares = false;
+    body.iter().all(|statement| match statement {
+        Statement::TSExternalModuleDeclaration(_) | Statement::TSGlobalDeclaration(_) => {
+            declares = true;
+            true
+        }
+        Statement::ExportDeclaration(export) => matches!(
+            export.declaration,
+            Declaration::TSTypeAliasDeclaration(_) | Declaration::TSInterfaceDeclaration(_)
+        ),
+        Statement::ExportNamedDeclaration(export) => export.specifiers.is_empty(),
+        Statement::ImportDeclaration(_)
+        | Statement::TSTypeAliasDeclaration(_)
+        | Statement::TSInterfaceDeclaration(_) => true,
+        _ => false,
+    }) && declares
 }
 
 type Path = Vec<String>;
@@ -1687,6 +1712,28 @@ fn names_a_file(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_that_only_declares_types_for_others_is_ambient() {
+        for (source, ambient) in [
+            (
+                "declare module './t' { interface A { x: 1 } }\nexport {};",
+                true,
+            ),
+            (
+                "import 'x';\ntype B = 1;\ninterface C {}\nexport type D = B;\ndeclare global { interface Window { c: C } }",
+                true,
+            ),
+            ("export interface A {}", false),
+            ("declare module 'x' {}\nexport const a = 1;", false),
+            ("declare module 'x' {}\nrun();", false),
+            ("const a = 1;\ndeclare module 'x' {}\nexport { a };", false),
+            ("", false),
+        ] {
+            let facts = super::analyze(source, std::path::Path::new("a.ts")).unwrap();
+            assert_eq!(facts.ambient, ambient, "{source}");
+        }
+    }
 
     #[test]
     fn exports_that_are_only_types_are_recorded() {

@@ -117,8 +117,10 @@ file in `handlers/` (each `${...}` stands for a segment without `/`, and a folde
 `.d.ts` files are left out, except those a package publishes written by hand: the
 `src/index.d.ts` of a `"types": "./lib/index.d.ts"` (in the `types` field or the `types` condition
 of `exports`) is an entry, and what it exports or re-exports is the package's interface. Its
-imports are type-only, and one that does not resolve (a build folder) is not reported. An ESM file
-can import a CommonJS one and vice versa:
+imports are type-only, and one that does not resolve (a build folder) is not reported. A `.ts`
+file that only declares types, some of them of a module or of the global scope
+(`declare module "koa" { ... }`, `declare global { ... }`), is used without an import: TypeScript
+reads it by itself. An ESM file can import a CommonJS one and vice versa:
 
 - The `default` imported from a CommonJS file is `module.exports`, as in Node.
 - `import`, `import type`, `import()` with a static path, `import x = require()`, `export`,

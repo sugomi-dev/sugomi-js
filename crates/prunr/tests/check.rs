@@ -660,6 +660,35 @@ fn init_translates_a_knip_config_and_says_what_it_left_out() {
 }
 
 #[test]
+fn a_file_that_declares_types_for_a_module_is_used() {
+    let dir = tempfile::tempdir().unwrap();
+    for (file, source) in [
+        (
+            "package.json",
+            r#"{ "private": true, "devDependencies": { "koa": "2" } }"#,
+        ),
+        (
+            "sugomi.json",
+            r#"{ "dead": { "entries": { "production": ["index.ts"] } } }"#,
+        ),
+        ("index.ts", "console.log(1);"),
+        (
+            "koa.ts",
+            "import type { A } from './types';\nimport 'koa';\ndeclare module 'koa' { interface Context { a: A } }",
+        ),
+        ("types.ts", "export interface A {}\nexport interface B {}"),
+        ("dead.ts", "export interface C {}"),
+    ] {
+        std::fs::write(dir.path().join(file), source).unwrap();
+    }
+    let run = run_in(dir.path(), &["check"]);
+    assert_eq!(
+        run.stdout,
+        "unused-file           dead.ts\nunused-type           types.ts: B\n\nerrors: 2, warnings: 0\n"
+    );
+}
+
+#[test]
 fn a_cycle_is_the_same_entry_whichever_file_reaches_it_first() {
     let run = check("circular-from-b");
     assert_eq!(
